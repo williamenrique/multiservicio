@@ -8,6 +8,12 @@
  *     solo se ejecuta 1 vez por request, no en cada render).
  *   • FIX P1-08: logAction() envuelto en try/catch — si falla la auditoría,
  *     NO rompe la acción principal del usuario.
+ * 
+ * v2.2 (2026-11-30):
+ *   • FIX SETUP LAYOUT: renderView() ahora excluye las vistas de 'setup/'
+ *     del layout del dashboard. Antes el wizard de instalación cargaba
+ *     el header/sidebar del sistema, provocando warnings de variables
+ *     de sesión inexistentes y un diseño roto.
  */
 
 /**
@@ -67,6 +73,9 @@ function csrf_token() {
  * FIX P1-07: La configuración de empresa se cachea en una variable static
  * para evitar ejecutar la query en cada llamada dentro del mismo request.
  * En la práctica, esto ahorra 1 query por cada `renderView()` invocado.
+ * 
+ * FIX SETUP LAYOUT: Se agregó la exclusión de 'setup/' para que el wizard
+ * de instalación no cargue el header/sidebar del dashboard.
  */
 function renderView($view, $data = []) {
     static $companyCache = null;
@@ -76,10 +85,20 @@ function renderView($view, $data = []) {
     if (file_exists($viewPath)) {
         extract($data);
 
+        // Determinar si usar el layout del dashboard.
+        // Las vistas de login, errores, públicas y el wizard de setup NO deben cargar header/footer.
+        $useLayout = (
+            strpos($view, 'auth/') === false && 
+            strpos($view, 'errores/') === false && 
+            strpos($view, 'public/') === false &&
+            strpos($view, 'setup/') === false // <-- FIX: Excluir setup
+        );
+
         // Cargar configuración de empresa solo la primera vez por request
-        if ($companyCache === null) {
+        // y SOLO si se va a usar el layout (el setup no necesita esta query)
+        if ($useLayout && $companyCache === null) {
             try {
-                $db = Database::getInstance();   // ← antes: new Database();
+                $db = Database::getInstance();
                 $db->query("SELECT * FROM table_company_settings WHERE id = 1");
                 $result = $db->single();
                 $companyCache = $result ?: (object) [
@@ -102,10 +121,6 @@ function renderView($view, $data = []) {
             }
         }
         $company = $companyCache;
-
-        // Determinar si usar el layout del dashboard
-        // Las vistas de login, errores o vistas públicas no deben cargar header/footer
-        $useLayout = (strpos($view, 'auth/') === false && strpos($view, 'errores/') === false && strpos($view, 'public/') === false);
 
         if ($useLayout && file_exists(APPROOT . '/Views/inc/header.php')) {
             require_once APPROOT . '/Views/inc/header.php';

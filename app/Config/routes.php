@@ -95,4 +95,15 @@ return [
     'inventario/actualizar-visibilidad' => 'Inventario@actualizarVisibilidad',
     // Inventario — v3.0: toggle inline de visibilidad en catálogo público
     'inventario/actualizar-visibilidad' => 'Inventario@actualizarVisibilidad',
+
+    // --- SETUP ---
+    'setup'                     => 'Setup@index',
+    'setup/probarConexionDb'    => 'Setup@probarConexionDb',
+    'setup/guardarConexionDb'   => 'Setup@guardarConexionDb',
+    'setup/instalar'            => 'Setup@instalar',
+    'setup/empresa'             => 'Setup@empresa',
+    'setup/guardarEmpresa'      => 'Setup@guardarEmpresa',
+    'setup/superusuario'        => 'Setup@superusuario',
+    'setup/guardarSuperusuario' => 'Setup@guardarSuperusuario',
 ];
+

@@ -1,94 +1,123 @@
 <?php
 /**
  * CONFIGURACIÓN GLOBAL DEL SISTEMA
+ * Lee el .env directamente con parse_ini_file() — sin Dotenv, sin $_ENV.
  */
 
-// 1. Configuración de la Base de Datos (Si no usas .env, cámbialos aquí directamente)
-define('DB_HOST', $_ENV['DB_HOST'] ?? 'localhost');
-define('DB_USER', $_ENV['DB_USER'] ?? 'root');
-define('DB_PASS', $_ENV['DB_PASS'] ?? '');
-define('DB_NAME', $_ENV['DB_NAME'] ?? 'multiservicio_3.0');
+// ============================================================================
+// 1. LOCALIZAR Y LEER EL .env
+// ============================================================================
+// __FILE__ = C:\xampp\htdocs\multiservicio\app\Config\config.php
+// dirname(__FILE__) = C:\xampp\htdocs\multiservicio\app\Config
+// dirname(dirname(__FILE__)) = C:\xampp\htdocs\multiservicio\app
+// dirname(dirname(dirname(__FILE__))) = C:\xampp\htdocs\multiservicio
 
-// Seguridad para encriptación de datos sensibles
-define('METHOD', 'AES-256-CBC');
-define('SECRET_KEY', $_ENV['SECRET_KEY'] ?? '$multi$erc10');
-define('SECRET_IV', $_ENV['SECRET_IV'] ?? '20242025'); 
+$__envPath = dirname(dirname(dirname(__FILE__))) . '/.env';
+$__env = [];
 
-// 2. Ruta de la Aplicación (Directorio Interno)
-// Esto define la ruta absoluta hasta la carpeta /app
-// Ejemplo: /var/www/taller_pro_internos/app
-define('APPROOT', dirname(dirname(__FILE__)));
-
-// 3. Ruta URL (Para enlaces y carga de assets en el navegador)
-//define('URLROOT', $_ENV['URLROOT'] ?? 'http://multiservicio2.0.test');
-// Cámbialo por tu dominio real cuando subas a producción
-if (isset($_ENV['URLROOT'])) {
-    define('URLROOT', $_ENV['URLROOT']);
-} else {
-    // Detección automática para XAMPP y Hosting
-    $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    // Si estás en una subcarpeta (ej: localhost/multiservicio), esto lo detecta
-    $scriptName = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']));
-    $root = ($scriptName === '/') ? '' : $scriptName;
-    define('URLROOT', $protocol . "://" . $host . rtrim($root, '/public_html'));
+if (file_exists($__envPath)) {
+    $__parsed = @parse_ini_file($__envPath, false, INI_SCANNER_RAW);
+    if (is_array($__parsed)) {
+        $__env = $__parsed;
+    }
 }
 
-// Ruta absoluta para el almacenamiento de datos JSON (Base de datos plana para módulos no migrados)
-define('JSON_DIR', APPROOT . '/../public_html/json/');
+$__get = function($key, $default = '') use ($__env) {
+    return isset($__env[$key]) && $__env[$key] !== '' ? $__env[$key] : $default;
+};
 
-// 4. Nombre del Sitio
-define('SITENAME', $_ENV['SITENAME'] ?? 'Taller Pro');
+// ============================================================================
+// 2. DIAGNÓSTICO: ?debug=env
+// ============================================================================
+if (isset($_GET['debug']) && $_GET['debug'] === 'env') {
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "=== .env path ===\n";
+    echo $__envPath . "\n";
+    echo "Existe: " . (file_exists($__envPath) ? 'SI' : 'NO') . "\n\n";
+    echo "=== .env contenido parseado ===\n";
+    echo "DB_HOST: " . $__get('DB_HOST', 'NO DEFINIDO') . "\n";
+    echo "DB_NAME: " . $__get('DB_NAME', 'NO DEFINIDO') . "\n";
+    echo "DB_USER: " . $__get('DB_USER', 'NO DEFINIDO') . "\n";
+    echo "DB_PASS: " . ($__get('DB_PASS', '') === '' ? '(vacío)' : '***') . "\n";
+    echo "\n=== Constantes finales ===\n";
+    echo "DB_HOST: " . (defined('DB_HOST') ? DB_HOST : 'NO DEFINIDO') . "\n";
+    echo "DB_NAME: " . (defined('DB_NAME') ? DB_NAME : 'NO DEFINIDO') . "\n";
+    exit;
+}
 
-// 5. Versión del Sistema
-define('APPVERSION', '1.0.0');
+// ============================================================================
+// 3. DEFINIR CONSTANTES
+// ============================================================================
+if (!defined('DB_HOST')) define('DB_HOST', $__get('DB_HOST', $_ENV['DB_HOST'] ?? 'localhost'));
+if (!defined('DB_PORT')) define('DB_PORT', $__get('DB_PORT', $_ENV['DB_PORT'] ?? '3306'));
+if (!defined('DB_USER')) define('DB_USER', $__get('DB_USER', $_ENV['DB_USER'] ?? 'root'));
+if (!defined('DB_PASS')) define('DB_PASS', $__get('DB_PASS', $_ENV['DB_PASS'] ?? ''));
+if (!defined('DB_NAME')) define('DB_NAME', $__get('DB_NAME', $_ENV['DB_NAME'] ?? 'multiservicio_3.0'));
 
-// 6. Configuración de Entorno (development / production)
-// En 'development' se muestran los errores, en 'production' se ocultan por seguridad
-define('ENVIRONMENT', $_ENV['ENVIRONMENT'] ?? 'development');
+// Seguridad
+if (!defined('METHOD')) define('METHOD', 'AES-256-CBC');
+if (!defined('SECRET_KEY')) define('SECRET_KEY', $__get('SECRET_KEY', $_ENV['SECRET_KEY'] ?? '$multi$erc10'));
+if (!defined('SECRET_IV')) define('SECRET_IV', $__get('SECRET_IV', $_ENV['SECRET_IV'] ?? '20242025'));
 
-// 7. Define paths for static assets (if needed in PHP)
-define('URL_CSS', URLROOT . '/css/');
-define('URL_JS', URLROOT . '/js/');
-define('URL_IMG', URLROOT . '/img/');
+// Rutas
+if (!defined('APPROOT')) define('APPROOT', dirname(dirname(__FILE__)));
+
+if (!defined('URLROOT')) {
+    $__urlroot = $__get('URLROOT', $_ENV['URLROOT'] ?? '');
+    if ($__urlroot !== '') {
+        define('URLROOT', $__urlroot);
+    } else {
+        $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
+        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        $scriptName = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']));
+        $root = ($scriptName === '/') ? '' : $scriptName;
+        define('URLROOT', $protocol . "://" . $host . rtrim($root, '/public_html'));
+    }
+}
+
+if (!defined('JSON_DIR')) define('JSON_DIR', APPROOT . '/../public_html/json/');
+if (!defined('SITENAME')) define('SITENAME', $__get('SITENAME', $_ENV['SITENAME'] ?? 'Taller Pro'));
+if (!defined('APPVERSION')) define('APPVERSION', '1.0.0');
+if (!defined('ENVIRONMENT')) define('ENVIRONMENT', $__get('ENVIRONMENT', $_ENV['ENVIRONMENT'] ?? 'development'));
+
+// Assets
+if (!defined('URL_CSS')) define('URL_CSS', URLROOT . '/css/');
+if (!defined('URL_JS')) define('URL_JS', URLROOT . '/js/');
+if (!defined('URL_IMG')) define('URL_IMG', URLROOT . '/img/');
+
+// Errores
 if (ENVIRONMENT == 'development') {
     error_reporting(E_ALL);
     ini_set('display_errors', 1);
 } else {
     error_reporting(0);
-    ini_set('display_errors', 0 );
+    ini_set('display_errors', 0);
 }
 
-// 7. Configuración de Zona Horaria (Crucial para registros de órdenes y facturas)
-date_default_timezone_set($_ENV['TIMEZONE'] ?? 'America/Caracas'); // Ajusta según tu país
+// Zona horaria
+date_default_timezone_set($__get('TIMEZONE', $_ENV['TIMEZONE'] ?? 'America/Caracas'));
 
-// 8. CONFIGURACIÓN DE CORREO ELECTRÓNICO (PHPMailer)
-define('MAIL_HOST', $_ENV['MAIL_HOST'] ?? 'smtp.gmail.com');
-define('MAIL_PORT', $_ENV['MAIL_PORT'] ?? 587);
-define('MAIL_USERNAME', $_ENV['MAIL_USERNAME'] ?? 'will.registro@gmail.com');
-define('MAIL_PASSWORD', $_ENV['MAIL_PASSWORD'] ?? 'qrbaecdlydfwnnyg');
-define('MAIL_ENCRYPTION', $_ENV['MAIL_ENCRYPTION'] ?? 'tls'); // tls o ssl
-define('MAIL_FROM_ADDRESS', $_ENV['MAIL_FROM_ADDRESS'] ?? 'will.registro@gmail.com');
-define('MAIL_FROM_NAME', $_ENV['MAIL_FROM_NAME'] ?? SITENAME);
-define('MAIL_ADMIN', $_ENV['MAIL_ADMIN'] ?? 'admin@taller.com'); // Correo del administrador que recibe copias
+// Email
+if (!defined('MAIL_HOST')) define('MAIL_HOST', $__get('MAIL_HOST', $_ENV['MAIL_HOST'] ?? 'smtp.gmail.com'));
+if (!defined('MAIL_PORT')) define('MAIL_PORT', $__get('MAIL_PORT', $_ENV['MAIL_PORT'] ?? 587));
+if (!defined('MAIL_USERNAME')) define('MAIL_USERNAME', $__get('MAIL_USERNAME', $_ENV['MAIL_USERNAME'] ?? ''));
+if (!defined('MAIL_PASSWORD')) define('MAIL_PASSWORD', $__get('MAIL_PASSWORD', $_ENV['MAIL_PASSWORD'] ?? ''));
+if (!defined('MAIL_ENCRYPTION')) define('MAIL_ENCRYPTION', $__get('MAIL_ENCRYPTION', $_ENV['MAIL_ENCRYPTION'] ?? 'tls'));
+if (!defined('MAIL_FROM_ADDRESS')) define('MAIL_FROM_ADDRESS', $__get('MAIL_FROM_ADDRESS', $_ENV['MAIL_FROM_ADDRESS'] ?? ''));
+if (!defined('MAIL_FROM_NAME')) define('MAIL_FROM_NAME', $__get('MAIL_FROM_NAME', $_ENV['MAIL_FROM_NAME'] ?? SITENAME));
+if (!defined('MAIL_ADMIN')) define('MAIL_ADMIN', $__get('MAIL_ADMIN', $_ENV['MAIL_ADMIN'] ?? ''));
 
-// 9. CONFIGURACIÓN DE WHATSAPP (Servicio de mensajería)
-define('WHATSAPP_API_URL', $_ENV['WHATSAPP_API_URL'] ?? 'http://localhost:3000/enviar-pedido');
-define('WHATSAPP_TIMEOUT', (int)($_ENV['WHATSAPP_TIMEOUT'] ?? 10));
-define('WHATSAPP_ADMIN_PHONE', $_ENV['WHATSAPP_ADMIN_PHONE'] ?? '584125181629'); // Número del admin sin "+" ni espacios, ej: 584125551234
+// WhatsApp
+if (!defined('WHATSAPP_API_URL')) define('WHATSAPP_API_URL', $__get('WHATSAPP_API_URL', $_ENV['WHATSAPP_API_URL'] ?? 'http://localhost:3000/enviar-pedido'));
+if (!defined('WHATSAPP_TIMEOUT')) define('WHATSAPP_TIMEOUT', (int)$__get('WHATSAPP_TIMEOUT', $_ENV['WHATSAPP_TIMEOUT'] ?? 10));
+if (!defined('WHATSAPP_ADMIN_PHONE')) define('WHATSAPP_ADMIN_PHONE', $__get('WHATSAPP_ADMIN_PHONE', $_ENV['WHATSAPP_ADMIN_PHONE'] ?? ''));
 
-/**
- * Normalización de getallheaders() para compatibilidad entre Apache y CGI/FastCGI
- * Esto permite que el código funcione igual en XAMPP y en hostings gratuitos.
- * Se coloca aquí porque es uno de los primeros archivos en cargarse.
- */
+// Normalización getallheaders
 if (!function_exists('getallheaders')) {
     function getallheaders() {
         $headers = [];
         foreach ($_SERVER as $name => $value) {
-            // Buscamos las variables que PHP asigna a las cabeceras HTTP
             if (substr($name, 0, 5) == 'HTTP_') {
-                // Convertimos HTTP_X_CSRF_TOKEN a X-Csrf-Token
                 $headerName = str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', substr($name, 5)))));
                 $headers[$headerName] = $value;
             } elseif ($name == 'CONTENT_TYPE') {

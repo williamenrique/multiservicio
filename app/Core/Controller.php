@@ -43,26 +43,20 @@ class Controller {
      * @param array $data Arreglo de datos dinámicos para la vista
      */
     public function view($view, $data = []) {
-        // Inyectar automáticamente datos globales de sesión para evitar inconsistencias en las vistas.
-        // Esto garantiza que $data['user_role'] esté disponible siempre sin esfuerzo extra en los controladores.
+        // Inyectar automáticamente datos globales de sesión
         if (session_status() !== PHP_SESSION_NONE && isset($_SESSION['user_id'])) {
             $data['user_role'] = $data['user_role'] ?? ($_SESSION['user_role'] ?? 'INVITADO');
             $data['user_role_id'] = $data['user_role_id'] ?? ($_SESSION['user_role_id'] ?? 0);
             $data['csrf_token'] = $_SESSION['csrf_token'] ?? '';
         }
 
-        // Usamos la función renderView definida en app/Helpers/helpers.php
-        // Esto asegura que todas las páginas tengan la misma estructura (Layout)
         if (function_exists('renderView')) {
             renderView($view, $data);
         } else {
-            // Fallback en caso de que el helper no esté cargado
             $viewPath = APPROOT . '/Views/' . $view . '.php';
             if (file_exists($viewPath)) {
-                // Extraemos el array de datos para que las llaves sean variables ($titulo, etc.)
                 extract($data);
                 
-                // Cargar empresa si no existe (fallback)
                 if (!isset($company)) {
                     try {
                         $db = new Database();
@@ -71,29 +65,28 @@ class Controller {
                     } catch (Throwable $e) { $company = (object) ['name' => 'TALLER']; }
                 }
 
-                // Determinamos si la vista requiere el layout del dashboard (header/footer)
-                // Las vistas de login, errores o públicas deben ser independientes
-                $useLayout = (strpos($view, 'auth/') === false && strpos($view, 'errores/') === false && strpos($view, 'public/') === false);
+                // AQUÍ ESTÁ LA MAGIA: Agregamos 'setup/' para que NO cargue el layout
+                $useLayout = (
+                    strpos($view, 'auth/') === false && 
+                    strpos($view, 'errores/') === false && 
+                    strpos($view, 'public/') === false && 
+                    strpos($view, 'setup/') === false // <--- ¡Asegúrate de tener esta línea!
+                );
 
-                // Intentamos cargar el header
                 if ($useLayout && file_exists(APPROOT . '/Views/inc/header.php')) {
                     require_once APPROOT . '/Views/inc/header.php';
                 }
 
-                // Cargamos la vista principal
                 require_once $viewPath;
 
-                // Intentamos cargar el footer
                 if ($useLayout && file_exists(APPROOT . '/Views/inc/footer.php')) {
                     require_once APPROOT . '/Views/inc/footer.php';
                 }
             } else {
-                // Mensaje de error mejorado para desarrollo
                 throw new AppException("La vista '{$view}' no existe.", 404);
             }
         }
     }
-
     /**
      * Envía una respuesta JSON pura y finaliza la ejecución.
      * Se eliminó el auto-merge de 'success' para evitar corromper arrays de datos (listas).

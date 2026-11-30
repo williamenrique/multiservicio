@@ -516,3 +516,43 @@ button.dt-button.btn-export:hover {
         text-shadow: 0 0 5px rgba(255, 68, 68, 0.6);
     }
 }
+
+/* ============================================
+   FIX: Scroll vertical en el sidebar
+   ============================================ */
+#sidebar {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100vh !important;
+    overflow: hidden !important;
+}
+
+/* El contenedor de los links debe scrollear */
+#sidebar > div:not(:first-child):not(:last-child),
+#sidebar nav,
+#sidebar .nav-container {
+    flex: 1 1 auto !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    min-height: 0 !important;
+}
+
+/* Scrollbar delgada verde neón */
+#sidebar > div:not(:first-child):not(:last-child)::-webkit-scrollbar,
+#sidebar nav::-webkit-scrollbar,
+#sidebar .nav-container::-webkit-scrollbar {
+    width: 4px;
+}
+
+#sidebar > div:not(:first-child):not(:last-child)::-webkit-scrollbar-thumb,
+#sidebar nav::-webkit-scrollbar-thumb,
+#sidebar .nav-container::-webkit-scrollbar-thumb {
+    background: rgba(57, 255, 20, 0.4);
+    border-radius: 2px;
+}
+
+#sidebar > div:not(:first-child):not(:last-child)::-webkit-scrollbar-thumb:hover,
+#sidebar nav::-webkit-scrollbar-thumb:hover,
+#sidebar .nav-container::-webkit-scrollbar-thumb:hover {
+    background: rgba(57, 255, 20, 0.8);
+}

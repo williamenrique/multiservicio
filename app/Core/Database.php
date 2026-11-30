@@ -65,7 +65,10 @@ class Database {
             throw $e;
         }
     }
-
+    // En app/Core/Database.php, agrega este método público:
+    public function getConnection() {
+        return $this->dbh;
+    }
     public function query($sql) {
         $this->stmt = $this->dbh->prepare($sql);
     }
