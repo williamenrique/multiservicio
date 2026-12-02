@@ -172,4 +172,4 @@
         </div>
     </div>
 </section>
-<script src="<?php echo URLROOT; ?>/js/dashboard.js"></script>
+<script src="<?php echo URL_JS; ?>dashboard.js"></script>

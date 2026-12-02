@@ -1,7 +1,7 @@
 <?php
 /**
  * PUNTO DE ENTRADA ÚNICO (Front Controller)
- * v3.0 — Carga Dotenv, detecta Setup, valida CSRF, ejecuta router.
+ * v3.1 — Agregado MaintenanceGuard antes del router.
  */
 
 // 1. Sesión y CSRF
@@ -19,14 +19,14 @@ header("X-XSS-Protection: 1; mode=block");
 header("Referrer-Policy: strict-origin-when-cross-origin");
 
 // 3. Autoload de Composer
-$autoloadPath = __DIR__ . '/../vendor/autoload.php';
+$autoloadPath = __DIR__ . '/vendor/autoload.php';
 if (file_exists($autoloadPath)) {
     require_once $autoloadPath;
 }
 
 // 4. Cargar .env si existe (sin die si no existe)
 if (class_exists('Dotenv\Dotenv')) {
-    $envPath = dirname(__DIR__);
+    $envPath = __DIR__;
     if (file_exists($envPath . '/.env')) {
         try {
             $dotenv = Dotenv\Dotenv::createMutable($envPath);
@@ -38,11 +38,11 @@ if (class_exists('Dotenv\Dotenv')) {
 }
 
 // 5. Cargar configuración
-require_once __DIR__ . '/../app/Config/config.php';
+require_once __DIR__ . '/app/Config/config.php';
 
 // 6. Cargar Helpers
-require_once __DIR__ . '/../app/Helpers/helpers.php';
-require_once __DIR__ . '/../app/Helpers/SetupHelper.php';
+require_once __DIR__ . '/app/Helpers/helpers.php';
+require_once __DIR__ . '/app/Helpers/SetupHelper.php';
 
 // 7. Autoload de clases del sistema
 spl_autoload_register(function($nombreClase) {
@@ -63,9 +63,11 @@ spl_autoload_register(function($nombreClase) {
     }
 });
 
-// 8. Detección del modo Setup
-$urlActual = isset($_GET['url']) ? rtrim($_GET['url'], '/') : '';
+// 8. MAINTENANCE GUARD - Verificar modo mantenimiento/suspendido ANTES que Setup/Auth
+// (Solo si el sistema ya está instalado y no se está accediendo al panel independiente de mantenimiento)
+$urlActual = isset($_GET['url']) ? trim($_GET['url'], '/') : '';
 $esRutaSetup = (strpos($urlActual, 'setup') === 0);
+$esRutaMantenimiento = (strpos($urlActual, 'mantenimiento') === 0);
 
 $instalado = false;
 try {
@@ -74,6 +76,14 @@ try {
     $instalado = false;
 }
 
+if ($instalado && !$esRutaSetup && !$esRutaMantenimiento) {
+    $maintenanceResult = MaintenanceGuard::handle();
+    if ($maintenanceResult !== null) {
+        MaintenanceGuard::renderBlockedPage($maintenanceResult);
+    }
+}
+
+// 9. Detección del modo Setup (redirecciones)
 if (!$instalado && !$esRutaSetup) {
     header('Location: ' . URLROOT . '/setup');
     exit;
@@ -84,10 +94,19 @@ if ($instalado && $esRutaSetup) {
     exit;
 }
 
-// 9. Validación CSRF + Router
+// 10. Validación CSRF + Router
 try {
     if (in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT', 'DELETE'])) {
         $token = $_POST['csrf_token'] ?? null;
+        if (!$token) {
+            $rawInput = file_get_contents('php://input');
+            if ($rawInput) {
+                $jsonData = json_decode($rawInput, true);
+                if (is_array($jsonData) && !empty($jsonData['csrf_token'])) {
+                    $token = $jsonData['csrf_token'];
+                }
+            }
+        }
         if (!$token) {
             $headers = array_change_key_case(getallheaders(), CASE_LOWER);
             if (isset($headers['x-csrf-token'])) {
@@ -97,7 +116,7 @@ try {
             }
         }
 
-        $url = $_GET['url'] ?? '';
+        $url = trim($_GET['url'] ?? '', '/');
         $excludedRoutes = [
             'setup', 'setup/probarConexionDb', 'setup/guardarConexionDb',
             'setup/instalar', 'setup/empresa', 'setup/guardarEmpresa',
@@ -105,14 +124,18 @@ try {
             'auth/login', 'auth/solicitarRecuperacion',
             'catalogo/procesar-pedido', 'catalogo/agregar-carrito',
             'catalogo/actualizar-carrito', 'catalogo/eliminar-carrito',
-            'catalogo/limpiar-carrito', 'catalogo/contar-carrito'
+            'catalogo/limpiar-carrito', 'catalogo/contar-carrito',
+            'api/maintenance-status'
         ];
         $isExcluded = false;
         foreach ($excludedRoutes as $route) {
-            if (strpos($url, $route) === 0) { $isExcluded = true; break; }
+            if (strpos($url, $route) === 0) {
+                $isExcluded = true;
+                break;
+            }
         }
 
-        if (!$isExcluded && (!$token || $token !== ($_SESSION['csrf_token'] ?? ''))) {
+        if (!$isExcluded && (!$token || !hash_equals($_SESSION['csrf_token'] ?? '', $token))) {
             header('Content-Type: application/json');
             http_response_code(403);
             echo json_encode(['success' => false, 'error' => 'CSRF inválido.']);

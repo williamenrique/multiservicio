@@ -662,4 +662,23 @@ INSERT IGNORE INTO `table_system_flags` (`clave`, `valor`) VALUES
 ('schema_version', '3.0'),
 ('setup_completado', '0');
 
+-- ============================================================================
+-- CONFIGURACIÓN DEL SISTEMA - Mantenimiento / Suspendido por pago
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS `table_config_sistema` (
+  `id` int(11) NOT NULL DEFAULT 1,
+  `modo_mantenimiento` tinyint(1) NOT NULL DEFAULT 0,
+  `mensaje_mantenimiento` text DEFAULT NULL,
+  `modo_suspendido_pago` tinyint(1) NOT NULL DEFAULT 0,
+  `mensaje_suspendido` text DEFAULT NULL,
+  `ip_excluida_mantenimiento` varchar(45) DEFAULT NULL,
+  `usuario_excluido_mantenimiento` int(11) DEFAULT NULL,
+  `actualizado_en` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `actualizado_por` int(11) DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT IGNORE INTO `table_config_sistema` (`id`, `modo_mantenimiento`, `mensaje_mantenimiento`, `modo_suspendido_pago`, `mensaje_suspendido`) VALUES
+(1, 0, 'El sistema está en mantenimiento. Por favor intente más tarde.', 0, 'El servicio ha sido suspendido por falta de pago. Contacte al administrador.');
+
 SET FOREIGN_KEY_CHECKS = 1;

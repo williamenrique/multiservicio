@@ -50,9 +50,9 @@ class App {
                 $this->metodoActual = $url[1];
                 unset($url[1]);
             } else {
-            if (get_class($this->controladorActual) !== 'ControllerErrores') {
-                $this->controladorActual = new ControllerErrores();
-                    $this->metodoActual = 'index';
+                if (get_class($this->controladorActual) !== 'ControllerErrores') {
+                    $this->controladorActual = new ControllerErrores();
+                    $this->metodoActual = 'methodNotAllowed';
                 }
             }
         }

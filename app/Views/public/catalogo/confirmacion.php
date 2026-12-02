@@ -233,7 +233,7 @@
         </div>
     </footer>
 
-    <script src="<?php echo URLROOT; ?>/js/utils.js"></script>
+    <script src="<?php echo URL_JS; ?>utils.js"></script>
     <?php if (!empty($whatsapp_warning)): ?>
     <script>
     document.addEventListener('DOMContentLoaded', () => {

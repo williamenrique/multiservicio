@@ -169,7 +169,7 @@ class ControllerAuth extends Controller {
                     'staffName' => $_SESSION['user_nombre'],
                     'role' => $_SESSION['user_role'],
                     'roleId' => $_SESSION['user_role_id'] ?? null,
-                    'foto' => $_SESSION['user_foto'] ?? 'img/default.png'
+                    'foto' => $_SESSION['user_foto'] ?? 'assets/img/default.png'
                 ]
             ]);
         } else {

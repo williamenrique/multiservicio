@@ -93,8 +93,6 @@ return [
     'catalogo/listar-pedidos-pendientes-api' => 'Catalogo@listarPedidosPendientesApi',
      // Inventario — v3.0: toggle inline de visibilidad en catálogo público
     'inventario/actualizar-visibilidad' => 'Inventario@actualizarVisibilidad',
-    // Inventario — v3.0: toggle inline de visibilidad en catálogo público
-    'inventario/actualizar-visibilidad' => 'Inventario@actualizarVisibilidad',
 
     // --- SETUP ---
     'setup'                     => 'Setup@index',
@@ -105,5 +103,27 @@ return [
     'setup/guardarEmpresa'      => 'Setup@guardarEmpresa',
     'setup/superusuario'        => 'Setup@superusuario',
     'setup/guardarSuperusuario' => 'Setup@guardarSuperusuario',
+
+        // --- MANTENIMIENTO / SUSPENDIDO ---
+        'mantenimiento'                    => 'Mantenimiento@index',
+        'mantenimiento/estado'             => 'Mantenimiento@estado',
+        'mantenimiento/toggleMantenimiento' => 'Mantenimiento@toggleMantenimiento',
+        'mantenimiento/toggleSuspendido'   => 'Mantenimiento@toggleSuspendido',
+        'mantenimiento/actualizarMensaje'  => 'Mantenimiento@actualizarMensaje',
+
+        // Herramientas de sistema (explorador de archivos, BD)
+                'mantenimiento/actionList' => 'Mantenimiento@actionList',
+                'mantenimiento/actionDeleteFile' => 'Mantenimiento@actionDeleteFile',
+                'mantenimiento/actionDeleteDirectory' => 'Mantenimiento@actionDeleteDirectory',
+                'mantenimiento/actionRename' => 'Mantenimiento@actionRename',
+                'mantenimiento/actionGetTables' => 'Mantenimiento@actionGetTables',
+                'mantenimiento/actionExportTables' => 'Mantenimiento@actionExportTables',
+                'mantenimiento/actionDeleteTables' => 'Mantenimiento@actionDeleteTables',
+                // Gestión de Logs
+                'mantenimiento/actionListLogs' => 'Mantenimiento@actionListLogs',
+                'mantenimiento/actionReadLog' => 'Mantenimiento@actionReadLog',
+                'mantenimiento/actionClearLog' => 'Mantenimiento@actionClearLog',
+                'mantenimiento/actionExportLog' => 'Mantenimiento@actionExportLog',
+                'mantenimiento/actionClearAllLogs' => 'Mantenimiento@actionClearAllLogs',
 ];
 

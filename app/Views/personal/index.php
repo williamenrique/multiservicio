@@ -147,4 +147,4 @@
     </div>
 </div>
 
-<script src="<?php echo URLROOT; ?>/js/personal.js"></script>
+<script src="<?php echo URL_JS; ?>personal.js"></script>

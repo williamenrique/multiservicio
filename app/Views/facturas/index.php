@@ -115,4 +115,4 @@
 <script>
     window.currentData = [];
 </script>
-<script src="<?php echo URLROOT; ?>/js/facturas.js"></script>
+<script src="<?php echo URL_JS; ?>facturas.js"></script>

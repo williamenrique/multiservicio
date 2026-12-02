@@ -153,4 +153,4 @@
     </div>
 </div>
 
-<script src="<?php echo URLROOT; ?>/js/clientes.js"></script>
+<script src="<?php echo URL_JS; ?>clientes.js"></script>

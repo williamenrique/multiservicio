@@ -233,7 +233,7 @@ if (typeof URLROOT === 'undefined') {
     </form>
 </div>
 
-<script src="<?php echo URLROOT; ?>/js/taller_nueva_orden.js"></script>
+<script src="<?php echo URL_JS; ?>taller_nueva_orden.js"></script>
 
 <script>
 // Lógica para auto-completar datos si existen en la BD y sugerir registro

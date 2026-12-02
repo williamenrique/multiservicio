@@ -71,19 +71,24 @@ if (!defined('URLROOT')) {
         $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
         $scriptName = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']));
         $root = ($scriptName === '/') ? '' : $scriptName;
-        define('URLROOT', $protocol . "://" . $host . rtrim($root, '/public_html'));
+        // Remover /assets si está al final (nueva estructura producción)
+        $root = rtrim($root, '/assets');
+        $root = rtrim($root, '/public_html');
+        define('URLROOT', $protocol . "://" . $host . $root);
     }
 }
 
-if (!defined('JSON_DIR')) define('JSON_DIR', APPROOT . '/../public_html/json/');
+if (!defined('JSON_DIR')) define('JSON_DIR', APPROOT . '/../assets/json/');
 if (!defined('SITENAME')) define('SITENAME', $__get('SITENAME', $_ENV['SITENAME'] ?? 'Taller Pro'));
 if (!defined('APPVERSION')) define('APPVERSION', '1.0.0');
 if (!defined('ENVIRONMENT')) define('ENVIRONMENT', $__get('ENVIRONMENT', $_ENV['ENVIRONMENT'] ?? 'development'));
 
-// Assets
-if (!defined('URL_CSS')) define('URL_CSS', URLROOT . '/css/');
-if (!defined('URL_JS')) define('URL_JS', URLROOT . '/js/');
-if (!defined('URL_IMG')) define('URL_IMG', URLROOT . '/img/');
+// Assets (nueva estructura: assets/ en DocumentRoot)
+if (!defined('URL_CSS')) define('URL_CSS', URLROOT . '/assets/css/');
+if (!defined('URL_JS')) define('URL_JS', URLROOT . '/assets/js/');
+if (!defined('URL_IMG')) define('URL_IMG', URLROOT . '/assets/img/');
+if (!defined('URL_UPLOADS')) define('URL_UPLOADS', URLROOT . '/assets/uploads/');
+if (!defined('URL_SOUND')) define('URL_SOUND', URLROOT . '/assets/sound/');
 
 // Errores
 if (ENVIRONMENT == 'development') {

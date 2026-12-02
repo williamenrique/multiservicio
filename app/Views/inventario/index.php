@@ -279,4 +279,4 @@
     // Previene el error de currentData is not defined antes de cargar el JS de inventario
     window.currentData = [];
 </script>
-<script src="<?php echo URLROOT; ?>/js/inventario.js"></script>
+<script src="<?php echo URL_JS; ?>inventario.js"></script>

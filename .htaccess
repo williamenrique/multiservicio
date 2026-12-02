@@ -2,20 +2,28 @@
     # Activar el motor de reescritura
     RewriteEngine on
 
-    # Regla 1: Redirigir cualquier petición que llegue a la raíz hacia la carpeta public
-    # Esto hace que '://tu-dominio.com' cargue '://tu-dominio.compublic_html/' internamente
-    RewriteRule ^$ public_html/ [L]
+    # Regla 1: Redirigir raíz a index.php
+    RewriteRule ^$ index.php [L]
 
-    # Regla 2: Cualquier otra ruta (ej. /login) también se envía a public
-    # pero manteniendo el resto de la URL ($1)
-    RewriteRule (.*) public_html/$1 [L]
+    # Regla 2: Permitir acceso directo a assets/ (css, js, uploads, etc.)
+    RewriteRule ^assets/(.*)$ assets/$1 [L]
+
+    # Regla 3: Enviar todo lo demás al front controller (index.php?url=...)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ index.php?url=$1 [L,QSA]
 </IfModule>
 
 # Seguridad extra: Evitar que se listen archivos si no hay un index
 Options -Indexes
 
-# Bloquear acceso a archivos sensibles desde la raíz (como el .env)
+# Bloquear acceso a archivos sensibles desde la raíz
 <Files .env>
     Order allow,deny
     Deny from all
 </Files>
+
+# Bloquear acceso a carpeta app/, vendor/, sql/, config/
+<IfModule mod_rewrite.c>
+    RewriteRule ^(app|vendor|sql|config|doc|tailwind-build)/ - [F,L]
+</IfModule>

@@ -26,7 +26,7 @@
          Debe cargar ANTES que cualquier otro script para que
          window.PollingManager y window.DashboardCache estén disponibles.
          ═══════════════════════════════════════════════════════════════ -->
-    <script src="<?php echo URLROOT; ?>/js/polling.js"></script>
+        <script src="<?php echo URL_JS; ?>polling.js"></script>
 
     <!-- ═══════════════════════════════════════════════════════════════
          Scripts globales del dashboard — cargados con `defer`
@@ -42,7 +42,7 @@
     <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.344.0/dist/umd/lucide.min.js"></script>
 
     <!-- Motor de Tablas Dinámicas -->
-    <script defer src="<?php echo URLROOT; ?>/js/DataTableRefactor.js"></script>
+        <script defer src="<?php echo URL_JS; ?>DataTableRefactor.js"></script>
 
     <!-- Núcleo: utils.js → app.js (orden obligatorio) -->
     <script defer src="<?php echo URL_JS; ?>utils.js"></script>
@@ -214,7 +214,12 @@
                 <div class="relative group">
                     <button id="userDropdownTrigger" class="flex items-center gap-2 md:gap-3 p-1.5 md:p-2 bg-gray-800 rounded-full text-white hover:bg-gray-700 transition-colors">
                         <?php if(!empty($_SESSION['user_foto'])): ?>
-                            <img src="<?php echo URLROOT . '/' . $_SESSION['user_foto']; ?>" class="w-7 h-7 rounded-full object-cover border border-neon-green" alt="Avatar">
+                            <?php 
+                                $foto = $_SESSION['user_foto'];
+                                // Si la foto ya empieza con 'uploads/', usar URL_UPLOADS, sino usar URLROOT
+                                $fotoUrl = (strpos($foto, 'uploads/') === 0) ? URL_UPLOADS . $foto : URLROOT . '/' . $foto;
+                            ?>
+                            <img src="<?php echo $fotoUrl; ?>" class="w-7 h-7 rounded-full object-cover border border-neon-green" alt="Avatar">
                         <?php else: ?>
                             <i data-lucide="user-circle" class="w-6 h-6 text-neon-green"></i>
                         <?php endif; ?>

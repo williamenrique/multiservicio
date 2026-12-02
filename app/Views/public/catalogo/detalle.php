@@ -227,8 +227,8 @@
     <script>
         const maxStock = <?php echo $repuesto->stock; ?>;
     </script>
-    <script src="<?php echo URLROOT; ?>/js/utils.js"></script>
-    <script src="<?php echo URLROOT; ?>/js/detalle.js"></script>
+    <script src="<?php echo URL_JS; ?>utils.js"></script>
+        <script src="<?php echo URL_JS; ?>detalle.js"></script>
 </body>
 
 </html>

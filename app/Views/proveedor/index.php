@@ -331,4 +331,4 @@
 </script>
 
 <!-- Script específico del módulo -->
-<script src="<?php echo URLROOT; ?>/js/proveedores.js"></script>
+<script src="<?php echo URL_JS; ?>proveedores.js"></script>

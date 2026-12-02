@@ -42,7 +42,7 @@ class ControllerPerfil extends Controller {
             $imagenes = ['foto' => 'avatar', 'foto_frente' => 'identificacion'];
             foreach ($imagenes as $campo => $tipo) {
                 if (isset($_FILES[$campo]) && $_FILES[$campo]['error'] === UPLOAD_ERR_OK) {
-                    $uploadDir = dirname(APPROOT) . '/public_html/uploads/perfiles/';
+                    $uploadDir = dirname(APPROOT) . '/assets/uploads/perfiles/';
                     if (!is_dir($uploadDir)) mkdir($uploadDir, 0777, true);
 
                     $ext = strtolower(pathinfo($_FILES[$campo]['name'], PATHINFO_EXTENSION));
@@ -51,17 +51,17 @@ class ControllerPerfil extends Controller {
                     if (in_array($ext, $allowed)) {
                         // 1. Borrar imagen anterior si existe y no es la por defecto
                         $oldFile = $perfilActual->$campo;
-                        if (!empty($oldFile) && $oldFile !== 'img/default.png') {
-                            $fullOldPath = APPROOT . '/../public_html/' . $oldFile;
+                        if (!empty($oldFile) && $oldFile !== 'assets/img/default.png') {
+                            $fullOldPath = dirname(APPROOT) . '/' . $oldFile;
                             if (file_exists($fullOldPath)) {
                                 unlink($fullOldPath);
                             }
                         }
 
-                        // 2. Generar nuevo nombre: cedula_tipo_timestamp.ext
+                        // 2. Generar nuevo nombre: cedula_tipo_timestamp.ext se le coloco assets
                         $fileName = $cedula . '_' . $tipo . '_' . time() . '.' . $ext;
                         if (move_uploaded_file($_FILES[$campo]['tmp_name'], $uploadDir . $fileName)) {
-                            $datos[$campo] = 'uploads/perfiles/' . $fileName;
+                            $datos[$campo] = 'assets/uploads/perfiles/' . $fileName;
                         }
                     }
                 }

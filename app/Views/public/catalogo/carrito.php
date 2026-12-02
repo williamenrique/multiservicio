@@ -146,7 +146,7 @@
     </footer>
 
     <script>const csrfToken = '<?php echo $_SESSION['csrf_token'] ?? ''; ?>';</script>
-    <script src="<?php echo URLROOT; ?>/js/utils.js"></script>
-    <script src="<?php echo URLROOT; ?>/js/carrito.js"></script>
+    <script src="<?php echo URL_JS; ?>utils.js"></script>
+        <script src="<?php echo URL_JS; ?>carrito.js"></script>
 </body>
 </html>

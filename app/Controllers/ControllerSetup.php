@@ -305,7 +305,7 @@ class ControllerSetup extends Controller {
             // 2. Staff (id VARCHAR 'STAFF-001')
             $staffId = 'STAFF-001';
             $db->query("INSERT INTO table_staff (id, cedula, nombre, cargo, telefono, email, direccion, foto, estado) 
-                        VALUES (:id, :cedula, :nombre, 'ADMINISTRADOR', :tel, :email, :dir, 'img/default.png', 'ACTIVO')");
+                                    VALUES (:id, :cedula, :nombre, 'ADMINISTRADOR', :tel, :email, :dir, 'assets/img/default.png', 'ACTIVO')");
             $db->bind(':id', $staffId);
             $db->bind(':cedula', $usr['cedula']);
             $db->bind(':nombre', $usr['nombre'] . ' ' . $usr['apellido']);
@@ -335,7 +335,7 @@ class ControllerSetup extends Controller {
             $_SESSION['user_role']     = 'ADMINISTRADOR';
             $_SESSION['user_role_id']  = 1;
             $_SESSION['user_staff_id'] = $staffId;
-            $_SESSION['user_foto']     = 'img/default.png';
+            $_SESSION['user_foto']     = 'assets/img/default.png';
             $_SESSION['tipo_cliente']  = function_exists('detectarTipoCliente') ? detectarTipoCliente() : 'WEB';
 
             unset($_SESSION['_setup_empresa']);

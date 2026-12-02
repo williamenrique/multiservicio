@@ -395,8 +395,8 @@
 
     <script>const URLROOT = "<?php echo URLROOT; ?>";</script>
     <script>const csrfToken = '<?php echo $_SESSION['csrf_token'] ?? ''; ?>';</script>
-    <script src="<?php echo URLROOT; ?>/js/utils.js"></script>
-    <script src="<?php echo URLROOT; ?>/js/catalogo-publico.js"></script>
+    <script src="<?php echo URL_JS; ?>utils.js"></script>
+        <script src="<?php echo URL_JS; ?>catalogo-publico.js"></script>
 </body>
 
 </html>
