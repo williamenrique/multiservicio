@@ -1,15 +1,14 @@
 <?php
 /**
  * Controlador de Mantenimiento / Suspendido
- * Panel administrativo independiente (sin sidebar ni navbar) para controlar
- * la disponibilidad del sistema, excluir al usuario logueado en la PC actual
- * y gestionar herramientas de sistema (explorador de archivos, BD y tablas protegidas).
+ * Panel administrativo independiente para controlar disponibilidad, monitoreo,
+ * mantenimiento de BD/archivos/logs, backups/restauración SQL, limpieza y edición.
  */
 class ControllerMantenimiento extends Controller {
     private $db;
     private $isAdmin = false;
 
-    // Directorios y elementos protegidos (no se pueden borrar/renombrar)
+    // Directorios y elementos protegidos (no se pueden borrar/renombrar/editar)
     private const PROTECTED_DIRS = ['app', 'vendor', 'sql'];
     // Elementos sueltos protegidos: solo se protege el elemento exacto.
     private const PROTECTED_ITEMS = [
@@ -17,6 +16,10 @@ class ControllerMantenimiento extends Controller {
         'composer.json',
         'composer.lock',
         '.htaccess',
+    ];
+    // Extensiones editables en archivos NO protegidos
+    private const EDITABLE_EXTENSIONS = [
+        'txt', 'md', 'json', 'log', 'sql', 'csv', 'xml', 'yml', 'yaml', 'ini', 'conf', 'js', 'css'
     ];
     // Tablas que NUNCA se pueden eliminar desde el panel.
     private const PROTECTED_TABLES = [
@@ -66,6 +69,32 @@ class ControllerMantenimiento extends Controller {
         return is_array($_POST) ? $_POST : [];
     }
 
+    private function verifyCsrfToken(array $input = []): bool {
+        $sessionToken = $_SESSION['csrf_token'] ?? '';
+        if (!is_string($sessionToken) || $sessionToken === '') {
+            return false;
+        }
+        $headerToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        $bodyToken = $input['csrf_token'] ?? ($_POST['csrf_token'] ?? '');
+        $provided = is_string($headerToken) && $headerToken !== '' ? $headerToken : (is_string($bodyToken) ? $bodyToken : '');
+        return $provided !== '' && hash_equals($sessionToken, $provided);
+    }
+
+    private function requireAdminPost(array $input = []): ?array {
+        $authError = $this->requireAdmin();
+        if ($authError) return $authError;
+
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            return ['success' => false, 'message' => 'Método no permitido', 'error' => 'Método no permitido', 'code' => 405];
+        }
+
+        if (!$this->verifyCsrfToken($input)) {
+            return ['success' => false, 'message' => 'Token CSRF inválido o expirado.', 'error' => 'Token CSRF inválido o expirado.', 'code' => 419];
+        }
+
+        return null;
+    }
+
     private function pdo(): PDO {
         if ($this->db instanceof PDO) {
             return $this->db;
@@ -82,8 +111,403 @@ class ControllerMantenimiento extends Controller {
         throw new RuntimeException('No se pudo obtener la conexión PDO.');
     }
 
+    private function getBackupsDir(): string {
+        $dir = dirname(APPROOT) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'backups';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        return $dir;
+    }
+
+    private function safeBackupFilePath(string $fileName): string {
+        $clean = basename(str_replace('\\', '/', trim($fileName)));
+        if ($clean === '' || !preg_match('/^[a-zA-Z0-9._-]+\.sql$/i', $clean)) {
+            throw new RuntimeException('Nombre de archivo de respaldo inválido.');
+        }
+        $backupsDir = realpath($this->getBackupsDir()) ?: $this->getBackupsDir();
+        $full = $backupsDir . DIRECTORY_SEPARATOR . $clean;
+        $normFull = str_replace('\\', '/', $full);
+        $normDir = rtrim(str_replace('\\', '/', $backupsDir), '/') . '/';
+        if (strpos($normFull, $normDir) !== 0) {
+            throw new RuntimeException('Ruta de respaldo fuera del directorio permitido.');
+        }
+        return $full;
+    }
+
     // =====================================================================
-    // HERRAMIENTAS DE SISTEMA: Explorador de Archivos
+    // MONITOREO, DIAGNÓSTICO Y LIMPIEZA
+    // =====================================================================
+
+    public function actionDiagnostics() {
+        $authError = $this->requireAdmin();
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        $root = dirname(APPROOT);
+        $freeBytes = @disk_free_space($root);
+        $dbStats = $this->getDatabaseSummary();
+
+        return $this->jsonResponse([
+            'success' => true,
+            'data' => [
+                'php_version' => PHP_VERSION,
+                'memory_usage' => $this->formatBytes(memory_get_usage(true)),
+                'memory_limit' => (string)ini_get('memory_limit'),
+                'disk_free' => is_numeric($freeBytes) ? $this->formatBytes((float)$freeBytes) : 'N/A',
+                'client_ip' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
+                'db_latency_ms' => $dbStats['latency_ms'],
+                'db_size_human' => $dbStats['size_human'],
+                'db_tables_count' => $dbStats['tables_count'],
+            ]
+        ]);
+    }
+
+    public function actionMonitor() {
+        $authError = $this->requireAdmin();
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        try {
+            $root = dirname(APPROOT);
+            $memUsage = memory_get_usage(true);
+            $memLimit = $this->parseMemoryLimit(ini_get('memory_limit'));
+            $memPercent = $memLimit > 0 ? min(round(($memUsage / $memLimit) * 100, 1), 100) : 0;
+
+            $totalBytes = @disk_total_space($root) ?: 0;
+            $freeBytes = @disk_free_space($root) ?: 0;
+            $usedBytes = max(0, $totalBytes - $freeBytes);
+            $diskUsedPercent = $totalBytes > 0 ? round(($usedBytes / $totalBytes) * 100, 1) : 0;
+
+            $loadAvg = 'N/A';
+            $cpuPercent = 0;
+            if (function_exists('sys_getloadavg')) {
+                $la = @sys_getloadavg();
+                if (is_array($la) && isset($la[0])) {
+                    $cores = 1;
+                    if (is_readable('/proc/cpuinfo')) {
+                        $content = @file_get_contents('/proc/cpuinfo');
+                        $cores = max(1, substr_count((string)$content, 'processor'));
+                    }
+                    $cpuPercent = min(round(($la[0] / max($cores, 1)) * 100, 1), 100);
+                    $loadAvg = number_format((float)$la[0], 2);
+                }
+            }
+
+            if (is_readable('/proc/uptime')) {
+                $upSecs = (float)explode(' ', (string)@file_get_contents('/proc/uptime'))[0];
+                $days = floor($upSecs / 86400);
+                $hours = floor(($upSecs % 86400) / 3600);
+                $mins = floor(($upSecs % 3600) / 60);
+                $uptimeHuman = ($days > 0 ? "{$days}d " : '') . "{$hours}h {$mins}m";
+            } else {
+                $uptimeHuman = 'N/D (Windows)';
+            }
+
+            $dbStats = $this->getDatabaseSummary();
+            $uploadsSummary = $this->getUploadsSummary($root);
+            $history = $this->recordAndGetMetricHistory($memPercent, $diskUsedPercent);
+
+            return $this->jsonResponse([
+                'success' => true,
+                'data' => [
+                    'php_version' => PHP_VERSION,
+                    'memory_usage' => $this->formatBytes($memUsage),
+                    'memory_limit' => (string)ini_get('memory_limit'),
+                    'memory_percent' => $memPercent,
+                    'disk_free' => $this->formatBytes($freeBytes),
+                    'disk_used_percent' => $diskUsedPercent,
+                    'disk_total' => $this->formatBytes($totalBytes),
+                    'load_avg' => $loadAvg,
+                    'cpu_percent' => $cpuPercent,
+                    'uptime_human' => $uptimeHuman,
+                    'client_ip' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
+                    'db_latency_ms' => $dbStats['latency_ms'],
+                    'db_size_human' => $dbStats['size_human'],
+                    'db_tables_count' => $dbStats['tables_count'],
+                    'uploads_folders' => $uploadsSummary['folders'],
+                    'uploads_total_human' => $uploadsSummary['total_human'],
+                    'history' => $history,
+                ]
+            ]);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    private function getDatabaseSummary(): array {
+        $start = microtime(true);
+        $sizeBytes = 0;
+        $tablesCount = 0;
+        try {
+            $pdo = $this->pdo();
+            $dbName = defined('DB_NAME') && DB_NAME !== '' ? DB_NAME : null;
+            if ($dbName) {
+                $stmt = $pdo->prepare(
+                    "SELECT COUNT(*) AS tbl_count, COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) AS total_bytes
+                     FROM information_schema.TABLES WHERE TABLE_SCHEMA = :schema"
+                );
+                $stmt->execute([':schema' => $dbName]);
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                if ($row) {
+                    $tablesCount = (int)($row['tbl_count'] ?? 0);
+                    $sizeBytes = (int)($row['total_bytes'] ?? 0);
+                }
+            } else {
+                $pdo->query("SELECT 1");
+            }
+        } catch (Throwable $e) {
+            // Mantener valores base si falla consulta informativa
+        }
+        $latencyMs = round((microtime(true) - $start) * 1000, 1);
+        return [
+            'latency_ms' => $latencyMs,
+            'size_human' => $this->formatBytes((float)$sizeBytes),
+            'tables_count' => $tablesCount,
+        ];
+    }
+
+    private function getUploadsSummary(string $projectRoot): array {
+        $targetDirs = ['tmp_pdf', 'logs', 'backups', 'inventario', 'emails', 'emails_attachments', 'logo', 'perfiles'];
+        $baseUploads = $projectRoot . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads';
+        $folders = [];
+        $grandTotalBytes = 0;
+
+        foreach ($targetDirs as $sub) {
+            $dir = $baseUploads . DIRECTORY_SEPARATOR . $sub;
+            $stats = ['files' => 0, 'bytes' => 0];
+            if (is_dir($dir)) {
+                $stats = $this->measureDirectory($dir);
+            }
+            $grandTotalBytes += $stats['bytes'];
+            $folders[] = [
+                'name' => $sub,
+                'path' => 'assets/uploads/' . $sub,
+                'files' => $stats['files'],
+                'size_human' => $this->formatBytes((float)$stats['bytes']),
+            ];
+        }
+
+        return [
+            'folders' => $folders,
+            'total_human' => $this->formatBytes((float)$grandTotalBytes),
+        ];
+    }
+
+    private function measureDirectory(string $dir): array {
+        $files = 0;
+        $bytes = 0;
+        $it = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($dir, RecursiveDirectoryIterator::SKIP_DOTS)
+        );
+        foreach ($it as $info) {
+            if ($info->isFile()) {
+                $files++;
+                $bytes += (int)@$info->getSize();
+            }
+        }
+        return ['files' => $files, 'bytes' => $bytes];
+    }
+
+    private function recordAndGetMetricHistory(float $memPercent, float $diskPercent): array {
+        $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
+        if (!is_dir($logDir)) {
+            @mkdir($logDir, 0775, true);
+        }
+        $histFile = $logDir . 'monitor_history.json';
+        $entries = [];
+        if (is_file($histFile)) {
+            $decoded = json_decode((string)@file_get_contents($histFile), true);
+            if (is_array($decoded)) {
+                $entries = $decoded;
+            }
+        }
+
+        $nowTs = time();
+        $lastTs = !empty($entries) ? (int)($entries[count($entries) - 1]['ts'] ?? 0) : 0;
+        if ($nowTs - $lastTs >= 25) {
+            $entries[] = [
+                'ts' => $nowTs,
+                'time' => date('H:i:s', $nowTs),
+                'ram' => $memPercent,
+                'disk' => $diskPercent,
+            ];
+            $entries = array_slice($entries, -60);
+            @file_put_contents($histFile, json_encode($entries, JSON_UNESCAPED_UNICODE), LOCK_EX);
+        }
+
+        return $entries;
+    }
+
+    public function actionCleanTemp() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        $mode = (string)($input['mode'] ?? 'temp_files');
+        $olderDays = max(1, min(365, (int)($input['older_days'] ?? 14)));
+        $projectRoot = realpath(dirname(APPROOT)) ?: dirname(APPROOT);
+        $normRoot = rtrim(str_replace('\\', '/', $projectRoot), '/') . '/';
+        $removedCount = 0;
+        $freedBytes = 0;
+
+        if ($mode === 'tmp_pdf') {
+            $tmpPdfDir = $projectRoot . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'tmp_pdf';
+            if (is_dir($tmpPdfDir)) {
+                $it = new RecursiveIteratorIterator(
+                    new RecursiveDirectoryIterator($tmpPdfDir, RecursiveDirectoryIterator::SKIP_DOTS),
+                    RecursiveIteratorIterator::CHILD_FIRST
+                );
+                foreach ($it as $info) {
+                    if ($info->isFile()) {
+                        $size = (int)@$info->getSize();
+                        if (@unlink($info->getPathname())) {
+                            $removedCount++;
+                            $freedBytes += $size;
+                        }
+                    }
+                }
+            }
+            $msg = "PDF temporales limpiados: $removedCount archivos (" . $this->formatBytes((float)$freedBytes) . " liberados).";
+            logAction('MANTENIMIENTO', 'LIMPIAR_TMP_PDF', $msg);
+            return $this->jsonResponse(['success' => true, 'message' => $msg]);
+        }
+
+        if ($mode === 'old_logs') {
+            $logDir = $projectRoot . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'logs';
+            $cutoff = time() - ($olderDays * 86400);
+            if (is_dir($logDir)) {
+                foreach (scandir($logDir) as $item) {
+                    if ($item === '.' || $item === '..' || $item === 'monitor_history.json') continue;
+                    $full = $logDir . DIRECTORY_SEPARATOR . $item;
+                    if (is_file($full) && (int)@filemtime($full) < $cutoff) {
+                        $size = (int)@filesize($full);
+                        if (@unlink($full)) {
+                            $removedCount++;
+                            $freedBytes += $size;
+                        }
+                    }
+                }
+            }
+            $msg = "Logs con más de {$olderDays} días eliminados: $removedCount archivos (" . $this->formatBytes((float)$freedBytes) . " liberados).";
+            logAction('MANTENIMIENTO', 'LIMPIAR_LOGS_ANTIGUOS', $msg);
+            return $this->jsonResponse(['success' => true, 'message' => $msg]);
+        }
+
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($projectRoot, RecursiveDirectoryIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::SELF_FIRST
+        );
+
+        foreach ($iterator as $fileInfo) {
+            if (!$fileInfo->isFile()) continue;
+            $absNorm = str_replace('\\', '/', $fileInfo->getPathname());
+            $relPath = ltrim(str_replace($normRoot, '', $absNorm), '/');
+
+            if ($this->isProtected($relPath)) continue;
+
+            $ext = strtolower($fileInfo->getExtension());
+            if (in_array($ext, ['tmp', 'cache'], true)) {
+                $size = (int)@$fileInfo->getSize();
+                if (@unlink($fileInfo->getPathname())) {
+                    $removedCount++;
+                    $freedBytes += $size;
+                }
+            }
+        }
+
+        $msg = "Temporales limpiados: $removedCount archivos (" . $this->formatBytes((float)$freedBytes) . " liberados).";
+        logAction('MANTENIMIENTO', 'LIMPIAR_TEMPORALES', $msg);
+        return $this->jsonResponse(['success' => true, 'message' => $msg]);
+    }
+
+    public function actionCleanOrphanUploads() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        $dryRun = !array_key_exists('dry_run', $input) ? true : (bool)$input['dry_run'];
+        $minAgeHours = max(1, min(720, (int)($input['min_age_hours'] ?? 24)));
+        $cutoff = time() - ($minAgeHours * 3600);
+
+        $projectRoot = realpath(dirname(APPROOT)) ?: dirname(APPROOT);
+        $uploadsRoot = $projectRoot . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads';
+        $referenced = $this->collectReferencedUploadFilenames();
+
+        $candidates = [];
+        $totalBytes = 0;
+        $deletedCount = 0;
+
+        $subFolders = ['inventario', 'logo', 'perfiles'];
+        foreach ($subFolders as $sub) {
+            $dir = $uploadsRoot . DIRECTORY_SEPARATOR . $sub;
+            if (!is_dir($dir)) continue;
+
+            foreach (scandir($dir) as $file) {
+                if ($file === '.' || $file === '..' || $file === '.gitkeep') continue;
+                $full = $dir . DIRECTORY_SEPARATOR . $file;
+                if (!is_file($full)) continue;
+                if ((int)@filemtime($full) > $cutoff) continue;
+
+                $relKey = $sub . '/' . $file;
+                $isUsed = isset($referenced[$file]) || isset($referenced[$relKey]) || isset($referenced['assets/uploads/' . $relKey]);
+                if (!$isUsed) {
+                    $size = (int)@filesize($full);
+                    $totalBytes += $size;
+                    $candidates[] = [
+                        'path' => 'assets/uploads/' . $relKey,
+                        'size_human' => $this->formatBytes((float)$size),
+                    ];
+                    if (!$dryRun && @unlink($full)) {
+                        $deletedCount++;
+                    }
+                }
+            }
+        }
+
+        return $this->jsonResponse([
+            'success' => true,
+            'dry_run' => $dryRun,
+            'candidates_count' => count($candidates),
+            'deleted_count' => $deletedCount,
+            'total_size_human' => $this->formatBytes((float)$totalBytes),
+            'samples' => array_slice($candidates, 0, 50),
+            'message' => $dryRun
+                ? ('Análisis listo: ' . count($candidates) . ' archivos sin referencia (' . $this->formatBytes((float)$totalBytes) . ').')
+                : ("Eliminados $deletedCount archivos huérfanos (" . $this->formatBytes((float)$totalBytes) . ').'),
+        ]);
+    }
+
+    private function collectReferencedUploadFilenames(): array {
+        $found = [];
+        try {
+            $pdo = $this->pdo();
+            $queries = [
+                "SELECT imagen FROM table_productos WHERE imagen IS NOT NULL AND imagen != ''",
+                "SELECT logo FROM table_empresa WHERE logo IS NOT NULL AND logo != ''",
+                "SELECT avatar FROM table_usuarios WHERE avatar IS NOT NULL AND avatar != ''",
+            ];
+            foreach ($queries as $sql) {
+                try {
+                    $stmt = $pdo->query($sql);
+                    if ($stmt) {
+                        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $val) {
+                            $clean = trim((string)$val);
+                            if ($clean !== '') {
+                                $found[$clean] = true;
+                                $found[basename($clean)] = true;
+                            }
+                        }
+                    }
+                } catch (Throwable $e) {
+                    // Ignorar si la tabla/columna varía en algún entorno
+                }
+            }
+        } catch (Throwable $e) {
+            // Si no hay BD disponible, no marcar nada como huérfano por seguridad
+        }
+        return $found;
+    }
+
+    // =====================================================================
+    // EXPLORADOR DE ARCHIVOS (LECTURA, EDICIÓN, RENOMBRADO, ELIMINACIÓN)
     // =====================================================================
 
     public function actionList() {
@@ -106,16 +530,96 @@ class ControllerMantenimiento extends Controller {
         }
     }
 
-    public function actionDeleteFile() {
+    public function actionReadFile() {
         $authError = $this->requireAdmin();
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'message' => 'Método no permitido'], 405);
+        try {
+            $rel = trim((string)($_GET['path'] ?? ''));
+            if ($rel === '') {
+                return $this->jsonResponse(['success' => false, 'message' => 'Ruta requerida.'], 400);
+            }
+
+            $projectRoot = dirname(APPROOT);
+            $abs = $this->safePath($rel, $projectRoot);
+            if (!is_file($abs) || !is_readable($abs)) {
+                return $this->jsonResponse(['success' => false, 'message' => 'Archivo no legible.'], 404);
+            }
+
+            $size = (int)@filesize($abs);
+            if ($size > 512 * 1024) {
+                return $this->jsonResponse(['success' => false, 'message' => 'El archivo supera los 512 KB para visor/editor en línea.'], 400);
+            }
+
+            $ext = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
+            $isProtected = $this->isProtected($rel);
+            $editable = !$isProtected && in_array($ext, self::EDITABLE_EXTENSIONS, true);
+            $content = (string)@file_get_contents($abs);
+
+            return $this->jsonResponse([
+                'success' => true,
+                'data' => [
+                    'path' => $rel,
+                    'name' => basename($abs),
+                    'size_human' => $this->formatBytes((float)$size),
+                    'protected' => $isProtected,
+                    'editable' => $editable,
+                    'content' => $content,
+                ]
+            ]);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 400);
         }
+    }
+
+    public function actionSaveFile() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
         try {
-            $input = $this->getRequestInput();
+            $rel = trim((string)($input['path'] ?? ''));
+            $content = (string)($input['content'] ?? '');
+
+            if ($rel === '' || $this->isProtected($rel)) {
+                return $this->jsonResponse(['success' => false, 'message' => 'Elemento protegido, no se puede editar.'], 403);
+            }
+
+            $projectRoot = dirname(APPROOT);
+            $abs = $this->safePath($rel, $projectRoot);
+            if (!is_file($abs) || !is_writable($abs)) {
+                return $this->jsonResponse(['success' => false, 'message' => 'El archivo no existe o no tiene permisos de escritura.'], 400);
+            }
+
+            $ext = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
+            if (!in_array($ext, self::EDITABLE_EXTENSIONS, true)) {
+                return $this->jsonResponse(['success' => false, 'message' => 'Extensión no permitida para edición directa.'], 400);
+            }
+
+            $backupDir = $projectRoot . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'tmp_pdf' . DIRECTORY_SEPARATOR . 'file_backups';
+            if (!is_dir($backupDir)) {
+                @mkdir($backupDir, 0775, true);
+            }
+            $backupName = date('Ymd_His') . '_' . preg_replace('/[^a-zA-Z0-9._-]/', '_', basename($abs)) . '.bak';
+            @copy($abs, $backupDir . DIRECTORY_SEPARATOR . $backupName);
+
+            if (@file_put_contents($abs, $content, LOCK_EX) === false) {
+                return $this->jsonResponse(['success' => false, 'message' => 'No se pudo guardar el archivo.'], 500);
+            }
+
+            logAction('MANTENIMIENTO', 'EDITAR_ARCHIVO', "Editado: $rel (respaldo: $backupName)");
+            return $this->jsonResponse(['success' => true, 'message' => "Archivo guardado (respaldo creado: $backupName)."]);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 400);
+        }
+    }
+
+    public function actionDeleteFile() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        try {
             $rel = trim((string)($input['path'] ?? ''));
             if ($rel === '' || $this->isProtected($rel)) {
                 return $this->jsonResponse(['success' => false, 'message' => 'Archivo protegido, no se puede eliminar.']);
@@ -128,6 +632,7 @@ class ControllerMantenimiento extends Controller {
             }
 
             if (@unlink($abs)) {
+                logAction('MANTENIMIENTO', 'ELIMINAR_ARCHIVO', "Eliminado: $rel");
                 return $this->jsonResponse(['success' => true, 'message' => 'Archivo eliminado correctamente.']);
             }
             return $this->jsonResponse(['success' => false, 'message' => 'No se pudo eliminar el archivo.']);
@@ -137,15 +642,11 @@ class ControllerMantenimiento extends Controller {
     }
 
     public function actionDeleteDirectory() {
-        $authError = $this->requireAdmin();
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'message' => 'Método no permitido'], 405);
-        }
-
         try {
-            $input = $this->getRequestInput();
             $rel = trim((string)($input['path'] ?? ''));
             if ($rel === '' || $this->isProtected($rel)) {
                 return $this->jsonResponse(['success' => false, 'message' => 'Carpeta protegida, no se puede eliminar.']);
@@ -158,6 +659,7 @@ class ControllerMantenimiento extends Controller {
             }
 
             if ($this->removeDirRecursive($abs)) {
+                logAction('MANTENIMIENTO', 'ELIMINAR_CARPETA', "Eliminada: $rel");
                 return $this->jsonResponse(['success' => true, 'message' => 'Carpeta eliminada correctamente.']);
             }
             return $this->jsonResponse(['success' => false, 'message' => 'No se pudo eliminar la carpeta.']);
@@ -167,15 +669,11 @@ class ControllerMantenimiento extends Controller {
     }
 
     public function actionRename() {
-        $authError = $this->requireAdmin();
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'message' => 'Método no permitido'], 405);
-        }
-
         try {
-            $input = $this->getRequestInput();
             $oldRel = trim((string)($input['oldPath'] ?? ''));
             $newName = trim((string)($input['newName'] ?? ''));
 
@@ -203,6 +701,7 @@ class ControllerMantenimiento extends Controller {
             }
 
             if (@rename($oldAbs, $newAbs)) {
+                logAction('MANTENIMIENTO', 'RENOMBRAR', "$oldRel -> $newName");
                 return $this->jsonResponse(['success' => true, 'message' => 'Renombrado correctamente.']);
             }
             return $this->jsonResponse(['success' => false, 'message' => 'No se pudo renombrar.']);
@@ -212,7 +711,7 @@ class ControllerMantenimiento extends Controller {
     }
 
     // =====================================================================
-    // HERRAMIENTAS DE SISTEMA: Base de Datos y Estado de Tablas Protegidas
+    // BASE DE DATOS, BACKUPS GUARDADOS, RESTAURACIÓN SIN ERRORES FK Y TABLAS
     // =====================================================================
 
     public function actionGetTables() {
@@ -283,7 +782,7 @@ class ControllerMantenimiento extends Controller {
                         $sizeKb = round($bytes / 1024, 2);
                     }
                 } catch (Throwable $e) {
-                    // Si falla lectura de métricas, mantener valores base
+                    // Mantener valores base si falla lectura de métricas
                 }
             }
 
@@ -300,15 +799,419 @@ class ControllerMantenimiento extends Controller {
         return $result;
     }
 
-    public function actionDeleteTables() {
+    public function actionListBackups() {
         $authError = $this->requireAdmin();
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'message' => 'Método no permitido'], 405);
+        try {
+            $dir = $this->getBackupsDir();
+            $items = @scandir($dir) ?: [];
+            $backups = [];
+
+            foreach ($items as $item) {
+                if ($item === '.' || $item === '..') continue;
+                if (!preg_match('/^[a-zA-Z0-9._-]+\.sql$/i', $item)) continue;
+                $full = $dir . DIRECTORY_SEPARATOR . $item;
+                if (!is_file($full)) continue;
+
+                $size = (int)@filesize($full);
+                $mtime = (int)@filemtime($full);
+                $tipo = strpos($item, 'completo_') === 0
+                    ? 'Completo'
+                    : (strpos($item, '_datos_') !== false ? 'Datos + Estructura' : 'Selección');
+
+                $backups[] = [
+                    'file' => $item,
+                    'tipo' => $tipo,
+                    'size_bytes' => $size,
+                    'size_human' => $this->formatBytes((float)$size),
+                    'created_at' => date('Y-m-d H:i:s', $mtime),
+                    'timestamp' => $mtime,
+                ];
+            }
+
+            usort($backups, fn($a, $b) => $b['timestamp'] <=> $a['timestamp']);
+            return $this->jsonResponse(['success' => true, 'data' => $backups]);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Error al listar respaldos: ' . $e->getMessage()], 500);
+        }
+    }
+
+    public function actionCreateServerBackup() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        try {
+            @set_time_limit(0);
+            $pdo = $this->pdo();
+            $dbName = defined('DB_NAME') && DB_NAME !== '' ? DB_NAME : 'database';
+
+            $rawTables = $input['tables'] ?? null;
+            if (is_string($rawTables) && $rawTables !== '') {
+                $decoded = json_decode($rawTables, true);
+                if (is_array($decoded)) $rawTables = $decoded;
+            }
+
+            if (is_array($rawTables) && count($rawTables) > 0) {
+                $tables = [];
+                foreach ($rawTables as $t) {
+                    if (is_string($t) && preg_match('/^[a-zA-Z0-9_]+$/', $t)) {
+                        $tables[] = $t;
+                    }
+                }
+                $prefix = 'backup_' . $dbName . '_datos_';
+            } else {
+                $stmt = $pdo->query("SHOW TABLES");
+                $all = $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+                $tables = [];
+                foreach ($all as $t) {
+                    if (is_string($t) && preg_match('/^[a-zA-Z0-9_]+$/', $t)) {
+                        $tables[] = $t;
+                    }
+                }
+                $prefix = 'completo_' . $dbName . '_';
+            }
+
+            if (empty($tables)) {
+                return $this->jsonResponse(['success' => false, 'message' => 'No hay tablas para respaldar.'], 400);
+            }
+
+            $fileName = $prefix . date('Y-m-d_H-i-s') . '.sql';
+            $destPath = $this->safeBackupFilePath($fileName);
+            $this->writeSqlDumpToFile($pdo, $dbName, $tables, true, $destPath);
+
+            $size = (int)@filesize($destPath);
+            logAction('MANTENIMIENTO', 'BACKUP_SERVIDOR', "Respaldo creado: $fileName (" . count($tables) . " tablas)");
+
+            return $this->jsonResponse([
+                'success' => true,
+                'message' => "Respaldo guardado: $fileName (" . $this->formatBytes((float)$size) . ").",
+                'data' => [
+                    'file' => $fileName,
+                    'size_human' => $this->formatBytes((float)$size),
+                    'created_at' => date('Y-m-d H:i:s'),
+                ]
+            ]);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Error al crear respaldo: ' . $e->getMessage()], 500);
+        }
+    }
+
+    public function actionDeleteBackup() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        try {
+            $file = (string)($input['file'] ?? '');
+            $abs = $this->safeBackupFilePath($file);
+            if (!is_file($abs)) {
+                return $this->jsonResponse(['success' => false, 'message' => 'El respaldo no existe.'], 404);
+            }
+            if (!@unlink($abs)) {
+                return $this->jsonResponse(['success' => false, 'message' => 'No se pudo eliminar el respaldo.'], 500);
+            }
+            logAction('MANTENIMIENTO', 'ELIMINAR_BACKUP', 'Eliminado respaldo: ' . basename($abs));
+            return $this->jsonResponse(['success' => true, 'message' => 'Respaldo eliminado correctamente.']);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 400);
+        }
+    }
+
+    public function actionRestoreBackup() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        try {
+            @set_time_limit(0);
+            $file = (string)($input['file'] ?? '');
+            $abs = $this->safeBackupFilePath($file);
+            if (!is_file($abs) || !is_readable($abs)) {
+                return $this->jsonResponse(['success' => false, 'message' => 'Archivo de respaldo no disponible.'], 404);
+            }
+
+            $pdo = $this->pdo();
+            $dbName = defined('DB_NAME') && DB_NAME !== '' ? DB_NAME : 'database';
+
+            // Pre-respaldo de seguridad automático antes de reemplazar datos
+            $safetyFile = 'pre_restore_' . $dbName . '_' . date('Y-m-d_H-i-s') . '.sql';
+            $stmtTables = $pdo->query("SHOW TABLES");
+            $currentTables = $stmtTables ? $stmtTables->fetchAll(PDO::FETCH_COLUMN) : [];
+            $validCurrent = [];
+            foreach ($currentTables as $t) {
+                if (is_string($t) && preg_match('/^[a-zA-Z0-9_]+$/', $t)) {
+                    $validCurrent[] = $t;
+                }
+            }
+            if (!empty($validCurrent)) {
+                $this->writeSqlDumpToFile($pdo, $dbName, $validCurrent, true, $this->safeBackupFilePath($safetyFile));
+            }
+
+            $stats = $this->executeSqlFileReplacingData($pdo, $abs);
+            logAction(
+                'MANTENIMIENTO',
+                'RESTAURAR_BACKUP',
+                "Restaurado " . basename($abs) . " ({$stats['executed']} sentencias; pre-respaldo: $safetyFile)"
+            );
+
+            return $this->jsonResponse([
+                'success' => true,
+                'message' => "Base de datos restaurada desde " . basename($abs) . " ({$stats['executed']} sentencias ejecutadas). Pre-respaldo guardado: $safetyFile.",
+                'stats' => $stats,
+                'safety_backup' => $safetyFile,
+            ]);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Error al restaurar respaldo: ' . $e->getMessage()], 500);
+        }
+    }
+
+    private function writeSqlDumpToFile(PDO $pdo, string $dbName, array $tables, bool $withData, string $destPath): void {
+        $fp = @fopen($destPath, 'wb');
+        if ($fp === false) {
+            throw new RuntimeException('No se pudo escribir el archivo de respaldo en el servidor.');
         }
 
+        fwrite($fp, "-- Respaldo generado por Panel de Mantenimiento\n");
+        fwrite($fp, "-- Fecha: " . date('Y-m-d H:i:s') . "\n");
+        fwrite($fp, "-- Base: {$dbName}\n\n");
+        fwrite($fp, "SET NAMES utf8mb4;\n");
+        fwrite($fp, "SET FOREIGN_KEY_CHECKS=0;\n");
+        fwrite($fp, "SET UNIQUE_CHECKS=0;\n");
+        fwrite($fp, "SET SQL_MODE='ALLOW_INVALID_DATES';\n\n");
+
+        foreach ($tables as $tbl) {
+            $createStmt = $pdo->query("SHOW CREATE TABLE `$tbl`");
+            $create = $createStmt ? $createStmt->fetch(PDO::FETCH_ASSOC) : null;
+            if (!$create || empty($create['Create Table'])) continue;
+
+            fwrite($fp, "-- Reemplazo de `$tbl`\n");
+            fwrite($fp, "DROP TABLE IF EXISTS `$tbl`;\n");
+            fwrite($fp, $create['Create Table'] . ";\n\n");
+
+            if ($withData) {
+                $rowsStmt = $pdo->query("SELECT * FROM `$tbl`");
+                if ($rowsStmt) {
+                    $colList = null;
+                    $batch = [];
+                    $batchSize = 100;
+
+                    while ($row = $rowsStmt->fetch(PDO::FETCH_ASSOC)) {
+                        if ($colList === null) {
+                            $colList = '`' . implode('`,`', array_keys($row)) . '`';
+                        }
+                        $vals = [];
+                        foreach ($row as $v) {
+                            $vals[] = is_null($v) ? 'NULL' : $pdo->quote((string)$v);
+                        }
+                        $batch[] = '(' . implode(',', $vals) . ')';
+
+                        if (count($batch) >= $batchSize) {
+                            fwrite($fp, "INSERT INTO `$tbl` ($colList) VALUES\n" . implode(",\n", $batch) . ";\n");
+                            $batch = [];
+                        }
+                    }
+
+                    if (!empty($batch) && $colList !== null) {
+                        fwrite($fp, "INSERT INTO `$tbl` ($colList) VALUES\n" . implode(",\n", $batch) . ";\n");
+                    }
+                    fwrite($fp, "\n");
+                }
+            }
+        }
+
+        fwrite($fp, "SET FOREIGN_KEY_CHECKS=1;\n");
+        fwrite($fp, "SET UNIQUE_CHECKS=1;\n");
+        fclose($fp);
+    }
+
+    /**
+     * Ejecuta sentencias SQL desde un archivo desactivando claves foráneas y
+     * comprobaciones únicas durante todo el proceso para reemplazar los datos
+     * existentes limpiamente sin errores de orden o referencias cruzadas.
+     */
+    private function executeSqlFileReplacingData(PDO $pdo, string $sqlFilePath): array {
+        $handle = @fopen($sqlFilePath, 'rb');
+        if ($handle === false) {
+            throw new RuntimeException('No se pudo abrir el archivo SQL para lectura.');
+        }
+
+        $prevAttr = $pdo->getAttribute(PDO::ATTR_ERRMODE);
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+        // Desactivar restricciones FK y validaciones únicas mientras se reemplazan tablas/datos
+        $pdo->exec("SET FOREIGN_KEY_CHECKS = 0");
+        $pdo->exec("SET UNIQUE_CHECKS = 0");
+        $pdo->exec("SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO,ALLOW_INVALID_DATES'");
+
+        $executed = 0;
+        $buffer = '';
+        $inString = false;
+        $stringChar = '';
+        $escaped = false;
+
+        try {
+            while (!feof($handle)) {
+                $chunk = fread($handle, 65536);
+                if ($chunk === false) break;
+                $len = strlen($chunk);
+
+                for ($i = 0; $i < $len; $i++) {
+                    $ch = $chunk[$i];
+
+                    if ($inString) {
+                        $buffer .= $ch;
+                        if ($escaped) {
+                            $escaped = false;
+                        } elseif ($ch === '\\') {
+                            $escaped = true;
+                        } elseif ($ch === $stringChar) {
+                            $inString = false;
+                        }
+                        continue;
+                    }
+
+                    // Ignorar comentarios de línea -- o # cuando no estamos acumulando sentencia
+                    if (trim($buffer) === '' && ($ch === '#' || ($ch === '-' && ($chunk[$i + 1] ?? '') === '-'))) {
+                        $nlPos = strpos($chunk, "\n", $i);
+                        if ($nlPos === false) {
+                            // Consumir resto del chunk hasta salto de línea en siguientes iteraciones
+                            while (!feof($handle)) {
+                                $extra = fgets($handle);
+                                if ($extra === false || strpos($extra, "\n") !== false) break;
+                            }
+                            break;
+                        }
+                        $i = $nlPos;
+                        continue;
+                    }
+
+                    if ($ch === "'" || $ch === '"') {
+                        $inString = true;
+                        $stringChar = $ch;
+                        $buffer .= $ch;
+                    } elseif ($ch === ';') {
+                        $stmtSql = trim($buffer);
+                        $buffer = '';
+                        if ($stmtSql !== '') {
+                            $upper = strtoupper(substr($stmtSql, 0, 32));
+                            // Evitar que sentencias SET internas re-activen FOREIGN_KEY_CHECKS antes de tiempo
+                            if (preg_match('/^SET\s+(SESSION\s+|GLOBAL\s+)?FOREIGN_KEY_CHECKS/i', $stmtSql)) {
+                                continue;
+                            }
+                            $pdo->exec($stmtSql);
+                            $executed++;
+                        }
+                    } else {
+                        $buffer .= $ch;
+                    }
+                }
+            }
+
+            $tail = trim($buffer);
+            if ($tail !== '' && !preg_match('/^SET\s+(SESSION\s+|GLOBAL\s+)?FOREIGN_KEY_CHECKS/i', $tail)) {
+                $pdo->exec($tail);
+                $executed++;
+            }
+        } catch (Throwable $e) {
+            throw new RuntimeException('Fallo en sentencia SQL #' . ($executed + 1) . ': ' . $e->getMessage(), 0, $e);
+        } finally {
+            fclose($handle);
+            try {
+                $pdo->exec("SET SQL_MODE=COALESCE(@OLD_SQL_MODE, '')");
+                $pdo->exec("SET UNIQUE_CHECKS = 1");
+                $pdo->exec("SET FOREIGN_KEY_CHECKS = 1");
+            } catch (Throwable $cleanupEx) {
+                // Evitar ocultar excepción original
+            }
+            $pdo->setAttribute(PDO::ATTR_ERRMODE, $prevAttr);
+        }
+
+        return ['executed' => $executed];
+    }
+
+    public function actionOptimizeTables() {
         $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        $rawTables = $input['tables'] ?? [];
+        $tables = is_array($rawTables) ? $rawTables : json_decode((string)$rawTables, true);
+
+        if (!is_array($tables) || count($tables) === 0) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Selecciona al menos una tabla.']);
+        }
+
+        $pdo = $this->pdo();
+        $optimized = 0;
+        $reclaimedBytes = 0;
+
+        foreach ($tables as $tbl) {
+            if (!is_string($tbl) || !preg_match('/^[a-zA-Z0-9_]+$/', $tbl)) continue;
+            try {
+                $st = $pdo->query("SHOW TABLE STATUS LIKE " . $pdo->quote($tbl));
+                $row = $st ? $st->fetch(PDO::FETCH_ASSOC) : null;
+                $freeBefore = $row ? (int)($row['Data_free'] ?? 0) : 0;
+
+                $pdo->exec("OPTIMIZE TABLE `$tbl`");
+                $optimized++;
+                $reclaimedBytes += $freeBefore;
+            } catch (Throwable $e) {
+                // Continuar con el resto
+            }
+        }
+
+        return $this->jsonResponse([
+            'success' => true,
+            'message' => "Tablas optimizadas: $optimized (espacio libre inspeccionado: " . $this->formatBytes((float)$reclaimedBytes) . ")."
+        ]);
+    }
+
+    public function actionAnalyzeTables() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        $rawTables = $input['tables'] ?? [];
+        $tables = is_array($rawTables) ? $rawTables : json_decode((string)$rawTables, true);
+        if (!is_array($tables) || count($tables) === 0) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Selecciona al menos una tabla.']);
+        }
+
+        $pdo = $this->pdo();
+        $analyzed = 0;
+        $totalFreeBytes = 0;
+        $details = [];
+
+        foreach ($tables as $tbl) {
+            if (!is_string($tbl) || !preg_match('/^[a-zA-Z0-9_]+$/', $tbl)) continue;
+            try {
+                $pdo->exec("ANALYZE TABLE `$tbl`");
+                $st = $pdo->query("SHOW TABLE STATUS LIKE " . $pdo->quote($tbl));
+                $row = $st ? $st->fetch(PDO::FETCH_ASSOC) : null;
+                $free = $row ? (int)($row['Data_free'] ?? 0) : 0;
+                $rows = $row ? (int)($row['Rows'] ?? 0) : 0;
+                $totalFreeBytes += $free;
+                $analyzed++;
+                $details[] = "$tbl: ~{$rows} filas, fragmentación " . $this->formatBytes((float)$free);
+            } catch (Throwable $e) {
+                $details[] = "$tbl: error al analizar";
+            }
+        }
+
+        return $this->jsonResponse([
+            'success' => true,
+            'message' => "Analizadas $analyzed tablas. Espacio fragmentado total: " . $this->formatBytes((float)$totalFreeBytes) . '.',
+            'details' => $details,
+        ]);
+    }
+
+    public function actionDeleteTables() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
         $rawTables = $input['tables'] ?? [];
         $tables = is_array($rawTables) ? $rawTables : json_decode((string)$rawTables, true);
 
@@ -336,18 +1239,17 @@ class ControllerMantenimiento extends Controller {
 
         $msg = "Tablas eliminadas: $deleted.";
         if (count($skipped) > 0) $msg .= ' Omitidas (protegidas): ' . implode(', ', $skipped);
+        if ($deleted > 0) logAction('MANTENIMIENTO', 'ELIMINAR_TABLAS', $msg);
         return $this->jsonResponse(['success' => true, 'message' => $msg]);
     }
 
     public function actionExportTables() {
-        $authError = $this->requireAdmin();
-        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
-
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'message' => 'Método no permitido'], 405);
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) {
+            return $this->jsonResponse($authError, $authError['code'] ?? 403);
         }
 
-        $input = $this->getRequestInput();
         $rawTables = $input['tables'] ?? [];
         $tables = is_array($rawTables) ? $rawTables : json_decode((string)$rawTables, true);
 
@@ -356,75 +1258,123 @@ class ControllerMantenimiento extends Controller {
         }
 
         $withData = isset($input['withData']) && ($input['withData'] == '1' || $input['withData'] === true || (int)$input['withData'] === 1);
+        $validTables = [];
+        foreach ($tables as $tbl) {
+            if (is_string($tbl) && preg_match('/^[a-zA-Z0-9_]+$/', $tbl)) {
+                $validTables[] = $tbl;
+            }
+        }
+        if (empty($validTables)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No hay nombres de tabla válidos.']);
+        }
+
+        $filename = 'backup_' . (defined('DB_NAME') ? DB_NAME : 'database') . '_' . ($withData ? 'datos' : 'estructura') . '_' . date('Y-m-d_H-i-s') . '.sql';
+        $this->streamSqlDump($validTables, $withData, $filename, 'Backup generado por Panel de Mantenimiento');
+    }
+
+    public function actionFullBackup() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) {
+            return $this->jsonResponse($authError, $authError['code'] ?? 403);
+        }
+
+        try {
+            $pdo = $this->pdo();
+            $stmt = $pdo->query("SHOW TABLES");
+            $tables = $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+            $validTables = [];
+            foreach ($tables as $tbl) {
+                if (is_string($tbl) && preg_match('/^[a-zA-Z0-9_]+$/', $tbl)) {
+                    $validTables[] = $tbl;
+                }
+            }
+
+            if (empty($validTables)) {
+                return $this->jsonResponse(['success' => false, 'message' => 'No hay tablas en la base de datos.'], 400);
+            }
+
+            $filename = 'backup_completo_' . (defined('DB_NAME') ? DB_NAME : 'database') . '_' . date('Y-m-d_H-i-s') . '.sql';
+            $this->streamSqlDump($validTables, true, $filename, 'Respaldo completo generado por Panel de Mantenimiento');
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Error al generar respaldo: ' . $e->getMessage()], 500);
+        }
+    }
+
+    private function streamSqlDump(array $tables, bool $withData, string $filename, string $headerTitle): void {
+        @set_time_limit(0);
+        if (ob_get_level()) {
+            @ob_end_clean();
+        }
         $pdo = $this->pdo();
         $dbName = defined('DB_NAME') ? DB_NAME : 'database';
 
-        $sql = "-- Backup generado por Panel de Mantenimiento\n";
-        $sql .= "-- Fecha: " . date('Y-m-d H:i:s') . "\n";
-        $sql .= "-- Base: " . $dbName . "\n\n";
-        $sql .= "SET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='';\n\n";
+        header('Content-Type: application/sql; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('X-Content-Type-Options: nosniff');
+
+        $out = fopen('php://output', 'w');
+        fwrite($out, "-- {$headerTitle}\n");
+        fwrite($out, "-- Fecha: " . date('Y-m-d H:i:s') . "\n");
+        fwrite($out, "-- Base: {$dbName}\n\n");
+        fwrite($out, "SET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='';\n\n");
 
         foreach ($tables as $tbl) {
-            if (!is_string($tbl) || !preg_match('/^[a-zA-Z0-9_]+$/', $tbl)) continue;
-
             $createStmt = $pdo->query("SHOW CREATE TABLE `$tbl`");
             $create = $createStmt ? $createStmt->fetch(PDO::FETCH_ASSOC) : null;
             if (!$create || empty($create['Create Table'])) continue;
 
-            $sql .= "-- Estructura de `$tbl`\n";
-            $sql .= "DROP TABLE IF EXISTS `$tbl`;\n";
-            $sql .= $create['Create Table'] . ";\n\n";
+            fwrite($out, "-- Estructura de `$tbl`\n");
+            fwrite($out, "DROP TABLE IF EXISTS `$tbl`;\n");
+            fwrite($out, $create['Create Table'] . ";\n\n");
 
             if ($withData) {
                 $rowsStmt = $pdo->query("SELECT * FROM `$tbl`");
-                $rows = $rowsStmt ? $rowsStmt->fetchAll(PDO::FETCH_ASSOC) : [];
-                if (count($rows) > 0) {
-                    $sql .= "-- Datos de `$tbl`\n";
-                    $cols = array_keys($rows[0]);
-                    $colList = '`' . implode('`,`', $cols) . '`';
-                    foreach ($rows as $row) {
+                if ($rowsStmt) {
+                    $colList = null;
+                    $hasRows = false;
+                    while ($row = $rowsStmt->fetch(PDO::FETCH_ASSOC)) {
+                        if (!$hasRows) {
+                            fwrite($out, "-- Datos de `$tbl`\n");
+                            $colList = '`' . implode('`,`', array_keys($row)) . '`';
+                            $hasRows = true;
+                        }
                         $vals = [];
                         foreach ($row as $v) {
-                            if (is_null($v)) {
-                                $vals[] = 'NULL';
-                            } else {
-                                $vals[] = $pdo->quote((string)$v);
-                            }
+                            $vals[] = is_null($v) ? 'NULL' : $pdo->quote((string)$v);
                         }
-                        $sql .= "INSERT INTO `$tbl` ($colList) VALUES (" . implode(',', $vals) . ");\n";
+                        fwrite($out, "INSERT INTO `$tbl` ($colList) VALUES (" . implode(',', $vals) . ");\n");
                     }
-                    $sql .= "\n";
+                    if ($hasRows) {
+                        fwrite($out, "\n");
+                    }
                 }
             }
         }
-        $sql .= "SET FOREIGN_KEY_CHECKS=1;\n";
 
-        $filename = 'backup_' . $dbName . '_' . ($withData ? 'datos' : 'estructura') . '_' . date('Y-m-d_H-i-s') . '.sql';
-        header('Content-Type: application/sql; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Content-Length: ' . strlen($sql));
-        echo $sql;
+        fwrite($out, "SET FOREIGN_KEY_CHECKS=1;\n");
+        fclose($out);
         exit;
     }
 
+    // =====================================================================
+    // MODOS DE MANTENIMIENTO Y SUSPENSIÓN
+    // =====================================================================
+
     private function requireAdmin(): ?array {
         if (!$this->isAdmin) {
-            return ['success' => false, 'error' => 'Acceso denegado: Se requiere rol de administrador', 'code' => 403];
+            return ['success' => false, 'error' => 'Acceso denegado: Se requiere rol de administrador', 'message' => 'Acceso denegado: Se requiere rol de administrador', 'code' => 403];
         }
         return null;
     }
 
     public function toggleMantenimiento() {
-        $authError = $this->requireAdmin();
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'error' => 'Método no permitido'], 405);
-        }
-
-        $input = $this->getRequestInput();
         $activar = isset($input['activar']) ? ((int)$input['activar'] === 1 ? 1 : 0) : 0;
-        $mensaje = trim($input['mensaje'] ?? '');
+        $mensaje = trim((string)($input['mensaje'] ?? ''));
 
         $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
         $userId = (int)$_SESSION['user_id'];
@@ -438,22 +1388,24 @@ class ControllerMantenimiento extends Controller {
             unset($_SESSION['maintenance_bypass']);
         }
 
-        $this->db->query("UPDATE table_config_sistema SET
-            modo_mantenimiento = :modo,
-            mensaje_mantenimiento = :mensaje,
-            ip_excluida_mantenimiento = :ip,
-            usuario_excluido_mantenimiento = :user_excluido,
-            actualizado_por = :actualizado_por,
-            actualizado_en = NOW()
-            WHERE id = 1");
-
-        $this->db->bind(':modo', $activar, PDO::PARAM_INT);
-        $this->db->bind(':mensaje', $mensaje ?: 'El sistema está en mantenimiento. Por favor intente más tarde.');
-        $this->db->bind(':ip', $ipExcluir);
-        $this->db->bind(':user_excluido', $userExcluir, is_null($userExcluir) ? PDO::PARAM_NULL : PDO::PARAM_INT);
-        $this->db->bind(':actualizado_por', $userId, PDO::PARAM_INT);
-
-        $result = $this->db->execute();
+        $pdo = $this->pdo();
+        $stmt = $pdo->prepare(
+            "UPDATE table_config_sistema SET
+                modo_mantenimiento = :modo,
+                mensaje_mantenimiento = :mensaje,
+                ip_excluida_mantenimiento = :ip,
+                usuario_excluido_mantenimiento = :user_excluido,
+                actualizado_por = :actualizado_por,
+                actualizado_en = NOW()
+             WHERE id = 1"
+        );
+        $result = $stmt->execute([
+            ':modo' => $activar,
+            ':mensaje' => $mensaje ?: 'El sistema está en mantenimiento. Por favor intente más tarde.',
+            ':ip' => $ipExcluir,
+            ':user_excluido' => $userExcluir,
+            ':actualizado_por' => $userId,
+        ]);
 
         if ($result) {
             $msg = $activar === 1
@@ -470,30 +1422,42 @@ class ControllerMantenimiento extends Controller {
         return $this->jsonResponse(['success' => false, 'error' => 'Error al actualizar configuración'], 500);
     }
 
-    public function toggleSuspendido() {
-        $authError = $this->requireAdmin();
+    public function actionToggleBypass() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'error' => 'Método no permitido'], 405);
+        $enabled = !empty($input['enabled']);
+        if ($enabled) {
+            $_SESSION['maintenance_bypass'] = true;
+            return $this->jsonResponse(['success' => true, 'bypass_enabled' => true, 'message' => 'Exclusión de sesión (bypass) activada para tu usuario.']);
         }
+        unset($_SESSION['maintenance_bypass']);
+        return $this->jsonResponse(['success' => true, 'bypass_enabled' => false, 'message' => 'Exclusión de sesión desactivada en este navegador.']);
+    }
 
+    public function toggleSuspendido() {
         $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
         $activar = isset($input['activar']) ? ((int)$input['activar'] === 1 ? 1 : 0) : 0;
-        $mensaje = trim($input['mensaje'] ?? '');
+        $mensaje = trim((string)($input['mensaje'] ?? ''));
 
-        $this->db->query("UPDATE table_config_sistema SET
-            modo_suspendido_pago = :modo,
-            mensaje_suspendido = :mensaje,
-            actualizado_por = :user,
-            actualizado_en = NOW()
-            WHERE id = 1");
-
-        $this->db->bind(':modo', $activar, PDO::PARAM_INT);
-        $this->db->bind(':mensaje', $mensaje ?: 'El servicio ha sido suspendido por falta de pago. Contacte al administrador.');
-        $this->db->bind(':user', (int)$_SESSION['user_id'], PDO::PARAM_INT);
-
-        $result = $this->db->execute();
+        $pdo = $this->pdo();
+        $stmt = $pdo->prepare(
+            "UPDATE table_config_sistema SET
+                modo_suspendido_pago = :modo,
+                mensaje_suspendido = :mensaje,
+                actualizado_por = :user,
+                actualizado_en = NOW()
+             WHERE id = 1"
+        );
+        $result = $stmt->execute([
+            ':modo' => $activar,
+            ':mensaje' => $mensaje ?: 'El servicio ha sido suspendido por falta de pago. Contacte al administrador.',
+            ':user' => (int)$_SESSION['user_id'],
+        ]);
 
         if ($result) {
             $msg = $activar === 1 ? 'Modo Suspendido por Pago ACTIVADO.' : 'Modo Suspendido por Pago DESACTIVADO.';
@@ -509,26 +1473,21 @@ class ControllerMantenimiento extends Controller {
     }
 
     public function actualizarMensaje() {
-        $authError = $this->requireAdmin();
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'error' => 'Método no permitido'], 405);
-        }
-
-        $input = $this->getRequestInput();
-        $tipo = $input['tipo'] ?? '';
-        $mensaje = trim($input['mensaje'] ?? '');
+        $tipo = (string)($input['tipo'] ?? '');
+        $mensaje = trim((string)($input['mensaje'] ?? ''));
 
         if (!in_array($tipo, ['mantenimiento', 'suspendido'], true)) {
             return $this->jsonResponse(['success' => false, 'error' => 'Tipo inválido'], 400);
         }
 
         $campo = $tipo === 'mantenimiento' ? 'mensaje_mantenimiento' : 'mensaje_suspendido';
-
-        $this->db->query("UPDATE table_config_sistema SET {$campo} = :msg, actualizado_en = NOW() WHERE id = 1");
-        $this->db->bind(':msg', $mensaje);
-        $result = $this->db->execute();
+        $pdo = $this->pdo();
+        $stmt = $pdo->prepare("UPDATE table_config_sistema SET {$campo} = :msg, actualizado_en = NOW() WHERE id = 1");
+        $result = $stmt->execute([':msg' => $mensaje]);
 
         if ($result) {
             return $this->jsonResponse(['success' => true, 'message' => 'Mensaje actualizado']);
@@ -538,14 +1497,17 @@ class ControllerMantenimiento extends Controller {
     }
 
     private function obtenerConfig(): array {
-        $this->db->query("SELECT * FROM table_config_sistema WHERE id = 1 LIMIT 1");
-        $config = $this->db->single();
+        $pdo = $this->pdo();
+        $stmt = $pdo->query("SELECT * FROM table_config_sistema WHERE id = 1 LIMIT 1");
+        $config = $stmt ? $stmt->fetch(PDO::FETCH_OBJ) : null;
 
         if (!$config) {
-            $this->db->query("INSERT IGNORE INTO table_config_sistema (id, modo_mantenimiento, mensaje_mantenimiento, modo_suspendido_pago, mensaje_suspendido) VALUES (1, 0, 'El sistema está en mantenimiento. Por favor intente más tarde.', 0, 'El servicio ha sido suspendido por falta de pago. Contacte al administrador.')");
-            $this->db->execute();
-            $this->db->query("SELECT * FROM table_config_sistema WHERE id = 1 LIMIT 1");
-            $config = $this->db->single();
+            $pdo->exec(
+                "INSERT IGNORE INTO table_config_sistema (id, modo_mantenimiento, mensaje_mantenimiento, modo_suspendido_pago, mensaje_suspendido)
+                 VALUES (1, 0, 'El sistema está en mantenimiento. Por favor intente más tarde.', 0, 'El servicio ha sido suspendido por falta de pago. Contacte al administrador.')"
+            );
+            $stmt2 = $pdo->query("SELECT * FROM table_config_sistema WHERE id = 1 LIMIT 1");
+            $config = $stmt2 ? $stmt2->fetch(PDO::FETCH_OBJ) : null;
         }
 
         return [
@@ -559,7 +1521,7 @@ class ControllerMantenimiento extends Controller {
     }
 
     private function safePath($rel, $root) {
-        $rel = str_replace('\\', '/', $rel);
+        $rel = str_replace('\\', '/', (string)$rel);
         $rel = ltrim($rel, '/');
         if (preg_match('#(^|/)\.\.(/|$)#', $rel)) {
             throw new Exception('Ruta no permitida.');
@@ -579,7 +1541,7 @@ class ControllerMantenimiento extends Controller {
     }
 
     private function isProtected($rel) {
-        $rel = ltrim(str_replace('\\', '/', $rel), '/');
+        $rel = ltrim(str_replace('\\', '/', (string)$rel), '/');
         foreach (self::PROTECTED_DIRS as $p) {
             if ($rel === $p || strpos($rel, $p . '/') === 0) return true;
         }
@@ -614,7 +1576,14 @@ class ControllerMantenimiento extends Controller {
             $result[] = ['type' => 'folder', 'name' => $name, 'path' => $rel, 'protected' => $this->isProtected($rel)];
         }
         foreach ($files as $name => $rel) {
-            $result[] = ['type' => 'file', 'name' => $name, 'path' => $rel, 'protected' => $this->isProtected($rel)];
+            $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+            $result[] = [
+                'type' => 'file',
+                'name' => $name,
+                'path' => $rel,
+                'protected' => $this->isProtected($rel),
+                'editable' => !$this->isProtected($rel) && in_array($ext, self::EDITABLE_EXTENSIONS, true),
+            ];
         }
         return $result;
     }
@@ -634,7 +1603,7 @@ class ControllerMantenimiento extends Controller {
     }
 
     // =====================================================================
-    // HERRAMIENTAS DE SISTEMA: Gestión de Logs
+    // GESTIÓN DE LOGS
     // =====================================================================
 
     public function actionListLogs() {
@@ -649,21 +1618,21 @@ class ControllerMantenimiento extends Controller {
         $files = [];
         $items = array_diff(scandir($logDir), ['.', '..']);
         foreach ($items as $item) {
+            if ($item === 'monitor_history.json') continue;
             $full = $logDir . $item;
             if (is_file($full)) {
                 $stat = stat($full);
                 $files[] = [
                     'name' => $item,
                     'size' => $stat['size'],
-                    'size_human' => $this->formatBytes($stat['size']),
+                    'size_human' => $this->formatBytes((float)$stat['size']),
                     'modified' => date('Y-m-d H:i:s', $stat['mtime']),
                     'path' => 'logs/' . $item
                 ];
             }
         }
-        // Ordenar por fecha descendente
         usort($files, fn($a, $b) => strtotime($b['modified']) - strtotime($a['modified']));
-        
+
         return $this->jsonResponse(['success' => true, 'data' => $files]);
     }
 
@@ -671,14 +1640,16 @@ class ControllerMantenimiento extends Controller {
         $authError = $this->requireAdmin();
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        $rel = $_GET['path'] ?? '';
+        $rel = trim((string)($_GET['path'] ?? ''));
+        $limit = max(50, min(2000, (int)($_GET['limit'] ?? 500)));
+
         if ($rel === '' || strpos($rel, 'logs/') !== 0) {
             return $this->jsonResponse(['success' => false, 'message' => 'Archivo no válido.']);
         }
 
         $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
         $abs = $this->safePath($rel, $logDir);
-        
+
         if (!is_file($abs)) {
             return $this->jsonResponse(['success' => false, 'message' => 'El archivo no existe.']);
         }
@@ -688,33 +1659,90 @@ class ControllerMantenimiento extends Controller {
             return $this->jsonResponse(['success' => false, 'message' => 'No se pudo leer el archivo.']);
         }
 
-        // Devolver las últimas 500 líneas
-        $lines = array_slice($lines, -500);
-        
-        return $this->jsonResponse(['success' => true, 'data' => $lines]);
+        $lines = array_slice($lines, -$limit);
+        usort($lines, fn($a, $b) => $this->parseLogTimestamp($b) <=> $this->parseLogTimestamp($a));
+
+        return $this->jsonResponse(['success' => true, 'data' => $lines, 'path' => $rel, 'file' => basename($abs)]);
     }
 
-    public function actionClearLog() {
+    private function parseMemoryLimit($limit) {
+        $limit = trim((string)$limit);
+        if ($limit === '' || $limit === '-1') return 0;
+        $last = strtolower($limit[strlen($limit) - 1]);
+        $value = (int)$limit;
+        switch ($last) {
+            case 'g': return $value * 1024 * 1024 * 1024;
+            case 'm': return $value * 1024 * 1024;
+            case 'k': return $value * 1024;
+            default: return $value;
+        }
+    }
+
+    public function actionReadLatestLog() {
         $authError = $this->requireAdmin();
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'message' => 'Método no permitido'], 405);
+        $limit = max(50, min(2000, (int)($_GET['limit'] ?? 500)));
+        $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
+        if (!is_dir($logDir)) {
+            return $this->jsonResponse(['success' => true, 'data' => [], 'path' => null, 'message' => 'No hay directorio de logs']);
         }
 
-        $rel = $_POST['path'] ?? '';
-        if ($rel === '' || strpos($rel, 'logs/') !== 0) {
+        $items = array_diff(scandir($logDir), ['.', '..']);
+        $latestFile = null;
+        $latestTime = 0;
+
+        foreach ($items as $item) {
+            if ($item === 'monitor_history.json') continue;
+            $full = $logDir . $item;
+            if (is_file($full)) {
+                $stat = stat($full);
+                if ($stat['mtime'] > $latestTime) {
+                    $latestTime = $stat['mtime'];
+                    $latestFile = $item;
+                }
+            }
+        }
+
+        if (!$latestFile) {
+            return $this->jsonResponse(['success' => true, 'data' => [], 'path' => null, 'message' => 'No hay archivos de log']);
+        }
+
+        $abs = $logDir . $latestFile;
+        $lines = @file($abs, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if ($lines === false) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No se pudo leer el archivo.']);
+        }
+
+        $lines = array_slice($lines, -$limit);
+        usort($lines, fn($a, $b) => $this->parseLogTimestamp($b) <=> $this->parseLogTimestamp($a));
+
+        return $this->jsonResponse(['success' => true, 'data' => $lines, 'path' => 'logs/' . $latestFile, 'file' => $latestFile]);
+    }
+
+    public function actionClearLog() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        $rel = trim((string)($input['path'] ?? ''));
+        if ($rel === '') {
             return $this->jsonResponse(['success' => false, 'message' => 'Archivo no válido.']);
         }
 
+        $relNorm = ltrim(str_replace('\\', '/', $rel), '/');
+        if (strpos($relNorm, 'logs/') === 0) {
+            $relNorm = substr($relNorm, 5);
+        }
+
         $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
-        $abs = $this->safePath($rel, $logDir);
-        
+        $abs = $this->safePath($relNorm, $logDir);
+
         if (!is_file($abs)) {
             return $this->jsonResponse(['success' => false, 'message' => 'El archivo no existe.']);
         }
 
-        if (@file_put_contents($abs, '')) {
+        if (@file_put_contents($abs, '') !== false) {
             return $this->jsonResponse(['success' => true, 'message' => 'Log limpiado correctamente.']);
         }
         return $this->jsonResponse(['success' => false, 'message' => 'No se pudo limpiar el log.']);
@@ -724,32 +1752,34 @@ class ControllerMantenimiento extends Controller {
         $authError = $this->requireAdmin();
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        $rel = $_GET['path'] ?? '';
-        if ($rel === '' || strpos($rel, 'logs/') !== 0) {
+        $rel = trim((string)($_GET['path'] ?? ''));
+        if ($rel === '') {
             return $this->jsonResponse(['success' => false, 'message' => 'Archivo no válido.']);
         }
 
+        $relNorm = ltrim(str_replace('\\', '/', $rel), '/');
+        if (strpos($relNorm, 'logs/') === 0) {
+            $relNorm = substr($relNorm, 5);
+        }
+
         $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
-        $abs = $this->safePath($rel, $logDir);
-        
+        $abs = $this->safePath($relNorm, $logDir);
+
         if (!is_file($abs)) {
             return $this->jsonResponse(['success' => false, 'message' => 'El archivo no existe.']);
         }
 
         $filename = basename($abs);
-        header('Content-Type: text/plain');
+        header('Content-Type: text/plain; charset=utf-8');
         header('Content-Disposition: attachment; filename="' . $filename . '"');
         readfile($abs);
         exit;
     }
 
     public function actionClearAllLogs() {
-        $authError = $this->requireAdmin();
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
-
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'message' => 'Método no permitido'], 405);
-        }
 
         $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
         if (!is_dir($logDir)) {
@@ -759,6 +1789,7 @@ class ControllerMantenimiento extends Controller {
         $deleted = 0;
         $items = array_diff(scandir($logDir), ['.', '..']);
         foreach ($items as $item) {
+            if ($item === 'monitor_history.json') continue;
             $full = $logDir . $item;
             if (is_file($full) && @unlink($full)) {
                 $deleted++;
@@ -768,9 +1799,23 @@ class ControllerMantenimiento extends Controller {
         return $this->jsonResponse(['success' => true, 'message' => "Se eliminaron $deleted archivos de log."]);
     }
 
+    private function parseLogTimestamp($line) {
+        if (!preg_match('/\[([^\]]+)\]/', trim((string)$line), $m)) {
+            return 0;
+        }
+        $dt = DateTime::createFromFormat('Y-m-d H:i:s', $m[1]);
+        if (!$dt) {
+            $dt = DateTime::createFromFormat('Y-m-d H:i', $m[1]);
+        }
+        if (!$dt) {
+            $dt = @new DateTime($m[1]);
+        }
+        return $dt ? $dt->getTimestamp() : 0;
+    }
+
     private function formatBytes($bytes, $precision = 2) {
         $units = ['B', 'KB', 'MB', 'GB', 'TB'];
-        $bytes = max($bytes, 0);
+        $bytes = max((float)$bytes, 0.0);
         $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
         $pow = min($pow, count($units) - 1);
         $bytes /= (1 << (10 * $pow));

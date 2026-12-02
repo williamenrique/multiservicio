@@ -659,7 +659,7 @@ CREATE TABLE IF NOT EXISTS `table_system_flags` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 INSERT IGNORE INTO `table_system_flags` (`clave`, `valor`) VALUES
-('schema_version', '3.0'),
+('schema_version', '3.1'),
 ('setup_completado', '0');
 
 -- ============================================================================
@@ -680,5 +680,32 @@ CREATE TABLE IF NOT EXISTS `table_config_sistema` (
 
 INSERT IGNORE INTO `table_config_sistema` (`id`, `modo_mantenimiento`, `mensaje_mantenimiento`, `modo_suspendido_pago`, `mensaje_suspendido`) VALUES
 (1, 0, 'El sistema está en mantenimiento. Por favor intente más tarde.', 0, 'El servicio ha sido suspendido por falta de pago. Contacte al administrador.');
+
+-- ============================================================================
+-- HISTORIAL DE MÉTRICAS Y PLANTILLAS DE MANTENIMIENTO (v2)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS `table_mantenimiento_metricas` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `ram_percent` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `disk_used_percent` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `db_latency_ms` decimal(8,2) NOT NULL DEFAULT 0.00,
+  `registrado_en` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_registrado_en` (`registrado_en`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `table_mantenimiento_plantillas` (
+  `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `tipo` enum('mantenimiento','suspendido') NOT NULL,
+  `titulo` varchar(100) NOT NULL,
+  `mensaje` text NOT NULL,
+  `actualizado_en` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO `table_mantenimiento_plantillas` (`id`, `tipo`, `titulo`, `mensaje`) VALUES
+(1, 'mantenimiento', 'Mantenimiento programado', 'Estamos realizando tareas de mantenimiento programado y optimización del sistema. Volveremos en breve.'),
+(2, 'mantenimiento', 'Actualización de módulos', 'Actualizando módulos y catálogos. Por favor aguarde unos minutos antes de reintentar.'),
+(3, 'suspendido', 'Vencimiento de cuota', 'El servicio se encuentra temporalmente suspendido por vencimiento de cuota. Comuníquese con administración para regularizar.');
 
 SET FOREIGN_KEY_CHECKS = 1;

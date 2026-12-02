@@ -1,19 +1,19 @@
 ============================================
 ESTRUCTURA DE ARCHIVOS (RAÍZ DEL SISTEMA)
 ============================================
-Fecha: 2026-12-01 15:57:43
+Fecha: 2026-12-02 19:10:10
 Raíz: C:\xampp\htdocs\multiservicio
-Total Items: 295
-Directorios: 59
+Total Items: 296
+Directorios: 60
 Archivos: 236
-Tamaño Total: 4.4 MB
+Tamaño Total: 4.5 MB
 ============================================
 
 📁 app
   📁 Config
     📄 config.php (6.7 KB)
     📄 installed.lock (19 B)
-    📄 routes.php (6 KB)
+    📄 routes.php (7.1 KB)
     📄 schema.sql (32.9 KB)
   📁 Controllers
     📄 ControllerAudit.php (1.7 KB)
@@ -26,14 +26,14 @@ Tamaño Total: 4.4 MB
     📄 ControllerDevoluciones.php (9 KB)
     📄 ControllerEmail.php (21.1 KB)
     📄 ControllerEmpresa.php (3.1 KB)
-    📄 ControllerErrores.php (401 B)
+    📄 ControllerErrores.php (654 B)
     📄 ControllerFacturacion.php (35.8 KB)
     📄 ControllerFacturas.php (3.1 KB)
     📄 ControllerGarantia.php (8.9 KB)
     📄 ControllerGastos.php (1.8 KB)
     📄 ControllerHistorial.php (1.8 KB)
     📄 ControllerInventario.php (22.3 KB)
-    📄 ControllerMantenimiento.php (8.3 KB)
+    📄 ControllerMantenimiento.php (41 KB)
     📄 ControllerPerfil.php (4.3 KB)
     📄 ControllerPersonal.php (9.2 KB)
     📄 ControllerPresupuesto.php (34.1 KB)
@@ -54,7 +54,7 @@ Tamaño Total: 4.4 MB
     📄 StockException.php (113 B)
     📄 Validator.php (7.7 KB)
   📁 Helpers
-    📄 helpers.php (4.6 KB)
+    📄 helpers.php (5.4 KB)
     📄 NotificationChecker.php (8.3 KB)
     📄 SetupHelper.php (4.4 KB)
   📁 Middleware
@@ -132,7 +132,8 @@ Tamaño Total: 4.4 MB
     📁 empresa
       📄 index.php (7.6 KB)
     📁 errores
-      📄 404.php (921 B)
+      📄 404.php (1.5 KB)
+      📄 405.php (1.5 KB)
     📁 facturacion
       📄 index.php (19.9 KB)
     📁 facturas
@@ -144,12 +145,12 @@ Tamaño Total: 4.4 MB
       📄 index.php (5 KB)
     📁 inc
       📄 footer.php (57 B)
-      📄 header.php (19 KB)
+      📄 header.php (19.4 KB)
     📁 inventario
       📄 index.php (19.3 KB)
       📄 kardex.php (10.9 KB)
     📁 mantenimiento
-      📄 index.php (33.5 KB)
+      📄 index.php (83.8 KB)
     📁 pdf
       📁 inc
         📄 footer.php (388 B)
@@ -280,22 +281,22 @@ Tamaño Total: 4.4 MB
       📄 prod_1792094400_fb272b5d.jpg (6.2 KB)
       📄 prod_1792094408_733d45a3.jpg (9.8 KB)
       📄 prod_1792095969_00a1710d.jpg (6.9 KB)
+      📄 prod_1796139258_186cbf8c.jpg (10 KB)
+      📄 prod_1796140030_593f7e0e.jpg (7.9 KB)
     📁 logo
       📄 logo_empresa_1788264320.png (267.4 KB)
       📄 logo_empresa_1792093821.png (267.4 KB)
+    📁 logs
+      📄 audit_2026-12-02.log (304 B)
     📁 perfiles
       📄 14607920_avatar_1796068594.png (64.6 KB)
+      📄 14607920_avatar_1796140347.png (64.6 KB)
     📁 tmp_pdf
-  📄 accion.php (32.4 KB)
-  📄 mantenimient.html (7.4 KB)
-  📄 ver.html (9.4 KB)
 📁 doc
   📄 descripcion_interfaces_funcionalidad.txt (19.8 KB)
-  📄 estructura_2026-12-01_14-18-45.txt (10.5 KB)
   📄 ESTRUCTURA_MULTISERVICIO_3.0.txt (10 KB)
   📄 EVALUACION_SISTEMA.md (26.4 KB)
   📄 MANUAL_INSTALACION.txt (27.5 KB)
-  📄 multiservicio3.0.txt (14 B)
 📁 sql
   📄 migration_config_sistema.sql (1.5 KB)
   📄 multiservicio_3.0_limipa.sql (37.6 KB)

@@ -5,6 +5,9 @@
  * v3.1 (2026-10-13):
  *   • Se agregó 'email/preview' => 'Email@preview' para la vista previa
  *     del email antes de enviarlo.
+ * v3.3 (2026-12-02):
+ *   • Se agregaron rutas para listar, crear en servidor, restaurar y eliminar
+ *     respaldos de base de datos desde el panel de mantenimiento.
  */
 return [
     // Garantías
@@ -26,7 +29,7 @@ return [
     'email/listar'              => 'Email@listar',
     'email/enviar'              => 'Email@enviar',
     'email/enviar-plantilla'    => 'Email@enviarConPlantilla',
-    'email/preview'             => 'Email@preview',           // v3.1: vista previa
+    'email/preview'             => 'Email@preview',
     'email/getClientes'         => 'Email@getClientes',
     'email/obtener'             => 'Email@obtener',
     'email/reenviar'            => 'Email@reenviar',
@@ -67,12 +70,12 @@ return [
     'logout'             => 'Auth@logout',
     'mi-perfil'          => 'Perfil@index',
     'solicitudes-acceso' => 'Auth@solicitudes',
-    
+
     // Venta - Buscar presupuestos activos
     'venta/buscarPresupuestosActivos' => 'Venta@buscarPresupuestosActivos',
-    
+
     // Taller - Corrección de rutas con guiones bajos
-    'taller/nueva_orden' => 'Taller@nuevaOrden',
+    'taller/nueva_orden'              => 'Taller@nuevaOrden',
     'taller/buscarPresupuestosActivos' => 'Taller@buscarPresupuestosActivos',
 
     // Catálogo público - rutas con guiones
@@ -91,7 +94,8 @@ return [
     'catalogo/cancelar-pedido-staff'         => 'Catalogo@cancelarPedidoStaff',
     'catalogo/notificaciones-pedidos'        => 'Catalogo@notificacionesPedidos',
     'catalogo/listar-pedidos-pendientes-api' => 'Catalogo@listarPedidosPendientesApi',
-     // Inventario — v3.0: toggle inline de visibilidad en catálogo público
+
+    // Inventario — v3.0: toggle inline de visibilidad en catálogo público
     'inventario/actualizar-visibilidad' => 'Inventario@actualizarVisibilidad',
 
     // --- SETUP ---
@@ -104,26 +108,46 @@ return [
     'setup/superusuario'        => 'Setup@superusuario',
     'setup/guardarSuperusuario' => 'Setup@guardarSuperusuario',
 
-        // --- MANTENIMIENTO / SUSPENDIDO ---
-        'mantenimiento'                    => 'Mantenimiento@index',
-        'mantenimiento/estado'             => 'Mantenimiento@estado',
-        'mantenimiento/toggleMantenimiento' => 'Mantenimiento@toggleMantenimiento',
-        'mantenimiento/toggleSuspendido'   => 'Mantenimiento@toggleSuspendido',
-        'mantenimiento/actualizarMensaje'  => 'Mantenimiento@actualizarMensaje',
+    // --- MANTENIMIENTO / SUSPENDIDO ---
+    'mantenimiento'                     => 'Mantenimiento@index',
+    'mantenimiento/estado'              => 'Mantenimiento@estado',
+    'mantenimiento/toggleMantenimiento' => 'Mantenimiento@toggleMantenimiento',
+    'mantenimiento/toggleSuspendido'    => 'Mantenimiento@toggleSuspendido',
+    'mantenimiento/actualizarMensaje'   => 'Mantenimiento@actualizarMensaje',
+    'mantenimiento/actionToggleBypass'  => 'Mantenimiento@actionToggleBypass',
 
-        // Herramientas de sistema (explorador de archivos, BD)
-                'mantenimiento/actionList' => 'Mantenimiento@actionList',
-                'mantenimiento/actionDeleteFile' => 'Mantenimiento@actionDeleteFile',
-                'mantenimiento/actionDeleteDirectory' => 'Mantenimiento@actionDeleteDirectory',
-                'mantenimiento/actionRename' => 'Mantenimiento@actionRename',
-                'mantenimiento/actionGetTables' => 'Mantenimiento@actionGetTables',
-                'mantenimiento/actionExportTables' => 'Mantenimiento@actionExportTables',
-                'mantenimiento/actionDeleteTables' => 'Mantenimiento@actionDeleteTables',
-                // Gestión de Logs
-                'mantenimiento/actionListLogs' => 'Mantenimiento@actionListLogs',
-                'mantenimiento/actionReadLog' => 'Mantenimiento@actionReadLog',
-                'mantenimiento/actionClearLog' => 'Mantenimiento@actionClearLog',
-                'mantenimiento/actionExportLog' => 'Mantenimiento@actionExportLog',
-                'mantenimiento/actionClearAllLogs' => 'Mantenimiento@actionClearAllLogs',
+    // Monitoreo, diagnóstico y limpieza
+    'mantenimiento/actionMonitor'          => 'Mantenimiento@actionMonitor',
+    'mantenimiento/actionDiagnostics'      => 'Mantenimiento@actionDiagnostics',
+    'mantenimiento/actionCleanTemp'        => 'Mantenimiento@actionCleanTemp',
+    'mantenimiento/actionCleanOrphanUploads' => 'Mantenimiento@actionCleanOrphanUploads',
+
+    // Herramientas de sistema: Explorador y editor de archivos
+    'mantenimiento/actionList'            => 'Mantenimiento@actionList',
+    'mantenimiento/actionReadFile'        => 'Mantenimiento@actionReadFile',
+    'mantenimiento/actionSaveFile'        => 'Mantenimiento@actionSaveFile',
+    'mantenimiento/actionDeleteFile'      => 'Mantenimiento@actionDeleteFile',
+    'mantenimiento/actionDeleteDirectory' => 'Mantenimiento@actionDeleteDirectory',
+    'mantenimiento/actionRename'          => 'Mantenimiento@actionRename',
+
+    // Herramientas de sistema: Base de datos, backups y restauración
+    'mantenimiento/actionGetTables'             => 'Mantenimiento@actionGetTables',
+    'mantenimiento/actionProtectedTablesStatus' => 'Mantenimiento@actionProtectedTablesStatus',
+    'mantenimiento/actionListBackups'           => 'Mantenimiento@actionListBackups',
+    'mantenimiento/actionCreateServerBackup'    => 'Mantenimiento@actionCreateServerBackup',
+    'mantenimiento/actionRestoreBackup'         => 'Mantenimiento@actionRestoreBackup',
+    'mantenimiento/actionDeleteBackup'          => 'Mantenimiento@actionDeleteBackup',
+    'mantenimiento/actionExportTables'          => 'Mantenimiento@actionExportTables',
+    'mantenimiento/actionAnalyzeTables'         => 'Mantenimiento@actionAnalyzeTables',
+    'mantenimiento/actionOptimizeTables'        => 'Mantenimiento@actionOptimizeTables',
+    'mantenimiento/actionDeleteTables'          => 'Mantenimiento@actionDeleteTables',
+    'mantenimiento/actionFullBackup'            => 'Mantenimiento@actionFullBackup',
+
+    // Gestión de Logs
+    'mantenimiento/actionListLogs'       => 'Mantenimiento@actionListLogs',
+    'mantenimiento/actionReadLog'        => 'Mantenimiento@actionReadLog',
+    'mantenimiento/actionReadLatestLog'  => 'Mantenimiento@actionReadLatestLog',
+    'mantenimiento/actionClearLog'       => 'Mantenimiento@actionClearLog',
+    'mantenimiento/actionExportLog'      => 'Mantenimiento@actionExportLog',
+    'mantenimiento/actionClearAllLogs'   => 'Mantenimiento@actionClearAllLogs',
 ];
-
