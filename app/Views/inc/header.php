@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo isset($titulo) ? s($titulo) : SITENAME; ?></title>
-    <link rel="shortcut icon" href="<?php echo !empty($company->logo ?? null) ? URLROOT . '/' . $company->logo : URL_IMG . 'logo.png'; ?>" type="image/x-icon">
+    <link rel="shortcut icon" href="<?php echo !empty($company->logo ?? null) ? s(mediaUrl($company->logo)) : URL_IMG . 'logo.png'; ?>" type="image/x-icon">
     <!-- FIX P3-01: Tailwind compilado localmente (en vez del CDN JIT) -->
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>tailwind.min.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
@@ -58,7 +58,7 @@
         <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-50 w-64 bg-navy-blue border-r border-gray-800 transition-all duration-300 transform -translate-x-full lg:translate-x-0 shadow-2xl lg:shadow-none">
             <div class="px-5 py-6 flex items-center gap-4 border-b border-gray-800/50 min-h-[64px]">
                 <?php if(!empty($company->logo ?? null)): ?>
-                    <img src="<?php echo URLROOT . '/' . $company->logo; ?>" class="w-8 h-8 object-contain" alt="Logo">
+                    <img src="<?php echo s(mediaUrl($company->logo)); ?>" class="w-8 h-8 object-contain" alt="Logo">
                 <?php else: ?>
                     <i data-lucide="wrench" class="text-neon-green flex-shrink-0"></i>
                 <?php endif; ?>
@@ -216,10 +216,9 @@
                         <?php if(!empty($_SESSION['user_foto'])): ?>
                             <?php 
                                 $foto = $_SESSION['user_foto'];
-                                // Si la foto ya empieza con 'uploads/', usar URL_UPLOADS, sino usar URLROOT
-                                $fotoUrl = (strpos($foto, 'uploads/') === 0) ? URL_UPLOADS . $foto : URLROOT . '/' . $foto;
+                                $fotoUrl = mediaUrl($foto);
                             ?>
-                            <img src="<?php echo $fotoUrl; ?>" class="w-7 h-7 rounded-full object-cover border border-neon-green" alt="Avatar">
+                            <img src="<?php echo s($fotoUrl); ?>" class="w-7 h-7 rounded-full object-cover border border-neon-green" alt="Avatar">
                         <?php else: ?>
                             <i data-lucide="user-circle" class="w-6 h-6 text-neon-green"></i>
                         <?php endif; ?>

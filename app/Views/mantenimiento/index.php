@@ -761,7 +761,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                         <h2 class="text-sm font-bold uppercase tracking-wide flex items-center gap-2.5">
                             <i data-lucide="mail" class="w-5 h-5 text-indigo-500"></i> Configuración SMTP
                         </h2>
-                        <p class="text-xs text-mut mt-1">Los cambios se guardan en la base de datos y se sincronizan con .env. Se aplican a los siguientes envíos.</p>
+                        <p class="text-xs text-mut mt-1">Los cambios se guardan únicamente en .env y se aplican a los siguientes envíos.</p>
                     </div>
                     <form id="emailConfigForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>

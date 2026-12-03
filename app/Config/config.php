@@ -1,7 +1,7 @@
 <?php
 /**
  * CONFIGURACIÓN GLOBAL DEL SISTEMA
- * Lee el .env directamente con parse_ini_file() — sin Dotenv, sin $_ENV.
+ * Lee la configuración únicamente desde el archivo .env del proyecto.
  */
 
 // ============================================================================
@@ -13,75 +13,49 @@
 // dirname(dirname(dirname(__FILE__))) = C:\xampp\htdocs\multiservicio
 
 $__envPath = dirname(dirname(dirname(__FILE__))) . '/.env';
-$__env = [];
-
-if (file_exists($__envPath)) {
-    $__parsed = @parse_ini_file($__envPath, false, INI_SCANNER_RAW);
-    if (is_array($__parsed)) {
-        $__env = $__parsed;
-    }
-}
+require_once __DIR__ . '/../Core/EnvFile.php';
+$__env = EnvFile::read($__envPath);
 
 $__get = function($key, $default = '') use ($__env) {
     return isset($__env[$key]) && $__env[$key] !== '' ? $__env[$key] : $default;
 };
 
 // ============================================================================
-// 2. DIAGNÓSTICO: ?debug=env
+// 2. DEFINIR CONSTANTES
 // ============================================================================
-if (isset($_GET['debug']) && $_GET['debug'] === 'env') {
-    header('Content-Type: text/plain; charset=utf-8');
-    echo "=== .env path ===\n";
-    echo $__envPath . "\n";
-    echo "Existe: " . (file_exists($__envPath) ? 'SI' : 'NO') . "\n\n";
-    echo "=== .env contenido parseado ===\n";
-    echo "DB_HOST: " . $__get('DB_HOST', 'NO DEFINIDO') . "\n";
-    echo "DB_NAME: " . $__get('DB_NAME', 'NO DEFINIDO') . "\n";
-    echo "DB_USER: " . $__get('DB_USER', 'NO DEFINIDO') . "\n";
-    echo "DB_PASS: " . ($__get('DB_PASS', '') === '' ? '(vacío)' : '***') . "\n";
-    echo "\n=== Constantes finales ===\n";
-    echo "DB_HOST: " . (defined('DB_HOST') ? DB_HOST : 'NO DEFINIDO') . "\n";
-    echo "DB_NAME: " . (defined('DB_NAME') ? DB_NAME : 'NO DEFINIDO') . "\n";
-    exit;
-}
-
-// ============================================================================
-// 3. DEFINIR CONSTANTES
-// ============================================================================
-if (!defined('DB_HOST')) define('DB_HOST', $__get('DB_HOST', $_ENV['DB_HOST'] ?? 'localhost'));
-if (!defined('DB_PORT')) define('DB_PORT', $__get('DB_PORT', $_ENV['DB_PORT'] ?? '3306'));
-if (!defined('DB_USER')) define('DB_USER', $__get('DB_USER', $_ENV['DB_USER'] ?? 'root'));
-if (!defined('DB_PASS')) define('DB_PASS', $__get('DB_PASS', $_ENV['DB_PASS'] ?? ''));
-if (!defined('DB_NAME')) define('DB_NAME', $__get('DB_NAME', $_ENV['DB_NAME'] ?? 'multiservicio_3.0'));
+if (!defined('DB_HOST')) define('DB_HOST', $__get('DB_HOST'));
+if (!defined('DB_PORT')) define('DB_PORT', $__get('DB_PORT'));
+if (!defined('DB_USER')) define('DB_USER', $__get('DB_USER'));
+if (!defined('DB_PASS')) define('DB_PASS', $__get('DB_PASS'));
+if (!defined('DB_NAME')) define('DB_NAME', $__get('DB_NAME'));
 
 // Seguridad
 if (!defined('METHOD')) define('METHOD', 'AES-256-CBC');
-if (!defined('SECRET_KEY')) define('SECRET_KEY', $__get('SECRET_KEY', $_ENV['SECRET_KEY'] ?? '$multi$erc10'));
-if (!defined('SECRET_IV')) define('SECRET_IV', $__get('SECRET_IV', $_ENV['SECRET_IV'] ?? '20242025'));
+if (!defined('SECRET_KEY')) define('SECRET_KEY', $__get('SECRET_KEY', '$multi$erc10'));
+if (!defined('SECRET_IV')) define('SECRET_IV', $__get('SECRET_IV', '20242025'));
 
 // Rutas
 if (!defined('APPROOT')) define('APPROOT', dirname(dirname(__FILE__)));
+if (!defined('UPLOADS_DIR')) define('UPLOADS_DIR', dirname(APPROOT) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads');
 
 if (!defined('URLROOT')) {
-    $__urlroot = $__get('URLROOT', $_ENV['URLROOT'] ?? '');
+    $__urlroot = $__get('URLROOT');
     if ($__urlroot !== '') {
-        define('URLROOT', $__urlroot);
+        define('URLROOT', rtrim($__urlroot, '/'));
     } else {
-        $protocol = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? "https" : "http";
+        $protocol = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ? 'https' : 'http';
         $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
         $scriptName = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']));
         $root = ($scriptName === '/') ? '' : $scriptName;
-        // Remover /assets si está al final (nueva estructura producción)
-        $root = rtrim($root, '/assets');
-        $root = rtrim($root, '/public_html');
+        $root = preg_replace('#/(?:assets|public_html)$#i', '', $root) ?? $root;
         define('URLROOT', $protocol . "://" . $host . $root);
     }
 }
 
 if (!defined('JSON_DIR')) define('JSON_DIR', APPROOT . '/../assets/json/');
-if (!defined('SITENAME')) define('SITENAME', $__get('SITENAME', $_ENV['SITENAME'] ?? 'Taller Pro'));
+if (!defined('SITENAME')) define('SITENAME', $__get('SITENAME'));
 if (!defined('APPVERSION')) define('APPVERSION', '1.0.0');
-if (!defined('ENVIRONMENT')) define('ENVIRONMENT', $__get('ENVIRONMENT', $_ENV['ENVIRONMENT'] ?? 'development'));
+if (!defined('ENVIRONMENT')) define('ENVIRONMENT', $__get('ENVIRONMENT', 'development'));
 
 // Assets (nueva estructura: assets/ en DocumentRoot)
 if (!defined('URL_CSS')) define('URL_CSS', URLROOT . '/assets/css/');
@@ -100,43 +74,22 @@ if (ENVIRONMENT == 'development') {
 }
 
 // Zona horaria
-date_default_timezone_set($__get('TIMEZONE', $_ENV['TIMEZONE'] ?? 'America/Caracas'));
+date_default_timezone_set($__get('TIMEZONE', 'America/Caracas'));
 
 // Email
-// SMTP values come from .env; the maintenance panel keeps this file synchronized.
-$__mailEnv = [];
-foreach (@file($__envPath, FILE_IGNORE_NEW_LINES) ?: [] as $__line) {
-    if (!preg_match('/^\s*(MAIL_HOST|MAIL_PORT|MAIL_USERNAME|MAIL_PASSWORD|MAIL_ENCRYPTION|MAIL_FROM_ADDRESS|MAIL_FROM_NAME|MAIL_ADMIN)\s*=\s*(.*?)\s*$/', $__line, $__matches)) {
-        continue;
-    }
-
-    $__key = $__matches[1];
-    $__rawValue = $__matches[2];
-    if (strlen($__rawValue) >= 2 && $__rawValue[0] === '"' && substr($__rawValue, -1) === '"') {
-        $__mailEnv[$__key] = stripcslashes(substr($__rawValue, 1, -1));
-    } elseif (strlen($__rawValue) >= 2 && $__rawValue[0] === "'" && substr($__rawValue, -1) === "'") {
-        $__mailEnv[$__key] = substr($__rawValue, 1, -1);
-    } else {
-        $__mailEnv[$__key] = $__rawValue;
-    }
-}
-$__mailGet = function($key, $default = '') use ($__mailEnv) {
-    return isset($__mailEnv[$key]) && $__mailEnv[$key] !== '' ? $__mailEnv[$key] : $default;
-};
-
-if (!defined('MAIL_HOST')) define('MAIL_HOST', $__mailGet('MAIL_HOST', 'smtp.gmail.com'));
-if (!defined('MAIL_PORT')) define('MAIL_PORT', $__mailGet('MAIL_PORT', '587'));
-if (!defined('MAIL_USERNAME')) define('MAIL_USERNAME', $__mailGet('MAIL_USERNAME', ''));
-if (!defined('MAIL_PASSWORD')) define('MAIL_PASSWORD', $__mailGet('MAIL_PASSWORD', ''));
-if (!defined('MAIL_ENCRYPTION')) define('MAIL_ENCRYPTION', $__mailGet('MAIL_ENCRYPTION', 'tls'));
-if (!defined('MAIL_FROM_ADDRESS')) define('MAIL_FROM_ADDRESS', $__mailGet('MAIL_FROM_ADDRESS', ''));
-if (!defined('MAIL_FROM_NAME')) define('MAIL_FROM_NAME', $__mailGet('MAIL_FROM_NAME', SITENAME));
-if (!defined('MAIL_ADMIN')) define('MAIL_ADMIN', $__mailGet('MAIL_ADMIN', ''));
+if (!defined('MAIL_HOST')) define('MAIL_HOST', $__get('MAIL_HOST'));
+if (!defined('MAIL_PORT')) define('MAIL_PORT', $__get('MAIL_PORT'));
+if (!defined('MAIL_USERNAME')) define('MAIL_USERNAME', $__get('MAIL_USERNAME'));
+if (!defined('MAIL_PASSWORD')) define('MAIL_PASSWORD', $__get('MAIL_PASSWORD'));
+if (!defined('MAIL_ENCRYPTION')) define('MAIL_ENCRYPTION', $__get('MAIL_ENCRYPTION'));
+if (!defined('MAIL_FROM_ADDRESS')) define('MAIL_FROM_ADDRESS', $__get('MAIL_FROM_ADDRESS'));
+if (!defined('MAIL_FROM_NAME')) define('MAIL_FROM_NAME', $__get('MAIL_FROM_NAME'));
+if (!defined('MAIL_ADMIN')) define('MAIL_ADMIN', $__get('MAIL_ADMIN'));
 
 // WhatsApp
-if (!defined('WHATSAPP_API_URL')) define('WHATSAPP_API_URL', $__get('WHATSAPP_API_URL', $_ENV['WHATSAPP_API_URL'] ?? 'http://localhost:3000/enviar-pedido'));
-if (!defined('WHATSAPP_TIMEOUT')) define('WHATSAPP_TIMEOUT', (int)$__get('WHATSAPP_TIMEOUT', $_ENV['WHATSAPP_TIMEOUT'] ?? 10));
-if (!defined('WHATSAPP_ADMIN_PHONE')) define('WHATSAPP_ADMIN_PHONE', $__get('WHATSAPP_ADMIN_PHONE', $_ENV['WHATSAPP_ADMIN_PHONE'] ?? ''));
+if (!defined('WHATSAPP_API_URL')) define('WHATSAPP_API_URL', $__get('WHATSAPP_API_URL', 'http://localhost:3000/enviar-pedido'));
+if (!defined('WHATSAPP_TIMEOUT')) define('WHATSAPP_TIMEOUT', (int)$__get('WHATSAPP_TIMEOUT', 10));
+if (!defined('WHATSAPP_ADMIN_PHONE')) define('WHATSAPP_ADMIN_PHONE', $__get('WHATSAPP_ADMIN_PHONE'));
 
 // Normalización getallheaders
 if (!function_exists('getallheaders')) {

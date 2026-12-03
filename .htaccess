@@ -5,10 +5,7 @@
     # Regla 1: Redirigir raíz a index.php
     RewriteRule ^$ index.php [L]
 
-    # Regla 2: Permitir acceso directo a assets/ (css, js, uploads, etc.)
-    RewriteRule ^assets/(.*)$ assets/$1 [L]
-
-    # Regla 3: Enviar todo lo demás al front controller (index.php?url=...)
+    # Enviar rutas no físicas al front controller (index.php?url=...)
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^(.*)$ index.php?url=$1 [L,QSA]

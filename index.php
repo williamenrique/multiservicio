@@ -24,27 +24,14 @@ if (file_exists($autoloadPath)) {
     require_once $autoloadPath;
 }
 
-// 4. Cargar .env si existe (sin die si no existe)
-if (class_exists('Dotenv\Dotenv')) {
-    $envPath = __DIR__;
-    if (file_exists($envPath . '/.env')) {
-        try {
-            $dotenv = Dotenv\Dotenv::createMutable($envPath);
-            $dotenv->load();
-        } catch (Throwable $e) {
-            error_log("Error cargando .env: " . $e->getMessage());
-        }
-    }
-}
-
-// 5. Cargar configuración
+// 4. Cargar configuración desde el .env del proyecto
 require_once __DIR__ . '/app/Config/config.php';
 
-// 6. Cargar Helpers
+// 5. Cargar Helpers
 require_once __DIR__ . '/app/Helpers/helpers.php';
 require_once __DIR__ . '/app/Helpers/SetupHelper.php';
 
-// 7. Autoload de clases del sistema
+// 6. Autoload de clases del sistema
 spl_autoload_register(function($nombreClase) {
     $directorios = [
         APPROOT . '/Core/',
@@ -63,7 +50,7 @@ spl_autoload_register(function($nombreClase) {
     }
 });
 
-// 8. MAINTENANCE GUARD - Verificar modo mantenimiento/suspendido ANTES que Setup/Auth
+// 7. MAINTENANCE GUARD - Verificar modo mantenimiento/suspendido ANTES que Setup/Auth
 // (Solo si el sistema ya está instalado y no se está accediendo al panel independiente de mantenimiento)
 $urlActual = isset($_GET['url']) ? trim($_GET['url'], '/') : '';
 $esRutaSetup = (strpos($urlActual, 'setup') === 0);
@@ -83,7 +70,7 @@ if ($instalado && !$esRutaSetup && !$esRutaMantenimiento) {
     }
 }
 
-// 9. Detección del modo Setup (redirecciones)
+// 8. Detección del modo Setup (redirecciones)
 if (!$instalado && !$esRutaSetup) {
     header('Location: ' . URLROOT . '/setup');
     exit;
@@ -94,7 +81,7 @@ if ($instalado && $esRutaSetup) {
     exit;
 }
 
-// 10. Validación CSRF + Router
+// 9. Validación CSRF + Router
 try {
     if (in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT', 'DELETE'])) {
         $token = $_POST['csrf_token'] ?? null;

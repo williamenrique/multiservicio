@@ -1,4 +1,5 @@
--- Configuración SMTP editable desde el panel de mantenimiento.
+-- Migración histórica: el correo ahora se configura exclusivamente en .env.
+-- No es necesaria para instalaciones nuevas.
 CREATE TABLE IF NOT EXISTS `table_config_email` (
     `id` TINYINT UNSIGNED NOT NULL DEFAULT 1,
     `smtp_host` VARCHAR(255) NOT NULL DEFAULT '',

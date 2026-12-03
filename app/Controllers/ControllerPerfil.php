@@ -42,8 +42,8 @@ class ControllerPerfil extends Controller {
             $imagenes = ['foto' => 'avatar', 'foto_frente' => 'identificacion'];
             foreach ($imagenes as $campo => $tipo) {
                 if (isset($_FILES[$campo]) && $_FILES[$campo]['error'] === UPLOAD_ERR_OK) {
-                    $uploadDir = dirname(APPROOT) . '/assets/uploads/perfiles/';
-                    if (!is_dir($uploadDir)) mkdir($uploadDir, 0777, true);
+                    $uploadDir = UPLOADS_DIR . DIRECTORY_SEPARATOR . 'perfiles' . DIRECTORY_SEPARATOR;
+                    if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
 
                     $ext = strtolower(pathinfo($_FILES[$campo]['name'], PATHINFO_EXTENSION));
                     $allowed = ['jpg', 'jpeg', 'png', 'webp'];

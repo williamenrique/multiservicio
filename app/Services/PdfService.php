@@ -38,7 +38,7 @@ class PdfService {
         // P3-12: fuente por defecto (evita warnings con acentos)
         $options->set('defaultFont', 'DejaVu Sans');
         // P3-12: temp dir dentro del proyecto (evita /tmp del sistema)
-        $tmpDir = dirname(APPROOT) . '/public_html/uploads/tmp_pdf/';
+        $tmpDir = UPLOADS_DIR . DIRECTORY_SEPARATOR . 'tmp_pdf' . DIRECTORY_SEPARATOR;
         if (!is_dir($tmpDir)) {
             @mkdir($tmpDir, 0755, true);
         }

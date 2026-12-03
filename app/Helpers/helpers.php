@@ -42,6 +42,39 @@ function s(?string $html): string {
     return htmlspecialchars($html ?? '', ENT_QUOTES, 'UTF-8');
 }
 
+function mediaUrl(?string $path): string {
+    $path = trim((string)$path);
+    if ($path === '') return '';
+    if (preg_match('#^(?:https?://|data:)#i', $path)) return $path;
+
+    $relative = ltrim(str_replace('\\', '/', $path), '/');
+    if (strpos($relative, 'uploads/') === 0) {
+        return URL_UPLOADS . substr($relative, strlen('uploads/'));
+    }
+    return rtrim(URLROOT, '/') . '/' . $relative;
+}
+
+function uploadFilePath(string $path): ?string {
+    $relative = ltrim(str_replace('\\', '/', trim($path)), '/');
+    if (strpos($relative, 'assets/uploads/') === 0) {
+        $relative = substr($relative, strlen('assets/uploads/'));
+    } elseif (strpos($relative, 'uploads/') === 0) {
+        $relative = substr($relative, strlen('uploads/'));
+    } else {
+        return null;
+    }
+
+    if ($relative === '' || preg_match('#(^|/)\.\.?(/|$)#', $relative)) return null;
+
+    $base = realpath(UPLOADS_DIR);
+    if ($base === false) return null;
+    $file = realpath($base . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative));
+    if ($file === false || !is_file($file)) return null;
+
+    $basePrefix = rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+    return strncmp($file, $basePrefix, strlen($basePrefix)) === 0 ? $file : null;
+}
+
 function csrf_token() {
     if (empty($_SESSION['csrf_token'])) {
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

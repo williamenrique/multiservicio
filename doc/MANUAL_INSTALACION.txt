@@ -90,31 +90,23 @@ SECCIÓN 2 — INSTALACIÓN EN SERVIDOR LOCAL (XAMPP / WAMP / Laragon)
     - phpmailer/phpmailer    (^6.8)  → Envío de correos SMTP
     - chillerlan/php-qrcode  (^6.0)  → Códigos QR
 
-2.3 Crear la base de datos
-──────────────────────────
-  Opción A — Desde phpMyAdmin:
-    1. Abre http://localhost/phpmyadmin
-    2. Crea una nueva base de datos llamada: multiservicio_2.0
-    3. Selecciona cotejamiento: utf8mb4_spanish_ci
-    4. Ve a la pestaña "Importar"
-    5. Selecciona el archivo: sql/database_schema_2.0.sql
-    6. Haz clic en "Continuar"
+2.4 Ejecutar el asistente de instalación
+─────────────────────────────────────────
+  Abre el proyecto en el navegador. Si aún no está instalado, se abrirá
+  /setup. El asistente:
+    1. Prueba las credenciales MySQL y crea la base de datos indicada.
+    2. Guarda DB_HOST, DB_PORT, DB_NAME, DB_USER y DB_PASS en el .env
+       de la raíz del proyecto.
+    3. Instala las tablas desde app/Config/schema.sql.
+    4. Solicita los datos de la empresa y crea el usuario administrador.
 
-  Opción B — Desde terminal:
-    mysql -u root -p < sql/database_schema_2.0.sql
+  La cuenta MySQL debe tener permisos para crear la base de datos y las
+  tablas. No configures las credenciales en app/Config/config.php ni
+  importes un esquema antiguo manualmente.
 
-2.4 Configurar el archivo de constantes
-───────────────────────────────────────
-  Edita: app/Config/config.php
-
-  Valores por defecto para desarrollo local:
-    DB_HOST = 'localhost'
-    DB_USER = 'root'
-    DB_PASS = ''              ← Contraseña de MySQL (vacía en XAMPP por defecto)
-    DB_NAME = 'multiservicio_2.0'
-
-  La URL se detecta automáticamente. Si usas VirtualHost, se ajustará solo.
-  Si accedes como http://localhost/multiservicio, también funciona.
+  El archivo .env se crea/actualiza desde el asistente y está excluido
+  de Git. La URL se toma de URLROOT en .env; si no está definida, se
+  detecta usando el host y la ruta de la petición.
 
   ⚠ ACLARACIÓN IMPORTANTE — ¿Dónde se configura el dominio?
   ─────────────────────────────────────────────────────────
@@ -154,14 +146,13 @@ SECCIÓN 2 — INSTALACIÓN EN SERVIDOR LOCAL (XAMPP / WAMP / Laragon)
 
 2.5 Configurar el correo SMTP
 ─────────────────────────────
-  Configura el correo desde Mantenimiento > Correo. Los cambios se guardan
-  en la tabla table_config_email y se sincronizan con el archivo .env de la
-  raíz; los siguientes envíos usarán la configuración nueva.
+  Configura el correo desde Mantenimiento > Correo. MAIL_HOST, MAIL_PORT,
+  MAIL_USERNAME, MAIL_PASSWORD, MAIL_ENCRYPTION, MAIL_FROM_ADDRESS,
+  MAIL_FROM_NAME y MAIL_ADMIN se guardan únicamente en el .env de la raíz.
+  El servicio de correo y las pruebas SMTP leen ese mismo archivo; no se
+  guardan credenciales SMTP en la base de datos ni en config.php.
 
-  También puedes definir las variables MAIL_* en .env. No guardes credenciales
-  SMTP directamente en app/Config/config.php. Ambas pruebas guardan primero los
-  valores del formulario y luego usan la configuración persistida en la base de
-  datos. Para comprobar la entrega, usa "Enviar prueba" con una dirección que
+  Para comprobar la entrega, usa "Enviar prueba" con una dirección que
   puedas revisar.
 
   ⚠ IMPORTANTE para Gmail:
@@ -170,23 +161,21 @@ SECCIÓN 2 — INSTALACIÓN EN SERVIDOR LOCAL (XAMPP / WAMP / Laragon)
       https://myaccount.google.com/apppasswords
     - Requiere tener activada la verificación en 2 pasos
 
-2.5 Configurar el servidor Node.js para WhatsApp (opcional)
+2.6 Configurar el servidor Node.js para WhatsApp (opcional)
 ───────────────────────────────────────────────────────────
   Ver SECCIÓN 4 más abajo. Si no necesitas WhatsApp, el sistema
   funciona igual — solo mostrará un aviso de que el servidor no
   está disponible.
 
-2.6 Probar la instalación
+2.7 Probar la instalación
 ─────────────────────────
   Abre en el navegador:
     http://multiservicio.test
     o
     http://localhost/multiservicio
 
-  Deberías ver la página de login del sistema.
-  Credenciales por defecto (si se insertaron en el SQL):
-    Usuario: admin
-    Contraseña: admin123
+  Completa /setup para crear la empresa y el usuario administrador.
+  Después, inicia sesión con las credenciales creadas durante ese paso.
 
 ================================================================================
 SECCIÓN 3 — INSTALACIÓN EN SERVIDOR WEB DE PRODUCCIÓN
@@ -196,19 +185,22 @@ SECCIÓN 3 — INSTALACIÓN EN SERVIDOR WEB DE PRODUCCIÓN
 ───────────────────────────────────
   Antes de subir, asegúrate de:
 
-  a) Cambiar ENVIRONMENT a 'production' en app/Config/config.php:
-     define('ENVIRONMENT', 'production');
+  a) Verificar que NO haya credenciales reales en el código.
+     El instalador y el panel de mantenimiento escriben la configuración
+     en .env, que no se sube a Git.
 
-  b) Verificar que NO haya credenciales reales hardcodeadas.
-     Las credenciales se toman del archivo .env.
-     Para producción, usa un archivo .env en la raíz del proyecto.
+  b) Para una instalación nueva, no copies el .env de desarrollo.
+     Abre /setup y configura las credenciales de la base de datos. El asistente
+     genera el .env y crea las tablas desde app/Config/schema.sql.
 
-  c) Crear archivo .env en la raíz (NO se sube a Git, está en .gitignore):
+  c) Si ya tienes un .env de producción, mantenlo fuera de Git y confirma
+     que contenga las variables necesarias:
      ─────────────────────────────────────────────────────────────
      DB_HOST=localhost
+     DB_PORT=3306
      DB_USER=tu_usuario_mysql
-     DB_PASS=tu_contraseña_segura
-     DB_NAME=multiservicio_2.0
+     DB_PASS="tu_contraseña_segura"
+     DB_NAME=multiservicio_prod
 
      URLROOT=https://tudominio.com
      SITENAME=Taller Pro
@@ -261,22 +253,21 @@ SECCIÓN 3 — INSTALACIÓN EN SERVIDOR WEB DE PRODUCCIÓN
 ─────────────────────────────
   Opción A — FTP (FileZilla, WinSCP):
     1. Conecta al servidor FTP de tu hosting
-    2. Navega a la carpeta raíz (public_html, htdocs, www, etc.)
+    2. Navega a la carpeta raíz del sitio (public_html, htdocs, www, etc.)
     3. Sube TODO el contenido de la carpeta del proyecto
     4. Asegúrate de que la estructura quede así:
-       /public_html/           ← raíz del hosting
-         .htaccess             ← redirige a public_html/
+       /raiz-del-proyecto/     ← raíz del sitio y DocumentRoot
+         .htaccess
+         index.php
          app/
-         public_html/          ← aquí apunta el dominio
-           index.php
-           .htaccess
+         assets/
            css/
            js/
            img/
            uploads/
          vendor/
          sql/
-         .env                  ← archivo de entorno (opcional pero recomendado)
+         .env                  ← se genera desde /setup; no subir a Git
 
   Opción B — Git (si el hosting soporta SSH):
     git clone <tu-repo> .
@@ -284,42 +275,29 @@ SECCIÓN 3 — INSTALACIÓN EN SERVIDOR WEB DE PRODUCCIÓN
 
 3.3 Configurar la base de datos en producción
 ─────────────────────────────────────────────
-  1. En el panel de control del hosting (cPanel, Plesk, etc.):
-     - Crea una base de datos MySQL
-     - Crea un usuario y asígnalo a la base de datos con TODOS los privilegios
-     - Anota: nombre de BD, usuario, contraseña, host (generalmente localhost)
+  1. Abre https://tudominio.com/setup.
+  2. Ingresa host, puerto, nombre de la base, usuario y contraseña.
+  3. El asistente crea la base, escribe las credenciales en .env e instala
+     las tablas desde app/Config/schema.sql.
+  4. Completa los pasos de empresa y usuario administrador.
 
-  2. Importa el esquema SQL:
-     - Ve a phpMyAdmin en tu hosting
-     - Selecciona la base de datos creada
-     - Importa: sql/database_schema_2.0.sql
-
-  3. Actualiza el archivo .env con los datos de la BD de producción.
+  La cuenta MySQL debe poder crear la base de datos y las tablas.
 
 3.4 Configurar .htaccess en el hosting
 ──────────────────────────────────────
-  El proyecto ya incluye dos archivos .htaccess:
-
-  a) /.htaccess (raíz del proyecto):
-     Redirige todas las peticiones a la carpeta public_html/.
-     Esto oculta la carpeta app/ del acceso público.
-
-  b) /public_html/.htaccess:
-     Enrutamiento MVC: todas las URLs que no sean archivos físicos
-     se redirigen a index.php.
-
-  Si tu hosting NO permite .htaccess en la raíz, puedes:
-    - Apuntar el dominio directamente a la carpeta public_html/
-    - O mover el contenido de public_html/ a la raíz y ajustar las rutas
+  El DocumentRoot debe apuntar a la raíz del proyecto, donde están index.php
+  y assets/. .htaccess envía las rutas de aplicación a index.php y permite que
+  Apache sirva los archivos reales de assets/. En Nginx, configura reglas
+  equivalentes y deniega el acceso web a app/, vendor/, sql/ y .env.
 
 3.5 Ajustar permisos de carpetas
 ────────────────────────────────
   En servidores Linux, asegura los permisos correctos:
 
-    chmod -R 755 public_html/
-    chmod -R 777 public_html/uploads/   ← Necesario para subir imágenes
+    chmod -R 755 .
+    chmod -R 775 assets/uploads/        ← El usuario de PHP debe poder escribir
+    chmod 640 .env                     ← Limitar lectura de credenciales
     chmod 644 .htaccess
-    chmod 644 public_html/.htaccess
 
 3.6 Verificar la instalación en producción
 ──────────────────────────────────────────
@@ -460,7 +438,7 @@ SECCIÓN 4 — CONFIGURACIÓN DEL SERVIDOR NODE.JS PARA WHATSAPP
 
 4.7 Configuración en el sistema PHP
 ───────────────────────────────────
-  En app/Config/config.php o en el archivo .env:
+  En el archivo .env:
 
     WHATSAPP_API_URL = 'http://localhost:3000/enviar-pedido'
     WHATSAPP_TIMEOUT = 10
@@ -505,9 +483,9 @@ SECCIÓN 6 — VERIFICACIÓN FINAL Y SOLUCIÓN DE PROBLEMAS
   ☐ Extensiones PHP requeridas habilitadas (pdo_mysql, gd, mbstring, curl, etc.)
   ☐ mod_rewrite habilitado en Apache
   ☐ Composer install ejecutado sin errores
-  ☐ Base de datos creada y esquema SQL importado
-  ☐ Archivo .env configurado con credenciales reales
-  ☐ Carpeta public_html/uploads/ con permisos de escritura (777 en Linux)
+  ☐ Asistente /setup completado (base de datos, tablas y administrador)
+  ☐ Archivo .env generado y protegido con credenciales de producción
+  ☐ Carpeta assets/uploads/ con permisos de escritura para PHP
   ☐ ENVIRONMENT = 'production' en producción
   ☐ URL del sistema accesible desde el navegador
   ☐ Login funciona con credenciales de administrador
@@ -522,7 +500,7 @@ SECCIÓN 6 — VERIFICACIÓN FINAL Y SOLUCIÓN DE PROBLEMAS
     → En hosting, asegúrate de que AllowOverride All esté configurado
 
   Error: "No se pudo conectar a la base de datos"
-    → Verifica credenciales en app/Config/config.php o .env
+    → Verifica credenciales en .env y los permisos del usuario MySQL
     → Asegúrate de que la base de datos exista y el usuario tenga permisos
 
   Error: "Class 'Dompdf\Dompdf' not found"
@@ -549,7 +527,7 @@ SECCIÓN 6 — VERIFICACIÓN FINAL Y SOLUCIÓN DE PROBLEMAS
     → Si persiste, verifica que Apache esté usando mod_php (no CGI/FastCGI)
 
   Error: Imágenes no se suben
-    → Verifica permisos de public_html/uploads/ (777 en Linux)
+    → Verifica permisos de assets/uploads/ para el usuario de PHP
     → Verifica que la extensión fileinfo esté habilitada
 
 ================================================================================
@@ -557,15 +535,15 @@ SECCIÓN 7 — ESTRUCTURA DEL PROYECTO (REFERENCIA RÁPIDA)
 ================================================================================
 
 multiservicio/
-├── .env                          ← Variables de entorno (NO se sube a Git)
+├── .env                          ← Variables generadas localmente (ignorado por Git)
 ├── .gitignore                    ← Archivos ignorados por Git
-├── .htaccess                     ← Redirige todo a public_html/
+├── .htaccess                     ← Reescribe rutas MVC y protege archivos internos
 ├── composer.json                 ← Dependencias del proyecto
 ├── composer.lock                 ← Versiones exactas de dependencias
 │
 ├── app/                          ← LÓGICA INTERNA (NO accesible desde web)
 │   ├── Config/
-│   │   ├── config.php            ← Constantes globales (DB, SMTP, WhatsApp, etc.)
+│   │   ├── config.php            ← Carga constantes desde .env
 │   │   └── routes.php            ← Mapeo de URLs amigables
 │   ├── Controllers/              ← Controladores (lógica de negocio)
 │   ├── Core/                     ← Núcleo del framework (App, Database, Model, etc.)
@@ -586,16 +564,15 @@ multiservicio/
 │       ├── pdf/                  ← Plantillas de PDF
 │       └── ...                   ← Vistas por módulo
 │
-├── public_html/                  ← RAÍZ PÚBLICA (aquí apunta el dominio)
-│   ├── .htaccess                 ← Enrutamiento MVC
-│   ├── index.php                 ← Punto de entrada único (Front Controller)
+├── assets/                       ← Archivos públicos
 │   ├── css/                      ← Hojas de estilo
 │   ├── js/                       ← JavaScript
 │   ├── img/                      ← Imágenes estáticas
-│   └── uploads/                  ← Archivos subidos por usuarios (permisos 777)
+│   └── uploads/                  ← Archivos subidos y adjuntos de correo
+├── index.php                     ← Punto de entrada único (Front Controller)
 │
 ├── sql/
-│   └── database_schema_2.0.sql   ← Esquema completo de la base de datos
+│   └── ...                       ← SQL auxiliar; el instalador usa app/Config/schema.sql
 │
 ├── vendor/                       ← Dependencias de Composer (autogenerado)
 │   ├── dompdf/                   ← DomPDF 3.1

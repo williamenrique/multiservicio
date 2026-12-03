@@ -252,8 +252,8 @@ class ControllerInventario extends Controller {
 
                 // Procesar subida de imagen si se adjuntó un archivo
                 if (isset($_FILES['imagen_archivo']) && $_FILES['imagen_archivo']['error'] === UPLOAD_ERR_OK) {
-                    $uploadDir = dirname(APPROOT) . '/assets/uploads/inventario/';
-                    if (!is_dir($uploadDir)) mkdir($uploadDir, 0777, true);
+                    $uploadDir = UPLOADS_DIR . DIRECTORY_SEPARATOR . 'inventario' . DIRECTORY_SEPARATOR;
+                    if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
 
                     $fileExtension = strtolower(pathinfo($_FILES['imagen_archivo']['name'], PATHINFO_EXTENSION));
                     // Nombre único basado en el tiempo y un hash aleatorio
@@ -261,10 +261,11 @@ class ControllerInventario extends Controller {
                     $destPath = $uploadDir . $newFileName;
 
                     if (move_uploaded_file($_FILES['imagen_archivo']['tmp_name'], $destPath)) {
-                        // Borrar imagen física anterior si existe y es un archivo local (empieza por uploads/)
-                        if ($prodActual && !empty($prodActual->imagen) && strpos((string)$prodActual->imagen, 'uploads/') === 0) {
-                            $oldFilePath = dirname(APPROOT) . '/public_html/' . $prodActual->imagen;
-                            if (file_exists($oldFilePath)) @unlink($oldFilePath);
+                        $oldFilePath = $prodActual && !empty($prodActual->imagen)
+                            ? uploadFilePath((string)$prodActual->imagen)
+                            : null;
+                        if ($oldFilePath !== null) {
+                            @unlink($oldFilePath);
                         }
                         // Asignamos la nueva ruta para guardar en la base de datos
                         $input['imagen'] = 'assets/uploads/inventario/' . $newFileName;
@@ -278,11 +279,10 @@ class ControllerInventario extends Controller {
                         // Si el usuario pegó una URL o Base64 en el campo de texto:
                         // Verificamos si antes había un archivo físico para borrarlo
                         if ($prodActual && !empty($prodActual->imagen) && is_string($prodActual->imagen)) {
-                            // Si la imagen anterior era local (empezaba con uploads/) 
-                            // y la nueva NO lo es (es data: o http), borramos la física.
-                            if (strpos($prodActual->imagen, 'uploads/') === 0 && strpos((string)$input['imagen'], 'uploads/') === false) {
-                                $oldFilePath = dirname(APPROOT) . '/public_html/' . $prodActual->imagen;
-                                if (file_exists($oldFilePath)) @unlink($oldFilePath);
+                            $oldFilePath = uploadFilePath($prodActual->imagen);
+                            $newFilePath = uploadFilePath((string)$input['imagen']);
+                            if ($oldFilePath !== null && $newFilePath === null) {
+                                @unlink($oldFilePath);
                             }
                         }
                     }

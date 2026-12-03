@@ -293,7 +293,7 @@ class ControllerEmail extends Controller {
         $maxSize = 10 * 1024 * 1024;
         
         if ($isFormData && !empty($adjuntos['name'][0])) {
-            $uploadDir = APPROOT . '/../public_html/uploads/emails/';
+            $uploadDir = UPLOADS_DIR . DIRECTORY_SEPARATOR . 'emails' . DIRECTORY_SEPARATOR;
             if (!is_dir($uploadDir)) {
                 @mkdir($uploadDir, 0755, true);
             }

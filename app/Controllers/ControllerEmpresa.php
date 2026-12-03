@@ -37,13 +37,13 @@ class ControllerEmpresa extends Controller {
 
             // Procesar subida de Logo si se adjuntó un archivo
             if (isset($_FILES['logo']) && $_FILES['logo']['error'] === UPLOAD_ERR_OK) {
-                $uploadDir = dirname(APPROOT) . '/public_html/uploads/logo/';
-                if (!is_dir($uploadDir)) mkdir($uploadDir, 0777, true);
+                $uploadDir = UPLOADS_DIR . DIRECTORY_SEPARATOR . 'logo' . DIRECTORY_SEPARATOR;
+                if (!is_dir($uploadDir)) mkdir($uploadDir, 0755, true);
 
                 // 1. Borrar logo anterior si existe y no es el por defecto
                 if (!empty($configActual->logo)) {
-                    $oldPath = dirname(APPROOT) . '/public_html/' . ltrim($configActual->logo, '/');
-                    if (file_exists($oldPath)) {
+                    $oldPath = uploadFilePath((string)$configActual->logo);
+                    if ($oldPath !== null) {
                         unlink($oldPath);
                     }
                 }
@@ -54,7 +54,7 @@ class ControllerEmpresa extends Controller {
 
                 if (move_uploaded_file($_FILES['logo']['tmp_name'], $destPath)) {
                     // Guardamos la ruta relativa correcta (sin repetir public)
-                    $input['logo'] = 'uploads/logo/' . $newFileName;
+                    $input['logo'] = 'assets/uploads/logo/' . $newFileName;
                 }
             }
 

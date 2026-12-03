@@ -16,7 +16,7 @@
                     <div class="text-center">
                         <div class="relative w-32 h-32 mx-auto mb-2 group">
                             <img id="imgPreview" 
-                                 src="<?php echo !empty($usuario->foto) ? URLROOT . '/' . $usuario->foto : URL_IMG . 'default.png'; ?>" 
+                                 src="<?php echo !empty($usuario->foto) ? s(mediaUrl($usuario->foto)) : URL_IMG . 'default.png'; ?>"
                                  class="w-full h-full object-cover rounded-full border-2 border-neon-green shadow-lg shadow-neon-green/20"
                                  alt="Avatar">
                             <label for="foto" class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer rounded-full">
@@ -31,7 +31,7 @@
                     <div class="text-center">
                         <div class="relative w-full h-40 mx-auto mb-2 group">
                             <img id="imgFrentePreview" 
-                                 src="<?php echo !empty($usuario->foto_frente) ? URLROOT . '/' . $usuario->foto_frente : URL_IMG . 'default.png'; ?>" 
+                                 src="<?php echo !empty($usuario->foto_frente) ? s(mediaUrl($usuario->foto_frente)) : URL_IMG . 'default.png'; ?>"
                                  class="w-full h-full object-cover rounded-xl border border-gray-700 shadow-sm"
                                  alt="Foto Personal">
                             <label for="foto_frente" class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer rounded-xl">

@@ -115,55 +115,21 @@ class ControllerMantenimiento extends Controller {
         throw new RuntimeException('No se pudo obtener la conexión PDO.');
     }
 
-    private function ensureEmailConfigTable(PDO $pdo): void {
-        $pdo->exec(
-            "CREATE TABLE IF NOT EXISTS `table_config_email` (
-                `id` TINYINT UNSIGNED NOT NULL DEFAULT 1,
-                `smtp_host` VARCHAR(255) NOT NULL DEFAULT '',
-                `smtp_port` SMALLINT UNSIGNED NOT NULL DEFAULT 587,
-                `smtp_username` VARCHAR(255) NOT NULL DEFAULT '',
-                `smtp_password` TEXT NOT NULL,
-                `smtp_encryption` VARCHAR(10) NOT NULL DEFAULT 'tls',
-                `from_address` VARCHAR(255) NOT NULL DEFAULT '',
-                `from_name` VARCHAR(255) NOT NULL DEFAULT '',
-                `admin_email` VARCHAR(255) NOT NULL DEFAULT '',
-                `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                `updated_by` INT(11) DEFAULT NULL,
-                PRIMARY KEY (`id`)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci"
-        );
-
-        $stmt = $pdo->prepare(
-            "INSERT IGNORE INTO `table_config_email`
-                (`id`, `smtp_host`, `smtp_port`, `smtp_username`, `smtp_password`,
-                 `smtp_encryption`, `from_address`, `from_name`, `admin_email`)
-             VALUES
-                (1, :host, :port, :username, :password, :encryption, :from_address, :from_name, :admin_email)"
-        );
-        $stmt->execute([
-            ':host' => MAIL_HOST,
-            ':port' => (int)MAIL_PORT,
-            ':username' => MAIL_USERNAME,
-            ':password' => MAIL_PASSWORD,
-            ':encryption' => strtolower((string)MAIL_ENCRYPTION) ?: 'tls',
-            ':from_address' => MAIL_FROM_ADDRESS,
-            ':from_name' => MAIL_FROM_NAME,
-            ':admin_email' => MAIL_ADMIN,
-        ]);
-    }
-
-    private function getEmailConfigRecord(PDO $pdo): array {
-        $this->ensureEmailConfigTable($pdo);
-        $stmt = $pdo->query("SELECT * FROM `table_config_email` WHERE `id` = 1 LIMIT 1");
-        $config = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : false;
-        if (!is_array($config)) {
-            throw new RuntimeException('No se pudo leer la configuración SMTP.');
-        }
-        return $config;
+    private function getEmailConfigFromEnv(): array {
+        return [
+            'smtp_host' => MAIL_HOST,
+            'smtp_port' => MAIL_PORT,
+            'smtp_username' => MAIL_USERNAME,
+            'smtp_password' => MAIL_PASSWORD,
+            'smtp_encryption' => MAIL_ENCRYPTION,
+            'from_address' => MAIL_FROM_ADDRESS,
+            'from_name' => MAIL_FROM_NAME,
+            'admin_email' => MAIL_ADMIN,
+        ];
     }
 
     private function getEmailConfigForForm(): array {
-        $config = $this->getEmailConfigRecord($this->pdo());
+        $config = $this->getEmailConfigFromEnv();
         $passwordSet = $config['smtp_password'] !== '';
         unset($config['smtp_password']);
         $config['password_set'] = $passwordSet;
@@ -278,7 +244,7 @@ class ControllerMantenimiento extends Controller {
         return $message;
     }
 
-    private function updateEmailEnvFile(array $config): array {
+    private function updateEmailEnvFile(array $config): void {
         $envPath = dirname(APPROOT) . DIRECTORY_SEPARATOR . '.env';
         $original = @file_get_contents($envPath);
         if (!is_string($original)) {
@@ -301,7 +267,7 @@ class ControllerMantenimiento extends Controller {
         foreach ($lines as $line) {
             if (preg_match('/^\s*(MAIL_HOST|MAIL_PORT|MAIL_USERNAME|MAIL_PASSWORD|MAIL_ENCRYPTION|MAIL_FROM_ADDRESS|MAIL_FROM_NAME|MAIL_ADMIN)\s*=/', $line, $matches)) {
                 $key = $matches[1];
-                $updated[] = $key . '=' . $this->quoteEnvValue($envValues[$key]);
+                $updated[] = $key . '=' . EnvFile::quote($envValues[$key]);
                 $writtenKeys[$key] = true;
             } else {
                 $updated[] = $line;
@@ -309,7 +275,7 @@ class ControllerMantenimiento extends Controller {
         }
         foreach ($envValues as $key => $value) {
             if (!isset($writtenKeys[$key])) {
-                $updated[] = $key . '=' . $this->quoteEnvValue($value);
+                $updated[] = $key . '=' . EnvFile::quote($value);
             }
         }
         $contents = rtrim(implode(PHP_EOL, $updated), "\r\n") . PHP_EOL;
@@ -322,21 +288,6 @@ class ControllerMantenimiento extends Controller {
             throw new RuntimeException('No se pudo actualizar el archivo .env; verifica los permisos de escritura.');
         }
 
-        return ['path' => $envPath, 'contents' => $original];
-    }
-
-    private function quoteEnvValue(string $value): string {
-        if (preg_match('/[\r\n\x00]/', $value)) {
-            throw new InvalidArgumentException('Los valores del archivo .env no pueden contener saltos de línea.');
-        }
-        return '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $value) . '"';
-    }
-
-    private function restoreEmailEnvFile(array $snapshot): void {
-        $bytes = @file_put_contents($snapshot['path'], $snapshot['contents'], LOCK_EX);
-        if ($bytes !== strlen($snapshot['contents'])) {
-            throw new RuntimeException('No se pudo restaurar el archivo .env tras un error al guardar.');
-        }
     }
 
     public function actionSaveEmailConfig() {
@@ -344,62 +295,22 @@ class ControllerMantenimiento extends Controller {
         $authError = $this->requireAdminPost($input);
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        $pdo = $this->pdo();
-        $envSnapshot = null;
-        $envUpdated = false;
         try {
-            $stored = $this->getEmailConfigRecord($pdo);
+            $stored = $this->getEmailConfigFromEnv();
             $config = $this->validateEmailConfigInput($input, $stored);
-            $pdo->beginTransaction();
-
-            $stmt = $pdo->prepare(
-                "INSERT INTO `table_config_email`
-                    (`id`, `smtp_host`, `smtp_port`, `smtp_username`, `smtp_password`,
-                     `smtp_encryption`, `from_address`, `from_name`, `admin_email`, `updated_by`)
-                 VALUES
-                    (1, :host, :port, :username, :password, :encryption, :from_address, :from_name, :admin_email, :user_id)
-                 ON DUPLICATE KEY UPDATE
-                    `smtp_host` = VALUES(`smtp_host`),
-                    `smtp_port` = VALUES(`smtp_port`),
-                    `smtp_username` = VALUES(`smtp_username`),
-                    `smtp_password` = VALUES(`smtp_password`),
-                    `smtp_encryption` = VALUES(`smtp_encryption`),
-                    `from_address` = VALUES(`from_address`),
-                    `from_name` = VALUES(`from_name`),
-                    `admin_email` = VALUES(`admin_email`),
-                    `updated_by` = VALUES(`updated_by`)"
-            );
-            $stmt->execute([
-                ':host' => $config['smtp_host'],
-                ':port' => $config['smtp_port'],
-                ':username' => $config['smtp_username'],
-                ':password' => $config['smtp_password'],
-                ':encryption' => $config['smtp_encryption'],
-                ':from_address' => $config['from_address'],
-                ':from_name' => $config['from_name'],
-                ':admin_email' => $config['admin_email'],
-                ':user_id' => (int)$_SESSION['user_id'],
-            ]);
-
-            $envSnapshot = $this->updateEmailEnvFile($config);
-            $envUpdated = true;
-            $pdo->commit();
+            $this->updateEmailEnvFile($config);
             logAction('MANTENIMIENTO', 'CONFIG_EMAIL', 'Configuración SMTP actualizada.');
 
             $config['password_set'] = $config['smtp_password'] !== '';
             unset($config['smtp_password']);
             return $this->jsonResponse([
                 'success' => true,
-                'message' => 'Configuración de correo guardada en la base de datos y en .env.',
+                'message' => 'Configuración de correo guardada en .env.',
                 'data' => $config,
             ]);
         } catch (InvalidArgumentException $e) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            if ($envUpdated && $envSnapshot) $this->restoreEmailEnvFile($envSnapshot);
             return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            if ($envUpdated && $envSnapshot) $this->restoreEmailEnvFile($envSnapshot);
             return $this->jsonResponse([
                 'success' => false,
                 'message' => 'No se pudo guardar la configuración de correo: ' . $e->getMessage(),
@@ -414,7 +325,7 @@ class ControllerMantenimiento extends Controller {
 
         $smtpReplies = [];
         try {
-            $stored = $this->getEmailConfigRecord($this->pdo());
+            $stored = $this->getEmailConfigFromEnv();
             $config = $this->validateEmailConfigInput($stored, $stored);
             $mailer = $this->createConfiguredMailer($config);
             $this->captureSmtpErrorReplies($mailer, $smtpReplies);
@@ -447,7 +358,7 @@ class ControllerMantenimiento extends Controller {
 
         $smtpReplies = [];
         try {
-            $stored = $this->getEmailConfigRecord($this->pdo());
+            $stored = $this->getEmailConfigFromEnv();
             $config = $this->validateEmailConfigInput($stored, $stored);
             $recipientValue = $input['test_recipient'] ?? '';
             if (!is_string($recipientValue)) {

@@ -28,35 +28,29 @@ class ControllerSetup extends Controller {
             return $this->jsonResponse(['ok' => false, 'message' => 'Método no permitido.'], 405);
         }
         $input = json_decode(file_get_contents('php://input'), true);
-        
-        $host = trim($input['db_host'] ?? '');
-        $port = trim($input['db_port'] ?? '3306');
-        $dbname = trim($input['db_name'] ?? '');
-        $user = trim($input['db_user'] ?? '');
-        $pass = $input['db_pass'] ?? '';
-
-        if (empty($host) || empty($dbname) || empty($user)) {
-            return $this->jsonResponse(['ok' => false, 'message' => 'Completa host, nombre de BD y usuario.'], 422);
+        try {
+            $dbConfig = $this->validarConexionDb(is_array($input) ? $input : []);
+        } catch (InvalidArgumentException $e) {
+            return $this->jsonResponse(['ok' => false, 'message' => $e->getMessage()], 422);
         }
 
         try {
-            $dsn = "mysql:host={$host};port={$port};charset=utf8mb4";
-            $pdo = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $dsn = "mysql:host={$dbConfig['host']};port={$dbConfig['port']};charset=utf8mb4";
+            $pdo = new PDO($dsn, $dbConfig['user'], $dbConfig['pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 
             $stmt = $pdo->prepare("SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = :db");
-            $stmt->execute([':db' => $dbname]);
+            $stmt->execute([':db' => $dbConfig['name']]);
             $existe = (bool)$stmt->fetchColumn();
 
             if (!$existe) {
-                $safeDb = str_replace('`', '', $dbname);
-                $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDb}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+                $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$dbConfig['name']}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
                 return $this->jsonResponse([
                     'ok' => true, 
-                    'message' => "Conexión exitosa. La BD '{$dbname}' no existía y se creó."
+                    'message' => "Conexión exitosa. La BD '{$dbConfig['name']}' no existía y se creó."
                 ]);
             }
 
-            return $this->jsonResponse(['ok' => true, 'message' => "Conexión exitosa a '{$dbname}'."]);
+            return $this->jsonResponse(['ok' => true, 'message' => "Conexión exitosa a '{$dbConfig['name']}'."]);
         } catch (Throwable $e) {
             return $this->jsonResponse(['ok' => false, 'message' => 'Error: ' . $e->getMessage()], 400);
         }
@@ -68,32 +62,34 @@ class ControllerSetup extends Controller {
             return $this->jsonResponse(['ok' => false, 'message' => 'Método no permitido.'], 405);
         }
         $input = json_decode(file_get_contents('php://input'), true);
-        
-        $host = trim($input['db_host'] ?? '');
-        $port = trim($input['db_port'] ?? '3306');
-        $dbname = trim($input['db_name'] ?? '');
-        $user = trim($input['db_user'] ?? '');
-        $pass = $input['db_pass'] ?? '';
+        try {
+            $dbConfig = $this->validarConexionDb(is_array($input) ? $input : []);
+        } catch (InvalidArgumentException $e) {
+            return $this->jsonResponse(['ok' => false, 'message' => $e->getMessage()], 422);
+        }
 
         try {
-            $dsn = "mysql:host={$host};port={$port};charset=utf8mb4";
-            $pdo = new PDO($dsn, $user, $pass, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-            $safeDb = str_replace('`', '', $dbname);
-            $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDb}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+            $dsn = "mysql:host={$dbConfig['host']};port={$dbConfig['port']};charset=utf8mb4";
+            $pdo = new PDO($dsn, $dbConfig['user'], $dbConfig['pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$dbConfig['name']}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
         } catch (Throwable $e) {
             return $this->jsonResponse(['ok' => false, 'message' => 'No se pudo conectar: ' . $e->getMessage()], 400);
         }
 
         $envPath = dirname(APPROOT) . '/.env';
-        $envContent = $this->generarEnvContent([
-            'DB_HOST' => $host,
-            'DB_PORT' => $port,
-            'DB_NAME' => $dbname,
-            'DB_USER' => $user,
-            'DB_PASS' => $pass,
-        ]);
+        try {
+            $envContent = $this->generarEnvContent([
+                'DB_HOST' => $dbConfig['host'],
+                'DB_PORT' => $dbConfig['port'],
+                'DB_NAME' => $dbConfig['name'],
+                'DB_USER' => $dbConfig['user'],
+                'DB_PASS' => $dbConfig['pass'],
+            ]);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['ok' => false, 'message' => 'No se pudo preparar .env: ' . $e->getMessage()], 500);
+        }
 
-        if (file_put_contents($envPath, $envContent) === false) {
+        if (file_put_contents($envPath, $envContent, LOCK_EX) !== strlen($envContent)) {
             return $this->jsonResponse([
                 'ok' => false, 
                 'message' => 'No se pudo escribir el archivo .env. Verifica permisos en la raíz del proyecto.'
@@ -111,35 +107,55 @@ class ControllerSetup extends Controller {
         ]);
     }
 
+    private function validarConexionDb(array $input): array {
+        $host = $input['db_host'] ?? '';
+        $portInput = $input['db_port'] ?? '3306';
+        $name = $input['db_name'] ?? '';
+        $user = $input['db_user'] ?? '';
+        $pass = $input['db_pass'] ?? '';
+
+        if (!is_string($host) || !is_string($name) || !is_string($user)
+            || (!is_string($portInput) && !is_int($portInput)) || !is_string($pass)) {
+            throw new InvalidArgumentException('Los datos de conexión no son válidos.');
+        }
+        $host = trim($host);
+        $portText = trim((string)$portInput);
+        $name = trim($name);
+        $user = trim($user);
+        if ($host === '' || $name === '' || $user === '') {
+            throw new InvalidArgumentException('Completa host, nombre de BD y usuario.');
+        }
+        if (!preg_match('/\A[a-zA-Z0-9_]{1,64}\z/', $name)) {
+            throw new InvalidArgumentException('El nombre de la BD solo puede contener letras, números y guion bajo (máximo 64 caracteres).');
+        }
+        if (strlen($host) > 255 || !preg_match('/\A[a-zA-Z0-9._:\-\[\]]+\z/', $host)
+            || strlen($user) > 255 || strlen($pass) > 4096
+            || preg_match('/[\r\n\x00]/', $user . $pass)) {
+            throw new InvalidArgumentException('Los datos de conexión exceden el formato permitido.');
+        }
+        $port = filter_var($portText, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => 65535],
+        ]);
+        if ($port === false) {
+            throw new InvalidArgumentException('El puerto debe estar entre 1 y 65535.');
+        }
+
+        return ['host' => $host, 'port' => (string)$port, 'name' => $name, 'user' => $user, 'pass' => $pass];
+    }
+
     private function generarEnvContent(array $db): string {
         $envPath = dirname(APPROOT) . '/.env';
-        $existing = [];
-        if (file_exists($envPath)) {
-            foreach (file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
-                if (strpos(trim($line), '#') === 0 || strpos($line, '=') === false) continue;
-                [$k, $v] = explode('=', $line, 2);
-                $key = trim($k);
-                $value = trim($v);
-                if (in_array($key, ['MAIL_HOST', 'MAIL_PORT', 'MAIL_USERNAME', 'MAIL_PASSWORD', 'MAIL_ENCRYPTION', 'MAIL_FROM_ADDRESS', 'MAIL_FROM_NAME', 'MAIL_ADMIN'], true)) {
-                    if (strlen($value) >= 2 && $value[0] === '"' && substr($value, -1) === '"') {
-                        $value = stripcslashes(substr($value, 1, -1));
-                    } elseif (strlen($value) >= 2 && $value[0] === "'" && substr($value, -1) === "'") {
-                        $value = substr($value, 1, -1);
-                    }
-                }
-                $existing[$key] = $value;
-            }
-        }
+        $existing = EnvFile::read($envPath);
 
         $merged = array_merge($existing, $db);
 
         $defaults = [
-            'URLROOT'        => (isset($_SERVER['HTTP_HOST']) ? 'http://' . $_SERVER['HTTP_HOST'] : 'http://localhost'),
+            'URLROOT'        => ((!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? 'localhost'),
             'SITENAME'       => 'Taller Pro',
-            'ENVIRONMENT'    => 'development',
+            'ENVIRONMENT'    => 'production',
             'TIMEZONE'       => 'America/Caracas',
-            'SECRET_KEY'     => '$multi$erc10',
-            'SECRET_IV'      => '20242025',
+            'SECRET_KEY'     => bin2hex(random_bytes(32)),
+            'SECRET_IV'      => bin2hex(random_bytes(16)),
             'MAIL_HOST'      => 'smtp.gmail.com',
             'MAIL_PORT'      => '587',
             'MAIL_USERNAME'  => '',
@@ -165,38 +181,31 @@ class ControllerSetup extends Controller {
             "# --- BASE DE DATOS ---",
         ];
         foreach (['DB_HOST','DB_PORT','DB_NAME','DB_USER','DB_PASS'] as $k) {
-            $lines[] = "{$k}={$merged[$k]}";
+            $lines[] = "{$k}=" . EnvFile::quote((string)$merged[$k]);
         }
         $lines[] = "";
         $lines[] = "# --- GENERAL ---";
         foreach (['URLROOT','SITENAME','ENVIRONMENT','TIMEZONE'] as $k) {
-            $lines[] = "{$k}={$merged[$k]}";
+            $lines[] = "{$k}=" . EnvFile::quote((string)$merged[$k]);
         }
         $lines[] = "";
         $lines[] = "# --- SEGURIDAD ---";
         foreach (['SECRET_KEY','SECRET_IV'] as $k) {
-            $lines[] = "{$k}={$merged[$k]}";
+            $lines[] = "{$k}=" . EnvFile::quote((string)$merged[$k]);
         }
         $lines[] = "";
         $lines[] = "# --- EMAIL ---";
         foreach (['MAIL_HOST','MAIL_PORT','MAIL_USERNAME','MAIL_PASSWORD','MAIL_ENCRYPTION','MAIL_FROM_ADDRESS','MAIL_FROM_NAME','MAIL_ADMIN'] as $k) {
-            $lines[] = "{$k}=" . $this->quoteEnvValue((string)$merged[$k]);
+            $lines[] = "{$k}=" . EnvFile::quote((string)$merged[$k]);
         }
         $lines[] = "";
         $lines[] = "# --- WHATSAPP ---";
         foreach (['WHATSAPP_API_URL','WHATSAPP_TIMEOUT','WHATSAPP_ADMIN_PHONE'] as $k) {
-            $lines[] = "{$k}={$merged[$k]}";
+            $lines[] = "{$k}=" . EnvFile::quote((string)$merged[$k]);
         }
         $lines[] = "";
 
         return implode("\n", $lines);
-    }
-
-    private function quoteEnvValue(string $value): string {
-        if (preg_match('/[\r\n\x00]/', $value)) {
-            throw new InvalidArgumentException('Los parámetros de correo no pueden contener saltos de línea.');
-        }
-        return '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $value) . '"';
     }
 
     // ─── Paso 1: Instalar tablas ────────────────────────────
@@ -313,7 +322,7 @@ class ControllerSetup extends Controller {
                         (id, name, nit, iva, direccion, telefono, dias_garantia_devolucion, dias_garantia_servicio) 
                         VALUES (1, :name, :nit, 19.00, :dir, :tel, 5, 15)");
             $db->bind(':name', $emp['nombre']);
-            $db->bind(':nit',  $emp['rif']);
+            $db->bind(':nit',  $emp['nit']);
             $db->bind(':dir',  $emp['direccion']);
             $db->bind(':tel',  $emp['telefono']);
             $db->execute();
@@ -342,8 +351,6 @@ class ControllerSetup extends Controller {
 
             $db->commit();
 
-            SetupHelper::crearLock();
-
             $_SESSION['user_id']       = $userId;
             $_SESSION['user_nick']     = $usr['username'];
             $_SESSION['user_email']    = $usr['email'];
@@ -370,7 +377,7 @@ class ControllerSetup extends Controller {
 
     private function verificarRequisitos(): array {
         return [
-            ['nombre' => 'PHP 7.4+', 'ok' => version_compare(PHP_VERSION, '7.4.0', '>='), 'detalle' => 'Versión: ' . PHP_VERSION],
+            ['nombre' => 'PHP 8.0+', 'ok' => version_compare(PHP_VERSION, '8.0.0', '>='), 'detalle' => 'Versión: ' . PHP_VERSION],
             ['nombre' => 'PDO MySQL', 'ok' => extension_loaded('pdo_mysql'), 'detalle' => extension_loaded('pdo_mysql') ? 'OK' : 'Falta'],
             ['nombre' => 'mbstring', 'ok' => extension_loaded('mbstring'), 'detalle' => extension_loaded('mbstring') ? 'OK' : 'Falta'],
             ['nombre' => 'GD', 'ok' => extension_loaded('gd'), 'detalle' => extension_loaded('gd') ? 'OK' : 'Falta'],

@@ -1302,7 +1302,9 @@
             if (!path) return '';
 
             const esRelativa = !path.startsWith('/') && !path.match(/^[A-Z]:/);
-            const url = esRelativa ? `${URLROOT}/${path.replace(/^\/+/, '')}` : path;
+            let relativePath = path.replace(/^\/+/, '');
+            if (relativePath.startsWith('uploads/')) relativePath = `assets/${relativePath}`;
+            const url = esRelativa ? `${URLROOT}/${relativePath}` : path;
             const sizeTxt = size > 0 ? ` (${formatBytes(size)})` : '';
 
             return `

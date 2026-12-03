@@ -2,7 +2,7 @@
 module.exports = {
   content: [
     '../app/Views/**/*.php',
-    '../public_html/js/**/*.js',
+    '../assets/js/**/*.js',
     '../app/Services/**/*.php',
   ],
   theme: {

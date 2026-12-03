@@ -45,7 +45,7 @@ class ControllerCatalogo extends Controller {
      *   - VACÍO → null
      *   - data:... → se deja igual (base64)
      *   - http(s)://... → se deja igual (URL externa)
-     *   - uploads/... o /uploads/... → se prefija con URLROOT
+     *   - uploads/... (legacy) o assets/uploads/... → se convierte a URL pública
      * 
      * @param string|null $imagen
      * @return string|null
@@ -66,10 +66,7 @@ class ControllerCatalogo extends Controller {
             return $imagen;
         }
 
-        // Ruta local → prefijar con URLROOT sin dobles slashes
-        $base = rtrim(URLROOT, '/');
-        $rel  = ltrim($imagen, '/');
-        return $base . '/' . $rel;
+        return mediaUrl($imagen);
     }
 
     /**

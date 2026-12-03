@@ -1,4 +1,8 @@
 assets/uploads/
+.env
+.env.*
+!.env.example
+app/Config/installed.lock
 .wwebjs_cache
 .wwebjs_auth
 tailwind-build/node_modules/

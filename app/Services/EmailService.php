@@ -10,11 +10,11 @@ use PHPMailer\PHPMailer\Exception;
  * 
  * v3.0.0 (2026-10-13) — ADJUNTOS PERSISTENTES:
  *   • Ahora los adjuntos se copian a una ubicación PERMANENTE en
- *     `public_html/uploads/emails_attachments/{YYYY}/{MM}/` con un nombre
+ *     `assets/uploads/emails_attachments/{YYYY}/{MM}/` con un nombre
  *     que incluye el `email_id` de la BD para trazabilidad.
  *   • El campo `table_emails.adjuntos` guarda rutas RELATIVAS al root del
  *     proyecto, no rutas absolutas del servidor.
- *   • Se borra el archivo temporal de `uploads/emails/` después de copiarlo
+ *   • Se borra el archivo temporal de `assets/uploads/emails/` después de copiarlo
  *     a su destino final.
  *   • El panel de detalle del módulo Email muestra los adjuntos como links
  *     clicables que abren en pestaña nueva.
@@ -32,7 +32,7 @@ class EmailService
     /**
      * Carpeta relativa donde se persisten los adjuntos definitivos.
      */
-    private const ADJUNTOS_DIR = 'uploads/emails_attachments';
+    private const ADJUNTOS_DIR = 'assets/uploads/emails_attachments';
 
     public function __construct()
     {
@@ -109,7 +109,7 @@ class EmailService
 
     /**
      * Registra el envío en `table_emails` y persiste los adjuntos en la
-     * carpeta definitiva `uploads/emails_attachments/{YYYY}/{MM}/`.
+     * carpeta definitiva `assets/uploads/emails_attachments/{YYYY}/{MM}/`.
      * 
      * v3.0: nuevo flujo:
      *   1. INSERT inicial sin adjuntos definitivos (para obtener email_id).
@@ -172,7 +172,7 @@ class EmailService
      *   - ['path' => '/ruta/absoluta/x.pdf', 'name' => 'x.pdf'] → copia
      *   - '/ruta/absoluta/x.pdf' (string) → copia
      * 
-     * Después de copiar un archivo temporal que esté en `uploads/emails/`,
+     * Después de copiar un archivo temporal que esté en `assets/uploads/emails/`,
      * lo elimina (ya no se necesita).
      * 
      * @param array $adjuntosOriginales
@@ -182,7 +182,7 @@ class EmailService
     private function moverAdjuntosADestinoFinal(array $adjuntosOriginales, int $emailId): array
     {
         $resultado = [];
-        $baseDir = dirname(APPROOT) . '/public_html/' . self::ADJUNTOS_DIR;
+        $baseDir = UPLOADS_DIR . DIRECTORY_SEPARATOR . 'emails_attachments';
 
         // Asegurar que las carpetas existan (por año/mes)
         $year = date('Y');
@@ -258,7 +258,7 @@ class EmailService
             }
             $size = @filesize($destinoAbsoluto) ?: 0;
 
-            // Borrar el original si era un temporal en uploads/emails/
+            // Borrar el original si era un temporal en assets/uploads/emails/
             if (strpos($pathOriginal, 'uploads/emails/') !== false && !str_contains($pathOriginal, 'emails_attachments')) {
                 @unlink($pathOriginal);
             }
