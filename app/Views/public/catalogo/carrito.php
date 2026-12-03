@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo s($titulo); ?> - <?php echo SITENAME; ?></title>
     <!-- FIX P3-01: Tailwind compilado localmente -->
-    <link rel="stylesheet" href="<?php echo URLROOT; ?>/css/tailwind.min.css">
+    <link rel="stylesheet" href="<?php echo URL_CSS; ?>tailwind.min.css">
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>const URLROOT = "<?php echo URLROOT; ?>";</script>

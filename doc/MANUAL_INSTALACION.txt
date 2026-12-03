@@ -154,15 +154,15 @@ SECCIÓN 2 — INSTALACIÓN EN SERVIDOR LOCAL (XAMPP / WAMP / Laragon)
 
 2.5 Configurar el correo SMTP
 ─────────────────────────────
-  En app/Config/config.php, ajusta las constantes MAIL_*:
+  Configura el correo desde Mantenimiento > Correo. Los cambios se guardan
+  en la tabla table_config_email y se sincronizan con el archivo .env de la
+  raíz; los siguientes envíos usarán la configuración nueva.
 
-    define('MAIL_HOST', 'smtp.gmail.com');
-    define('MAIL_PORT', 587);
-    define('MAIL_USERNAME', 'tu-correo@gmail.com');
-    define('MAIL_PASSWORD', 'tu-contraseña-de-aplicacion');
-    define('MAIL_ENCRYPTION', 'tls');
-    define('MAIL_FROM_ADDRESS', 'tu-correo@gmail.com');
-    define('MAIL_FROM_NAME', 'Taller Pro');
+  También puedes definir las variables MAIL_* en .env. No guardes credenciales
+  SMTP directamente en app/Config/config.php. Ambas pruebas guardan primero los
+  valores del formulario y luego usan la configuración persistida en la base de
+  datos. Para comprobar la entrega, usa "Enviar prueba" con una dirección que
+  puedas revisar.
 
   ⚠ IMPORTANTE para Gmail:
     - NO uses tu contraseña normal de Gmail
@@ -200,7 +200,7 @@ SECCIÓN 3 — INSTALACIÓN EN SERVIDOR WEB DE PRODUCCIÓN
      define('ENVIRONMENT', 'production');
 
   b) Verificar que NO haya credenciales reales hardcodeadas.
-     Las credenciales se toman de $_ENV o de los valores por defecto.
+     Las credenciales se toman del archivo .env.
      Para producción, usa un archivo .env en la raíz del proyecto.
 
   c) Crear archivo .env en la raíz (NO se sube a Git, está en .gitignore):
@@ -215,14 +215,14 @@ SECCIÓN 3 — INSTALACIÓN EN SERVIDOR WEB DE PRODUCCIÓN
      ENVIRONMENT=production
      TIMEZONE=America/Caracas
 
-     MAIL_HOST=smtp.gmail.com
-     MAIL_PORT=587
-     MAIL_USERNAME=tu-correo@gmail.com
-     MAIL_PASSWORD=tu-contraseña-de-app
-     MAIL_ENCRYPTION=tls
-     MAIL_FROM_ADDRESS=tu-correo@gmail.com
-     MAIL_FROM_NAME=Taller Pro
-     MAIL_ADMIN=admin@tudominio.com
+     MAIL_HOST="smtp.gmail.com"
+     MAIL_PORT="587"
+     MAIL_USERNAME="tu-correo@gmail.com"
+     MAIL_PASSWORD="tu-contraseña-de-app"
+     MAIL_ENCRYPTION="tls"
+     MAIL_FROM_ADDRESS="tu-correo@gmail.com"
+     MAIL_FROM_NAME="Taller Pro"
+     MAIL_ADMIN="admin@tudominio.com"
 
      WHATSAPP_API_URL=http://localhost:3000/enviar-pedido
      WHATSAPP_TIMEOUT=10
@@ -511,7 +511,7 @@ SECCIÓN 6 — VERIFICACIÓN FINAL Y SOLUCIÓN DE PROBLEMAS
   ☐ ENVIRONMENT = 'production' en producción
   ☐ URL del sistema accesible desde el navegador
   ☐ Login funciona con credenciales de administrador
-  ☐ Correos SMTP probados (usar test en app/Scripts/)
+  ☐ Correos SMTP probados en Mantenimiento > Correo
   ☐ WhatsApp: servidor Node.js corriendo y QR escaneado (opcional)
 
 6.2 Problemas comunes

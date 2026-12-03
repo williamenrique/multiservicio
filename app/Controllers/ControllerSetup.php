@@ -118,7 +118,16 @@ class ControllerSetup extends Controller {
             foreach (file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
                 if (strpos(trim($line), '#') === 0 || strpos($line, '=') === false) continue;
                 [$k, $v] = explode('=', $line, 2);
-                $existing[trim($k)] = trim($v);
+                $key = trim($k);
+                $value = trim($v);
+                if (in_array($key, ['MAIL_HOST', 'MAIL_PORT', 'MAIL_USERNAME', 'MAIL_PASSWORD', 'MAIL_ENCRYPTION', 'MAIL_FROM_ADDRESS', 'MAIL_FROM_NAME', 'MAIL_ADMIN'], true)) {
+                    if (strlen($value) >= 2 && $value[0] === '"' && substr($value, -1) === '"') {
+                        $value = stripcslashes(substr($value, 1, -1));
+                    } elseif (strlen($value) >= 2 && $value[0] === "'" && substr($value, -1) === "'") {
+                        $value = substr($value, 1, -1);
+                    }
+                }
+                $existing[$key] = $value;
             }
         }
 
@@ -171,7 +180,7 @@ class ControllerSetup extends Controller {
         $lines[] = "";
         $lines[] = "# --- EMAIL ---";
         foreach (['MAIL_HOST','MAIL_PORT','MAIL_USERNAME','MAIL_PASSWORD','MAIL_ENCRYPTION','MAIL_FROM_ADDRESS','MAIL_FROM_NAME','MAIL_ADMIN'] as $k) {
-            $lines[] = "{$k}={$merged[$k]}";
+            $lines[] = "{$k}=" . $this->quoteEnvValue((string)$merged[$k]);
         }
         $lines[] = "";
         $lines[] = "# --- WHATSAPP ---";
@@ -181,6 +190,13 @@ class ControllerSetup extends Controller {
         $lines[] = "";
 
         return implode("\n", $lines);
+    }
+
+    private function quoteEnvValue(string $value): string {
+        if (preg_match('/[\r\n\x00]/', $value)) {
+            throw new InvalidArgumentException('Los parámetros de correo no pueden contener saltos de línea.');
+        }
+        return '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $value) . '"';
     }
 
     // ─── Paso 1: Instalar tablas ────────────────────────────

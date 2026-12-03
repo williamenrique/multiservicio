@@ -103,14 +103,35 @@ if (ENVIRONMENT == 'development') {
 date_default_timezone_set($__get('TIMEZONE', $_ENV['TIMEZONE'] ?? 'America/Caracas'));
 
 // Email
-if (!defined('MAIL_HOST')) define('MAIL_HOST', $__get('MAIL_HOST', $_ENV['MAIL_HOST'] ?? 'smtp.gmail.com'));
-if (!defined('MAIL_PORT')) define('MAIL_PORT', $__get('MAIL_PORT', $_ENV['MAIL_PORT'] ?? 587));
-if (!defined('MAIL_USERNAME')) define('MAIL_USERNAME', $__get('MAIL_USERNAME', $_ENV['MAIL_USERNAME'] ?? ''));
-if (!defined('MAIL_PASSWORD')) define('MAIL_PASSWORD', $__get('MAIL_PASSWORD', $_ENV['MAIL_PASSWORD'] ?? ''));
-if (!defined('MAIL_ENCRYPTION')) define('MAIL_ENCRYPTION', $__get('MAIL_ENCRYPTION', $_ENV['MAIL_ENCRYPTION'] ?? 'tls'));
-if (!defined('MAIL_FROM_ADDRESS')) define('MAIL_FROM_ADDRESS', $__get('MAIL_FROM_ADDRESS', $_ENV['MAIL_FROM_ADDRESS'] ?? ''));
-if (!defined('MAIL_FROM_NAME')) define('MAIL_FROM_NAME', $__get('MAIL_FROM_NAME', $_ENV['MAIL_FROM_NAME'] ?? SITENAME));
-if (!defined('MAIL_ADMIN')) define('MAIL_ADMIN', $__get('MAIL_ADMIN', $_ENV['MAIL_ADMIN'] ?? ''));
+// SMTP values come from .env; the maintenance panel keeps this file synchronized.
+$__mailEnv = [];
+foreach (@file($__envPath, FILE_IGNORE_NEW_LINES) ?: [] as $__line) {
+    if (!preg_match('/^\s*(MAIL_HOST|MAIL_PORT|MAIL_USERNAME|MAIL_PASSWORD|MAIL_ENCRYPTION|MAIL_FROM_ADDRESS|MAIL_FROM_NAME|MAIL_ADMIN)\s*=\s*(.*?)\s*$/', $__line, $__matches)) {
+        continue;
+    }
+
+    $__key = $__matches[1];
+    $__rawValue = $__matches[2];
+    if (strlen($__rawValue) >= 2 && $__rawValue[0] === '"' && substr($__rawValue, -1) === '"') {
+        $__mailEnv[$__key] = stripcslashes(substr($__rawValue, 1, -1));
+    } elseif (strlen($__rawValue) >= 2 && $__rawValue[0] === "'" && substr($__rawValue, -1) === "'") {
+        $__mailEnv[$__key] = substr($__rawValue, 1, -1);
+    } else {
+        $__mailEnv[$__key] = $__rawValue;
+    }
+}
+$__mailGet = function($key, $default = '') use ($__mailEnv) {
+    return isset($__mailEnv[$key]) && $__mailEnv[$key] !== '' ? $__mailEnv[$key] : $default;
+};
+
+if (!defined('MAIL_HOST')) define('MAIL_HOST', $__mailGet('MAIL_HOST', 'smtp.gmail.com'));
+if (!defined('MAIL_PORT')) define('MAIL_PORT', $__mailGet('MAIL_PORT', '587'));
+if (!defined('MAIL_USERNAME')) define('MAIL_USERNAME', $__mailGet('MAIL_USERNAME', ''));
+if (!defined('MAIL_PASSWORD')) define('MAIL_PASSWORD', $__mailGet('MAIL_PASSWORD', ''));
+if (!defined('MAIL_ENCRYPTION')) define('MAIL_ENCRYPTION', $__mailGet('MAIL_ENCRYPTION', 'tls'));
+if (!defined('MAIL_FROM_ADDRESS')) define('MAIL_FROM_ADDRESS', $__mailGet('MAIL_FROM_ADDRESS', ''));
+if (!defined('MAIL_FROM_NAME')) define('MAIL_FROM_NAME', $__mailGet('MAIL_FROM_NAME', SITENAME));
+if (!defined('MAIL_ADMIN')) define('MAIL_ADMIN', $__mailGet('MAIL_ADMIN', ''));
 
 // WhatsApp
 if (!defined('WHATSAPP_API_URL')) define('WHATSAPP_API_URL', $__get('WHATSAPP_API_URL', $_ENV['WHATSAPP_API_URL'] ?? 'http://localhost:3000/enviar-pedido'));

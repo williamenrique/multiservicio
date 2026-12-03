@@ -615,6 +615,21 @@ CREATE TABLE IF NOT EXISTS `table_email_templates` (
   KEY `activo` (`activo`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE IF NOT EXISTS `table_config_email` (
+  `id` tinyint(3) unsigned NOT NULL DEFAULT 1,
+  `smtp_host` varchar(255) NOT NULL DEFAULT '',
+  `smtp_port` smallint(5) unsigned NOT NULL DEFAULT 587,
+  `smtp_username` varchar(255) NOT NULL DEFAULT '',
+  `smtp_password` text NOT NULL,
+  `smtp_encryption` varchar(10) NOT NULL DEFAULT 'tls',
+  `from_address` varchar(255) NOT NULL DEFAULT '',
+  `from_name` varchar(255) NOT NULL DEFAULT '',
+  `admin_email` varchar(255) NOT NULL DEFAULT '',
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `updated_by` int(11) DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 CREATE TABLE IF NOT EXISTS `pedidos_clientes` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `nombre_cliente` varchar(150) NOT NULL,

@@ -44,10 +44,10 @@ class EmailService
         $this->mailer->isSMTP();
         $this->mailer->Host       = MAIL_HOST;
         $this->mailer->Port       = MAIL_PORT;
-        $this->mailer->SMTPAuth   = true;
+        $this->mailer->SMTPAuth   = MAIL_USERNAME !== '';
         $this->mailer->Username   = MAIL_USERNAME;
         $this->mailer->Password   = MAIL_PASSWORD;
-        $this->mailer->SMTPSecure = MAIL_ENCRYPTION;
+        $this->mailer->SMTPSecure = strtolower((string)MAIL_ENCRYPTION) === 'none' ? '' : MAIL_ENCRYPTION;
         $this->mailer->CharSet    = 'UTF-8';
         $this->mailer->setFrom(MAIL_FROM_ADDRESS, MAIL_FROM_NAME);
 

@@ -5,6 +5,7 @@ $isAdmin = !empty($data['is_admin']);
 $userName = $data['user_name'] ?? '';
 $csrfToken = $data['csrf_token'] ?? csrf_token();
 $config = $data['config'] ?? [];
+$emailConfig = $data['email_config'] ?? [];
 $currentIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
 $currentUserId = $_SESSION['user_id'] ?? null;
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
@@ -396,6 +397,9 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 <button type="button" class="tab-btn" data-tab="database" title="Atajo: Alt+3">
                     <i data-lucide="database" class="w-4 h-4"></i> Base de Datos
                 </button>
+                <button type="button" class="tab-btn" data-tab="email" title="Atajo: Alt+7">
+                    <i data-lucide="mail" class="w-4 h-4"></i> Correo
+                </button>
                 <button type="button" class="tab-btn" data-tab="files" title="Atajo: Alt+4">
                     <i data-lucide="folder-tree" class="w-4 h-4"></i> Archivos
                 </button>
@@ -635,7 +639,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                                 <i data-lucide="database-backup" class="w-4 h-4"></i> Nuevo Backup BD
                             </button>
                             <button type="button" id="btnRefreshBackups"
-                                    class="btn-surface font-bold px-3.5 py-2 rounded-xl uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
+                                    class="btn-surface font-bold px-4 py-2 rounded-xl uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
                                 <i data-lucide="refresh-cw" class="w-4 h-4"></i> Actualizar Tabla
                             </button>
                         </div>
@@ -750,6 +754,91 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 </div>
             </div>
 
+            <!-- ============ TAB: CONFIGURACIÓN DE CORREO ============ -->
+            <div class="tab-panel" data-panel="email">
+                <div class="panel-card p-6 mb-6">
+                    <div class="mb-5">
+                        <h2 class="text-sm font-bold uppercase tracking-wide flex items-center gap-2.5">
+                            <i data-lucide="mail" class="w-5 h-5 text-indigo-500"></i> Configuración SMTP
+                        </h2>
+                        <p class="text-xs text-mut mt-1">Los cambios se guardan en la base de datos y se sincronizan con .env. Se aplican a los siguientes envíos.</p>
+                    </div>
+                    <form id="emailConfigForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="emailSmtpHost" class="block text-xs font-bold text-sec uppercase mb-2">Servidor SMTP</label>
+                            <input id="emailSmtpHost" name="smtp_host" type="text" maxlength="255" required
+                                   class="w-full input-control px-3 py-2.5 text-sm" value="<?php echo s((string)($emailConfig['smtp_host'] ?? '')); ?>"
+                                   placeholder="smtp.gmail.com">
+                        </div>
+                        <div>
+                            <label for="emailSmtpPort" class="block text-xs font-bold text-sec uppercase mb-2">Puerto</label>
+                            <input id="emailSmtpPort" name="smtp_port" type="number" min="1" max="65535" required
+                                   class="w-full input-control px-3 py-2.5 text-sm" value="<?php echo s((string)($emailConfig['smtp_port'] ?? 587)); ?>">
+                        </div>
+                        <div>
+                            <label for="emailSmtpUsername" class="block text-xs font-bold text-sec uppercase mb-2">Usuario SMTP</label>
+                            <input id="emailSmtpUsername" name="smtp_username" type="text" maxlength="255" autocomplete="username"
+                                   class="w-full input-control px-3 py-2.5 text-sm" value="<?php echo s((string)($emailConfig['smtp_username'] ?? '')); ?>">
+                        </div>
+                        <div>
+                            <label for="emailSmtpPassword" class="block text-xs font-bold text-sec uppercase mb-2">Contraseña SMTP</label>
+                            <input id="emailSmtpPassword" name="smtp_password" type="password" maxlength="4096" autocomplete="new-password"
+                                   class="w-full input-control px-3 py-2.5 text-sm" value=""
+                                   placeholder="Vacío = conservar la contraseña guardada">
+                            <p id="emailPasswordState" class="text-xs text-mut mt-1"><?php echo !empty($emailConfig['password_set']) ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.' : 'No hay contraseña guardada en la base de datos.'; ?></p>
+                        </div>
+                        <div>
+                            <label for="emailSmtpEncryption" class="block text-xs font-bold text-sec uppercase mb-2">Cifrado</label>
+                            <select id="emailSmtpEncryption" name="smtp_encryption" class="w-full input-control px-3 py-2.5 text-sm">
+                                <option value="tls" <?php echo ($emailConfig['smtp_encryption'] ?? 'tls') === 'tls' ? 'selected' : ''; ?>>STARTTLS (TLS)</option>
+                                <option value="ssl" <?php echo ($emailConfig['smtp_encryption'] ?? '') === 'ssl' ? 'selected' : ''; ?>>SSL</option>
+                                <option value="none" <?php echo ($emailConfig['smtp_encryption'] ?? '') === 'none' ? 'selected' : ''; ?>>Sin cifrado</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="emailFromAddress" class="block text-xs font-bold text-sec uppercase mb-2">Correo remitente</label>
+                            <input id="emailFromAddress" name="from_address" type="email" maxlength="255" required
+                                   class="w-full input-control px-3 py-2.5 text-sm" value="<?php echo s((string)($emailConfig['from_address'] ?? '')); ?>">
+                        </div>
+                        <div>
+                            <label for="emailFromName" class="block text-xs font-bold text-sec uppercase mb-2">Nombre remitente</label>
+                            <input id="emailFromName" name="from_name" type="text" maxlength="255"
+                                   class="w-full input-control px-3 py-2.5 text-sm" value="<?php echo s((string)($emailConfig['from_name'] ?? SITENAME)); ?>">
+                        </div>
+                        <div>
+                            <label for="emailAdminAddress" class="block text-xs font-bold text-sec uppercase mb-2">Correo administrador (opcional)</label>
+                            <input id="emailAdminAddress" name="admin_email" type="email" maxlength="255"
+                                   class="w-full input-control px-3 py-2.5 text-sm" value="<?php echo s((string)($emailConfig['admin_email'] ?? '')); ?>">
+                        </div>
+                        <div class="md:col-span-2 flex justify-end pt-2">
+                            <button type="submit" id="btnSaveEmailConfig"
+                                    class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer shadow-sm">
+                                <i data-lucide="save" class="w-4 h-4"></i> Guardar configuración
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="panel-card p-6">
+                    <h2 class="text-sm font-bold uppercase tracking-wide flex items-center gap-2.5 mb-4">
+                        <i data-lucide="send" class="w-5 h-5 text-emerald-500"></i> Probar correo
+                    </h2>
+                    <p class="text-xs text-mut mb-4">Ambas pruebas primero guardan la configuración y luego usan los datos persistidos en la base de datos.</p>
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <input id="emailTestRecipient" type="email" maxlength="255" required
+                               class="input-control px-3 py-2.5 text-sm flex-1" placeholder="correo@ejemplo.com">
+                        <button type="button" id="btnTestEmailConnection"
+                                class="btn-surface font-bold px-4 py-2.5 rounded-xl uppercase text-xs inline-flex items-center justify-center gap-2 transition cursor-pointer">
+                            <i data-lucide="plug-zap" class="w-4 h-4"></i> Probar conexión
+                        </button>
+                        <button type="button" id="btnSendTestEmail"
+                                class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl uppercase text-xs inline-flex items-center justify-center gap-2 transition cursor-pointer">
+                            <i data-lucide="send" class="w-4 h-4"></i> Enviar prueba
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <!-- ============ TAB: LOGS ============ -->
             <div class="tab-panel" data-panel="logs">
                 <div class="panel-card p-6">
@@ -778,19 +867,19 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                             </select>
                             <input type="text" id="logSearchFilter" class="input-control px-3 py-2 text-xs w-40" placeholder="Buscar en log...">
                             <button type="button" id="btnRefreshLogs"
-                                    class="btn-surface font-bold px-3.5 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
+                                    class="btn-surface font-bold px-4 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
                                 <i data-lucide="refresh-cw" class="w-4 h-4"></i> Refrescar
                             </button>
                             <button type="button" id="btnAutoRefreshLog"
-                                    class="btn-surface font-bold px-3.5 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
+                                    class="btn-surface font-bold px-4 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
                                 <i data-lucide="play" class="w-4 h-4"></i> Auto-Refresco
                             </button>
                             <button type="button" id="btnExportLog"
-                                    class="px-3.5 py-2 rounded-lg uppercase text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
+                                    class="px-4 py-2 rounded-lg uppercase text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
                                 <i data-lucide="download" class="w-4 h-4"></i> Exportar
                             </button>
                             <button type="button" id="btnClearLog"
-                                    class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-3.5 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
+                                    class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i> Limpiar
                             </button>
                         </div>
@@ -808,29 +897,29 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                     <h2 class="text-sm font-bold uppercase tracking-wide mb-5 flex items-center gap-2.5">
                         <i data-lucide="zap" class="w-5 h-5 text-blue-500"></i> Limpieza y Acciones Rápidas
                     </h2>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div class="flex flex-wrap items-start gap-3">
                         <button type="button" onclick="loadDiagnostics()"
-                                class="btn-surface font-bold px-5 py-3.5 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer justify-center shadow-sm">
+                                class="btn-surface font-bold px-5 py-3 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer justify-center shadow-sm">
                             <i data-lucide="refresh-cw" class="w-4 h-4"></i> Recargar Diagnóstico
                         </button>
                         <button type="button" id="btnCleanTemp"
-                                class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-5 py-3.5 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer justify-center shadow-sm">
+                                class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-5 py-3 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer justify-center shadow-sm">
                             <i data-lucide="sparkles" class="w-4 h-4"></i> Limpiar .tmp / .cache
                         </button>
                         <button type="button" id="btnCleanTmpPdf"
-                                class="bg-orange-600 hover:bg-orange-700 text-white font-bold px-5 py-3.5 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer justify-center shadow-sm">
+                                class="bg-orange-600 hover:bg-orange-700 text-white font-bold px-5 py-3 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer justify-center shadow-sm">
                             <i data-lucide="file-x" class="w-4 h-4"></i> Vaciar uploads/tmp_pdf
                         </button>
                         <button type="button" id="btnCleanOldLogs"
-                                class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-5 py-3.5 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer justify-center shadow-sm">
+                                class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-5 py-3 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer justify-center shadow-sm">
                             <i data-lucide="history" class="w-4 h-4"></i> Purgar Logs (+14d)
                         </button>
                         <button type="button" id="btnScanOrphans"
-                                class="bg-teal-600 hover:bg-teal-700 text-white font-bold px-5 py-3.5 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer justify-center shadow-sm">
+                                class="bg-teal-600 hover:bg-teal-700 text-white font-bold px-5 py-3 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition cursor-pointer justify-center shadow-sm">
                             <i data-lucide="search-x" class="w-4 h-4"></i> Analizar Huérfanos Uploads
                         </button>
                         <a href="<?php echo URLROOT; ?>/" target="_blank"
-                           class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-3.5 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition justify-center shadow-sm">
+                           class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-3 rounded-xl uppercase text-xs inline-flex items-center gap-2 transition justify-center shadow-sm">
                             <i data-lucide="external-link" class="w-4 h-4"></i> Abrir Sistema
                         </a>
                     </div>
@@ -1013,7 +1102,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             if (e.altKey && !e.ctrlKey && !e.metaKey) {
                 const map = {
                     '1': 'dashboard', '2': 'mantenimiento', '3': 'database',
-                    '4': 'files', '5': 'logs', '6': 'tools'
+                    '4': 'files', '5': 'logs', '6': 'tools', '7': 'email'
                 };
                 if (map[e.key]) {
                     e.preventDefault();
@@ -2205,6 +2294,109 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         }
     }
 
+    function emailFormPayload() {
+        return {
+            smtp_host: document.getElementById('emailSmtpHost').value.trim(),
+            smtp_port: document.getElementById('emailSmtpPort').value,
+            smtp_username: document.getElementById('emailSmtpUsername').value.trim(),
+            smtp_password: document.getElementById('emailSmtpPassword').value,
+            smtp_encryption: document.getElementById('emailSmtpEncryption').value,
+            from_address: document.getElementById('emailFromAddress').value.trim(),
+            from_name: document.getElementById('emailFromName').value.trim(),
+            admin_email: document.getElementById('emailAdminAddress').value.trim(),
+            csrf_token: CSRF_TOKEN
+        };
+    }
+
+    async function postEmailSettings(endpoint, payload) {
+        const response = await fetch(`${URLROOT}/mantenimiento/${endpoint}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': CSRF_TOKEN,
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok && !result.message) {
+            throw new Error('La solicitud de correo no pudo completarse.');
+        }
+        return result;
+    }
+
+    async function saveEmailConfig(event) {
+        event.preventDefault();
+        setLoading(true, 'Guardando configuración de correo...');
+        try {
+            const result = await postEmailSettings('actionSaveEmailConfig', emailFormPayload());
+            if (result.success) {
+                document.getElementById('emailSmtpPassword').value = '';
+                document.getElementById('emailPasswordState').textContent = result.data && result.data.password_set
+                    ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.'
+                    : 'No hay contraseña guardada en la base de datos.';
+            }
+            notifyToast(result.message || 'No se pudo guardar la configuración.', result.success ? 'success' : 'error');
+        } catch (e) {
+            notifyToast(e.message || 'No se pudo guardar la configuración.', 'error');
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    async function testEmailConnection() {
+        setLoading(true, 'Guardando configuración y probando conexión SMTP...');
+        try {
+            const saveResult = await postEmailSettings('actionSaveEmailConfig', emailFormPayload());
+            if (!saveResult.success) {
+                notifyToast(saveResult.message || 'No se pudo guardar la configuración.', 'error');
+                return;
+            }
+
+            document.getElementById('emailSmtpPassword').value = '';
+            document.getElementById('emailPasswordState').textContent = saveResult.data && saveResult.data.password_set
+                ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.'
+                : 'No hay contraseña guardada en la base de datos.';
+
+            const result = await postEmailSettings('actionTestEmailConnection', { csrf_token: CSRF_TOKEN });
+            notifyToast(result.message || 'No se pudo probar la conexión.', result.success ? 'success' : 'error');
+        } catch (e) {
+            notifyToast(e.message || 'No se pudo probar la conexión.', 'error');
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    async function sendTestEmail() {
+        const recipient = document.getElementById('emailTestRecipient');
+        if (!recipient.reportValidity()) return;
+
+        setLoading(true, 'Guardando configuración y enviando correo de prueba...');
+        try {
+            const saveResult = await postEmailSettings('actionSaveEmailConfig', emailFormPayload());
+            if (!saveResult.success) {
+                notifyToast(saveResult.message || 'No se pudo guardar la configuración.', 'error');
+                return;
+            }
+
+            document.getElementById('emailSmtpPassword').value = '';
+            document.getElementById('emailPasswordState').textContent = saveResult.data && saveResult.data.password_set
+                ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.'
+                : 'No hay contraseña guardada en la base de datos.';
+
+            const result = await postEmailSettings('actionSendTestEmail', {
+                csrf_token: CSRF_TOKEN,
+                test_recipient: recipient.value.trim()
+            });
+            notifyToast(result.message || 'No se pudo enviar el correo.', result.success ? 'success' : 'error');
+        } catch (e) {
+            notifyToast(e.message || 'No se pudo enviar el correo.', 'error');
+        } finally {
+            setLoading(false);
+        }
+    }
+
     /* ===================== INIT ===================== */
     document.addEventListener('DOMContentLoaded', () => {
         initThemeToggle();
@@ -2351,6 +2543,10 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         document.getElementById('btnAutoRefreshLog')?.addEventListener('click', toggleAutoRefreshLog);
         document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
         document.getElementById('btnClearLog')?.addEventListener('click', clearLog);
+
+        document.getElementById('emailConfigForm')?.addEventListener('submit', saveEmailConfig);
+        document.getElementById('btnTestEmailConnection')?.addEventListener('click', testEmailConnection);
+        document.getElementById('btnSendTestEmail')?.addEventListener('click', sendTestEmail);
 
         loadProtectedTablesStatus();
         loadBackupsList();

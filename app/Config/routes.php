@@ -115,6 +115,9 @@ return [
     'mantenimiento/toggleSuspendido'    => 'Mantenimiento@toggleSuspendido',
     'mantenimiento/actualizarMensaje'   => 'Mantenimiento@actualizarMensaje',
     'mantenimiento/actionToggleBypass'  => 'Mantenimiento@actionToggleBypass',
+    'mantenimiento/actionSaveEmailConfig' => 'Mantenimiento@actionSaveEmailConfig',
+    'mantenimiento/actionTestEmailConnection' => 'Mantenimiento@actionTestEmailConnection',
+    'mantenimiento/actionSendTestEmail' => 'Mantenimiento@actionSendTestEmail',
 
     // Monitoreo, diagnóstico y limpieza
     'mantenimiento/actionMonitor'          => 'Mantenimiento@actionMonitor',
