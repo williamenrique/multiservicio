@@ -1,5 +1,6 @@
--- Migración histórica: el correo ahora se configura exclusivamente en .env.
--- No es necesaria para instalaciones nuevas.
+-- Migración para bases de datos existentes que aún no tienen table_config_email.
+-- Las instalaciones nuevas crean esta tabla desde app/Config/schema.sql.
+-- Ejecutar en BD existente: mysql -u root -p nombre_base_datos < sql/migration_email_config.sql
 CREATE TABLE IF NOT EXISTS `table_config_email` (
     `id` TINYINT UNSIGNED NOT NULL DEFAULT 1,
     `smtp_host` VARCHAR(255) NOT NULL DEFAULT '',

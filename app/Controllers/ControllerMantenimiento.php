@@ -290,6 +290,83 @@ class ControllerMantenimiento extends Controller {
 
     }
 
+    private function saveEmailConfigToDatabase(array $config): void {
+        $pdo = $this->pdo();
+        $statement = $pdo->prepare(
+            'INSERT INTO `table_config_email`
+                (`id`, `smtp_host`, `smtp_port`, `smtp_username`, `smtp_password`, `smtp_encryption`, `from_address`, `from_name`, `admin_email`, `updated_by`)
+             VALUES
+                (1, :smtp_host, :smtp_port, :smtp_username, :smtp_password, :smtp_encryption, :from_address, :from_name, :admin_email, :updated_by)
+             ON DUPLICATE KEY UPDATE
+                `smtp_host` = VALUES(`smtp_host`),
+                `smtp_port` = VALUES(`smtp_port`),
+                `smtp_username` = VALUES(`smtp_username`),
+                `smtp_password` = VALUES(`smtp_password`),
+                `smtp_encryption` = VALUES(`smtp_encryption`),
+                `from_address` = VALUES(`from_address`),
+                `from_name` = VALUES(`from_name`),
+                `admin_email` = VALUES(`admin_email`),
+                `updated_by` = VALUES(`updated_by`)'
+        );
+        $statement->execute([
+            ':smtp_host' => $config['smtp_host'],
+            ':smtp_port' => $config['smtp_port'],
+            ':smtp_username' => $config['smtp_username'],
+            ':smtp_password' => $config['smtp_password'],
+            ':smtp_encryption' => $config['smtp_encryption'],
+            ':from_address' => $config['from_address'],
+            ':from_name' => $config['from_name'],
+            ':admin_email' => $config['admin_email'],
+            ':updated_by' => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+        ]);
+    }
+
+    private function persistEmailConfig(array $config): void {
+        $envPath = dirname(APPROOT) . DIRECTORY_SEPARATOR . '.env';
+        $originalEnv = @file_get_contents($envPath);
+        if (!is_string($originalEnv)) {
+            throw new RuntimeException('No se pudo leer el archivo .env.');
+        }
+
+        $pdo = $this->pdo();
+        $transactionStarted = false;
+        try {
+            if (!$pdo->beginTransaction()) {
+                throw new RuntimeException('No se pudo iniciar la transacción para guardar el correo.');
+            }
+            $transactionStarted = true;
+            $this->saveEmailConfigToDatabase($config);
+            $this->updateEmailEnvFile($config);
+            if (!$pdo->commit()) {
+                throw new RuntimeException('No se pudo confirmar la configuración de correo en la base de datos.');
+            }
+            $transactionStarted = false;
+        } catch (Throwable $e) {
+            $rollbackError = null;
+            if ($transactionStarted && $pdo->inTransaction()) {
+                try {
+                    if (!$pdo->rollBack()) {
+                        $rollbackError = new RuntimeException('No se pudo revertir la transacción de correo.');
+                    }
+                } catch (Throwable $error) {
+                    $rollbackError = $error;
+                }
+            }
+
+            $currentEnv = @file_get_contents($envPath);
+            if (!is_string($currentEnv) || $currentEnv !== $originalEnv) {
+                $restoredBytes = @file_put_contents($envPath, $originalEnv, LOCK_EX);
+                if ($restoredBytes !== strlen($originalEnv)) {
+                    throw new RuntimeException('Falló el guardado y no se pudo restaurar el archivo .env anterior.', 0, $e);
+                }
+            }
+            if ($rollbackError !== null) {
+                throw new RuntimeException('No se pudo completar o revertir el guardado de correo en la base de datos: ' . $rollbackError->getMessage(), 0, $e);
+            }
+            throw $e;
+        }
+    }
+
     public function actionSaveEmailConfig() {
         $input = $this->getRequestInput();
         $authError = $this->requireAdminPost($input);
@@ -298,14 +375,14 @@ class ControllerMantenimiento extends Controller {
         try {
             $stored = $this->getEmailConfigFromEnv();
             $config = $this->validateEmailConfigInput($input, $stored);
-            $this->updateEmailEnvFile($config);
+            $this->persistEmailConfig($config);
             logAction('MANTENIMIENTO', 'CONFIG_EMAIL', 'Configuración SMTP actualizada.');
 
             $config['password_set'] = $config['smtp_password'] !== '';
             unset($config['smtp_password']);
             return $this->jsonResponse([
                 'success' => true,
-                'message' => 'Configuración de correo guardada en .env.',
+                'message' => 'Configuración de correo guardada en .env y en la base de datos.',
                 'data' => $config,
             ]);
         } catch (InvalidArgumentException $e) {

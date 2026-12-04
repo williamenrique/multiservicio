@@ -791,7 +791,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                         <h2 class="text-sm font-bold uppercase tracking-wide flex items-center gap-2.5">
                             <i data-lucide="mail" class="w-5 h-5 text-indigo-500"></i> Configuración SMTP
                         </h2>
-                        <p class="text-xs text-mut mt-1">Los cambios se guardan únicamente en .env y se aplican a los siguientes envíos.</p>
+                        <p class="text-xs text-mut mt-1">Los cambios se guardan en .env y en la base de datos. .env continúa siendo la configuración activa para los siguientes envíos.</p>
                     </div>
                     <form id="emailConfigForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
@@ -822,7 +822,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                                     <i data-lucide="eye" class="w-4 h-4"></i>
                                 </button>
                             </div>
-                            <p id="emailPasswordState" class="text-xs text-mut mt-1"><?php echo !empty($emailConfig['password_set']) ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.' : 'No hay contraseña guardada en la base de datos.'; ?></p>
+                            <p id="emailPasswordState" class="text-xs text-mut mt-1"><?php echo !empty($emailConfig['password_set']) ? 'Hay una contraseña configurada; no se muestra y se conserva si dejas el campo vacío.' : 'No hay una contraseña configurada.'; ?></p>
                         </div>
                         <div>
                             <label for="emailSmtpEncryption" class="block text-xs font-bold text-sec uppercase mb-2">Cifrado</label>
@@ -860,7 +860,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                     <h2 class="text-sm font-bold uppercase tracking-wide flex items-center gap-2.5 mb-4">
                         <i data-lucide="send" class="w-5 h-5 text-emerald-500"></i> Probar correo
                     </h2>
-                    <p class="text-xs text-mut mb-4">Ambas pruebas primero guardan la configuración y luego usan los datos persistidos en la base de datos.</p>
+                    <p class="text-xs text-mut mb-4">Ambas pruebas primero guardan la configuración en .env y en la base de datos; .env se usa como configuración activa.</p>
                     <div class="flex flex-col sm:flex-row gap-3">
                         <input id="emailTestRecipient" type="email" maxlength="255" required
                                class="input-control px-3 py-2.5 text-sm flex-1" placeholder="correo@ejemplo.com">
@@ -2841,8 +2841,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 document.getElementById('emailSmtpPassword').value = '';
                 setEmailPasswordVisibility(false);
                 document.getElementById('emailPasswordState').textContent = result.data && result.data.password_set
-                    ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.'
-                    : 'No hay contraseña guardada en la base de datos.';
+                    ? 'Hay una contraseña configurada; no se muestra y se conserva si dejas el campo vacío.'
+                    : 'No hay una contraseña configurada.';
             }
             notifyToast(result.message || 'No se pudo guardar la configuración.', result.success ? 'success' : 'error');
         } catch (e) {
@@ -2864,8 +2864,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             document.getElementById('emailSmtpPassword').value = '';
             setEmailPasswordVisibility(false);
             document.getElementById('emailPasswordState').textContent = saveResult.data && saveResult.data.password_set
-                ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.'
-                : 'No hay contraseña guardada en la base de datos.';
+                ? 'Hay una contraseña configurada; no se muestra y se conserva si dejas el campo vacío.'
+                : 'No hay una contraseña configurada.';
 
             const result = await postEmailSettings('actionTestEmailConnection', { csrf_token: CSRF_TOKEN });
             notifyToast(result.message || 'No se pudo probar la conexión.', result.success ? 'success' : 'error');
@@ -2891,8 +2891,8 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             document.getElementById('emailSmtpPassword').value = '';
             setEmailPasswordVisibility(false);
             document.getElementById('emailPasswordState').textContent = saveResult.data && saveResult.data.password_set
-                ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.'
-                : 'No hay contraseña guardada en la base de datos.';
+                ? 'Hay una contraseña configurada; no se muestra y se conserva si dejas el campo vacío.'
+                : 'No hay una contraseña configurada.';
 
             const result = await postEmailSettings('actionSendTestEmail', {
                 csrf_token: CSRF_TOKEN,
