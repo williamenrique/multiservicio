@@ -473,6 +473,12 @@ SECCIÓN 5 — CONFIGURACIÓN DE TAREAS PROGRAMADAS (CRON JOBS)
     - Argumentos: C:\xampp\htdocs\multiservicio\app\Scripts\notificar_proveedores.php
     - Desencadenador: Diario a las 8:00 AM
 
+  El panel de mantenimiento muestra la última ejecución de esta tarea. El
+  latido se registra solo al ejecutarla desde CLI; abrir el script por HTTP
+  no actualiza el estado. Si nunca se ejecutó por CLI, el panel indicará que
+  no hay señal registrada. Una ejecución correcta debe aparecer antes de las
+  últimas 36 horas; los errores quedan reflejados como estado fallido.
+
 ================================================================================
 SECCIÓN 6 — VERIFICACIÓN FINAL Y SOLUCIÓN DE PROBLEMAS
 ================================================================================

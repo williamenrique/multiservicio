@@ -16,6 +16,7 @@
 // ─── Arrancar el framework ────────────────────────────────────────
 require_once __DIR__ . '/../../app/Config/config.php';
 require_once __DIR__ . '/../../app/Helpers/helpers.php';
+require_once __DIR__ . '/../Core/Database.php';
 require_once __DIR__ . '/../../vendor/autoload.php';
 
 // Autoload personalizado (mismo que en index.php)
@@ -36,6 +37,26 @@ spl_autoload_register(function ($className) {
     if (file_exists($file)) { require $file; return; }
 });
 
+$recordHeartbeat = static function(string $state): void {
+    if (PHP_SAPI !== 'cli') {
+        return;
+    }
+
+    try {
+        \App\Services\WorkerHeartbeat::record($state);
+    } catch (Throwable $e) {
+        error_log('notificar_proveedores.php: No se pudo registrar el latido: ' . $e->getMessage());
+    }
+};
+$finish = static function(int $exitCode) use ($recordHeartbeat): void {
+    $recordHeartbeat($exitCode === 0 ? 'ok' : 'error');
+    exit($exitCode);
+};
+
+if (PHP_SAPI === 'cli') {
+    $recordHeartbeat('running');
+}
+
 // ─── Configuración ────────────────────────────────────────────────
 $diasLimite = 7; // Días hacia adelante para considerar "próximo a vencer"
 
@@ -51,7 +72,7 @@ try {
         http_response_code(500);
         echo "Error interno";
     }
-    exit(1);
+    $finish(1);
 }
 
 if (empty($proveedores)) {
@@ -60,7 +81,7 @@ if (empty($proveedores)) {
     } else {
         echo "No hay proveedores con deudas pendientes.";
     }
-    exit(0);
+    $finish(0);
 }
 
 // ─── Filtrar solo los que vencen dentro del límite o ya están vencidos ──
@@ -96,7 +117,7 @@ if (empty($proveedoresFiltrados)) {
     } else {
         echo "No hay proveedores con vencimiento en los próximos {$diasLimite} días.";
     }
-    exit(0);
+    $finish(0);
 }
 
 // ─── Enviar correo al administrador ──────────────────────────────
@@ -111,7 +132,7 @@ try {
         } else {
             echo $msg;
         }
-        exit(0);
+        $finish(0);
     } else {
         $msg = "Error al enviar el correo de alerta.";
         if (php_sapi_name() === 'cli') {
@@ -120,7 +141,7 @@ try {
             http_response_code(500);
             echo $msg;
         }
-        exit(1);
+        $finish(1);
     }
 } catch (Exception $e) {
     error_log("notificar_proveedores.php: Error al enviar correo: " . $e->getMessage());
@@ -130,5 +151,5 @@ try {
         http_response_code(500);
         echo "Error al enviar correo";
     }
-    exit(1);
+    $finish(1);
 }

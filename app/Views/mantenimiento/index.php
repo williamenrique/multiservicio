@@ -433,7 +433,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
                         <div class="metric-card">
                             <div class="flex items-center justify-between mb-1">
                                 <span class="text-xs uppercase font-bold text-mut">RAM PHP</span>
@@ -466,6 +466,21 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                             <div class="metric-value" id="mUploads">-</div>
                             <div class="text-xs text-mut mt-1.5" id="mUptime">CPU: -</div>
                         </div>
+                    </div>
+
+                    <div class="metric-card mb-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div class="text-xs uppercase font-bold text-mut">Estado de servicios y almacenamiento</div>
+                            <div id="serviceHealthUpdated" class="text-xs text-mut" aria-live="polite">Esperando comprobación…</div>
+                        </div>
+                        <div id="serviceHealth" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" aria-live="polite">
+                            <div class="text-sm text-mut">Consultando servicios…</div>
+                        </div>
+                    </div>
+
+                    <div class="metric-card mb-5">
+                        <div class="text-xs uppercase font-bold text-mut mb-2">Recursos del host</div>
+                        <div id="systemResourceSummary" class="text-sm text-sec" aria-live="polite">Consultando información del sistema…</div>
                     </div>
 
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
@@ -782,9 +797,16 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                         </div>
                         <div>
                             <label for="emailSmtpPassword" class="block text-xs font-bold text-sec uppercase mb-2">Contraseña SMTP</label>
-                            <input id="emailSmtpPassword" name="smtp_password" type="password" maxlength="4096" autocomplete="new-password"
-                                   class="w-full input-control px-3 py-2.5 text-sm" value=""
-                                   placeholder="Vacío = conservar la contraseña guardada">
+                            <div class="relative">
+                                <input id="emailSmtpPassword" name="smtp_password" type="password" maxlength="4096" autocomplete="new-password"
+                                       class="w-full input-control px-3 py-2.5 pr-10 text-sm" value=""
+                                       placeholder="Vacío = conservar la contraseña guardada">
+                                <button type="button" id="toggleEmailPasswordVisibility"
+                                        class="btn-surface absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-lg"
+                                        aria-label="Mostrar contraseña" aria-pressed="false" title="Mostrar contraseña">
+                                    <i data-lucide="eye" class="w-4 h-4"></i>
+                                </button>
+                            </div>
                             <p id="emailPasswordState" class="text-xs text-mut mt-1"><?php echo !empty($emailConfig['password_set']) ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.' : 'No hay contraseña guardada en la base de datos.'; ?></p>
                         </div>
                         <div>
@@ -1187,6 +1209,61 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         `).join('');
     }
 
+    function renderServiceHealth(services) {
+        const container = document.getElementById('serviceHealth');
+        const updated = document.getElementById('serviceHealthUpdated');
+        if (!container || !Array.isArray(services)) return;
+
+        const styles = {
+            ok: ['Operativo', 'text-emerald-500', 'bg-emerald-500/15 border-emerald-500/30'],
+            warning: ['Aviso', 'text-amber-500', 'bg-amber-500/15 border-amber-500/30'],
+            error: ['Error', 'text-rose-500', 'bg-rose-500/15 border-rose-500/30']
+        };
+        container.innerHTML = services.map(service => {
+            const state = styles[service.status] || ['Sin estado', 'text-mut', 'surface-box'];
+            return `
+                <div class="rounded-xl border p-3 ${state[2]}">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-bold">${escapeHtml(service.name)}</span>
+                        <span class="text-xs font-bold ${state[1]}">${state[0]}</span>
+                    </div>
+                    <div class="text-xs text-mut mt-1.5 break-words">${escapeHtml(service.detail)}</div>
+                </div>
+            `;
+        }).join('');
+        if (updated) updated.textContent = `Última comprobación: ${new Date().toLocaleTimeString('es-ES')}`;
+    }
+
+    function setMonitorError() {
+        const statusEl = document.getElementById('monitorStatus');
+        if (statusEl) {
+            statusEl.textContent = 'Error al actualizar · se reintentará';
+            statusEl.classList.add('text-rose-500');
+        }
+    }
+
+    function renderSystemOverview(system) {
+        const summary = document.getElementById('systemResourceSummary');
+        if (!summary || !system) return;
+
+        const cpu = system.cpu_percent === null || typeof system.cpu_percent === 'undefined'
+            ? 'N/D'
+            : `${system.cpu_percent}%`;
+        const ram = system.ram_total_human
+            ? `${system.ram_used_human} / ${system.ram_total_human} (${system.ram_percent}%)`
+            : 'N/D en este entorno';
+        const load = Array.isArray(system.load_average) ? system.load_average.join(' / ') : 'N/D';
+        const cores = system.cpu_cores || 'N/D';
+
+        summary.textContent = [
+            `${system.os_name || 'SO'} · ${system.hostname || 'host desconocido'}`,
+            `CPU ${cpu} · ${cores} núcleos`,
+            `RAM SO ${ram}`,
+            `Carga 1/5/15 min ${load}`,
+            `Uptime ${system.uptime || 'N/D'}`
+        ].join(' · ');
+    }
+
     async function fetchMonitor() {
         if (monitorPaused) return;
         try {
@@ -1194,9 +1271,15 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 cache: 'no-store',
                 headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
             });
+            if (!res.ok) throw new Error('Monitor request failed');
             const resp = await res.json();
-            if (!resp.success || !resp.data) return;
+            if (!resp.success || !resp.data) throw new Error('Monitor response unavailable');
             const d = resp.data;
+            const statusEl = document.getElementById('monitorStatus');
+            if (statusEl) {
+                statusEl.textContent = `actualizando cada ${Math.round(monitorMs / 1000)}s`;
+                statusEl.classList.remove('text-rose-500');
+            }
 
             const elRam = document.getElementById('mRam');
             const elRamBar = document.getElementById('mRamBar');
@@ -1211,10 +1294,14 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             if (elRamBar) elRamBar.style.width = Math.min(d.memory_percent || 0, 100) + '%';
             if (elDisk) elDisk.textContent = d.disk_free;
             if (elDiskBar) elDiskBar.style.width = Math.min(d.disk_used_percent || 0, 100) + '%';
-            if (elDb) elDb.textContent = `${d.db_latency_ms ?? '-'} ms`;
-            if (elDbMeta) elDbMeta.textContent = `BD: ${d.db_size_human || '-'} (${d.db_tables_count ?? 0} tbl)`;
+            if (elDb) elDb.textContent = d.db_status === 'ok' ? `${d.db_latency_ms ?? '-'} ms` : 'Sin conexión';
+            if (elDbMeta) elDbMeta.textContent = d.db_status === 'ok'
+                ? `BD: ${d.db_size_human || '-'} (${d.db_tables_count ?? 0} tbl)`
+                : (d.db_detail || 'No se pudo consultar la base de datos');
             if (elUploads) elUploads.textContent = d.uploads_total_human || '-';
-            if (elUptime) elUptime.textContent = `Uptime: ${d.uptime_human || '—'} · CPU ${d.cpu_percent ?? 0}%`;
+            const loadAvg = d.system && Array.isArray(d.system.load_average) ? d.system.load_average[0] : 'N/D';
+            if (elUptime) elUptime.textContent = `Uptime: ${d.uptime_human || '—'} · Carga: ${loadAvg}`;
+            renderSystemOverview(d.system);
 
             if (!historyHydrated && Array.isArray(d.history) && d.history.length > 0) {
                 d.history.slice(-MAX_POINTS).forEach(h => {
@@ -1241,6 +1328,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             if (Array.isArray(d.uploads_folders)) {
                 renderUploadsBreakdown(d.uploads_folders);
             }
+            renderServiceHealth(d.services);
 
             const dp = document.getElementById('diagPhp');
             const dm = document.getElementById('diagMem');
@@ -1248,7 +1336,9 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             if (dp) dp.textContent = d.php_version || '-';
             if (dm) dm.textContent = `${d.memory_usage} / ${d.memory_limit}`;
             if (dd) dd.textContent = d.disk_free;
-        } catch (e) {}
+        } catch (e) {
+            setMonitorError();
+        }
     }
 
     function restartMonitorInterval() {
@@ -1309,7 +1399,10 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 if (elPhp) elPhp.textContent = d.php_version || '-';
                 if (elMem) elMem.textContent = `${d.memory_usage} / ${d.memory_limit}`;
                 if (elDisk) elDisk.textContent = d.disk_free || '-';
-                notifyToast(`Diagnóstico: BD ${d.db_latency_ms}ms · ${d.db_size_human}`, 'info');
+                const dbMessage = d.db_status === 'ok'
+                    ? `BD ${d.db_latency_ms} ms · ${d.db_size_human}`
+                    : `BD con error: ${d.db_detail || 'sin conexión'}`;
+                notifyToast(`Diagnóstico: ${dbMessage}`, d.db_status === 'ok' ? 'info' : 'error');
             }
         } catch (e) { console.error(e); }
     }
@@ -2333,6 +2426,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             const result = await postEmailSettings('actionSaveEmailConfig', emailFormPayload());
             if (result.success) {
                 document.getElementById('emailSmtpPassword').value = '';
+                setEmailPasswordVisibility(false);
                 document.getElementById('emailPasswordState').textContent = result.data && result.data.password_set
                     ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.'
                     : 'No hay contraseña guardada en la base de datos.';
@@ -2355,6 +2449,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             }
 
             document.getElementById('emailSmtpPassword').value = '';
+            setEmailPasswordVisibility(false);
             document.getElementById('emailPasswordState').textContent = saveResult.data && saveResult.data.password_set
                 ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.'
                 : 'No hay contraseña guardada en la base de datos.';
@@ -2381,6 +2476,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             }
 
             document.getElementById('emailSmtpPassword').value = '';
+            setEmailPasswordVisibility(false);
             document.getElementById('emailPasswordState').textContent = saveResult.data && saveResult.data.password_set
                 ? 'Contraseña guardada en la base de datos. No se muestra; si dejas el campo vacío, se usará para probar y enviar.'
                 : 'No hay contraseña guardada en la base de datos.';
@@ -2397,11 +2493,29 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         }
     }
 
+    function setEmailPasswordVisibility(visible) {
+        const passwordInput = document.getElementById('emailSmtpPassword');
+        const toggle = document.getElementById('toggleEmailPasswordVisibility');
+        if (!passwordInput || !toggle) return;
+
+        passwordInput.type = visible ? 'text' : 'password';
+        toggle.setAttribute('aria-pressed', visible ? 'true' : 'false');
+        toggle.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        toggle.title = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+        const icon = toggle.querySelector('[data-lucide]');
+        if (icon) icon.setAttribute('data-lucide', visible ? 'eye-off' : 'eye');
+        if (window.lucide) lucide.createIcons();
+    }
+
     /* ===================== INIT ===================== */
     document.addEventListener('DOMContentLoaded', () => {
         initThemeToggle();
         initTabs();
         initClock();
+        document.getElementById('toggleEmailPasswordVisibility')?.addEventListener('click', () => {
+            const passwordInput = document.getElementById('emailSmtpPassword');
+            setEmailPasswordVisibility(passwordInput && passwordInput.type === 'password');
+        });
         if (window.lucide) lucide.createIcons();
 
         const loginForm = document.getElementById('loginForm');
