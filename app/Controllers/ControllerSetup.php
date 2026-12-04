@@ -320,11 +320,14 @@ class ControllerSetup extends Controller {
             // 1. Empresa (columnas reales del schema)
             $db->query("INSERT INTO table_company_settings 
                         (id, name, nit, iva, direccion, telefono, dias_garantia_devolucion, dias_garantia_servicio) 
-                        VALUES (1, :name, :nit, 19.00, :dir, :tel, 5, 15)");
-            $db->bind(':name', $emp['nombre']);
+                        VALUES (1, :name, :nit, :iva, :dir, :tel, :dias_devolucion, :dias_servicio)");
+            $db->bind(':name', $emp['name']);
             $db->bind(':nit',  $emp['nit']);
+            $db->bind(':iva',  $emp['iva']);
             $db->bind(':dir',  $emp['direccion']);
             $db->bind(':tel',  $emp['telefono']);
+            $db->bind(':dias_devolucion', $emp['dias_garantia_devolucion']);
+            $db->bind(':dias_servicio', $emp['dias_garantia_servicio']);
             $db->execute();
 
             // 2. Staff (id VARCHAR 'STAFF-001')
