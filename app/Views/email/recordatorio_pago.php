@@ -58,7 +58,7 @@ if ($dias <= 7) {
                     <tr>
                         <td style="background-color:#0f172a; padding: 30px 40px; text-align:left;">
                             <h1 style="margin:0; color:#39FF14; font-size:22px; letter-spacing: 1px; text-transform: uppercase;">
-                                <?php echo htmlspecialchars($empresa->name ?? 'TALLER PRO'); ?>
+                                <?php echo htmlspecialchars($empresa->name ?? SITENAME); ?>
                             </h1>
                             <p style="margin: 6px 0 0 0; color:#94a3b8; font-size:12px; text-transform: uppercase; letter-spacing: 2px;">
                                 Recordatorio de Pago
@@ -187,7 +187,7 @@ if ($dias <= 7) {
                             </p>
                             <?php endif; ?>
                             <p style="margin:0; font-size: 11px; color:#94a3b8;">
-                                Este es un correo automático enviado desde <?php echo htmlspecialchars($empresa->name ?? 'TALLER PRO'); ?>.
+                                Este es un correo automático enviado desde <?php echo htmlspecialchars($empresa->name ?? SITENAME); ?>.
                                 Si ya realizó su pago, por favor ignore este mensaje.
                             </p>
                         </td>

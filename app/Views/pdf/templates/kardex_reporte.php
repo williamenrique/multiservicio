@@ -100,7 +100,7 @@
     </div>
 
     <div style="margin-top: 20px; text-align: center; color: #94a3b8; font-size: 8px;">
-        Este reporte es un documento contable generado por el sistema Taller Pro 2.0.<br>
+        Este reporte es un documento contable generado por el sistema <?php echo htmlspecialchars(SITENAME, ENT_QUOTES, 'UTF-8'); ?>.<br>
         Fecha de generacion: <?php echo date('d/m/Y h:i A'); ?>
     </div>
 </div>

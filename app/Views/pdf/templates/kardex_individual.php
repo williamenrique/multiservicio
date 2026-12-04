@@ -115,7 +115,7 @@
     </div>
 
     <div style="margin-top: 30px; text-align: center; color: #94a3b8; font-size: 9px;">
-        Este documento es un comprobante oficial generado por el sistema <strong>Taller Pro 2.0</strong>.<br>
+        Este documento es un comprobante oficial generado por el sistema <strong><?php echo htmlspecialchars(SITENAME, ENT_QUOTES, 'UTF-8'); ?></strong>.<br>
         Fecha de generacion: <?php echo date('d/m/Y h:i A'); ?>
     </div>
 </div>

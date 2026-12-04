@@ -446,7 +446,7 @@ class ControllerPresupuesto extends Controller {
                 'cliente_nombre' => $presupuesto->cliente_nombre,
                 'total_formateado' => number_format($presupuesto->total, 2, ',', '.'),
                 'fecha_vencimiento' => $presupuesto->fecha_vencimiento ? date('d/m/Y', strtotime($presupuesto->fecha_vencimiento)) : 'N/A',
-                'empresa_nombre' => $config->name ?? 'Taller Pro',
+                'empresa_nombre' => $config->name ?? SITENAME,
                 'empresa_nit' => $config->nit ?? '',
                 'empresa_direccion' => $config->direccion ?? '',
                 'empresa_telefono' => $config->telefono ?? ''
@@ -468,7 +468,7 @@ class ControllerPresupuesto extends Controller {
                 'attachments' => [
                     ['content' => $pdfBinario, 'name' => $doc_name . '.pdf']
                 ],
-                'from_name' => $config->name ?? 'Taller Pro',
+                'from_name' => $config->name ?? SITENAME,
                 'from_email' => $config->email ?? 'noreply@tallerpro.com',
                 'tipo' => 'PRESUPUESTO',
                 'referencia_tipo' => 'PRESUPUESTO',

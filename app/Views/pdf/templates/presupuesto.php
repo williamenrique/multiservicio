@@ -299,7 +299,7 @@
     </table>
 
     <div style="margin-top: 20px; border-top: 1px solid #cbd5e1; padding-top: 8px; text-align: center; color: #64748b; font-size: 7.5px;">
-        Presupuesto generado por <strong>Taller Pro 2.0</strong> | Válido por <?php echo $p->validez_dias; ?> días desde la fecha de emisión | <?php echo $p->iva_activo ? 'Incluye IVA (' . $p->tasa_iva . '%)' : 'No incluye IVA'; ?>
+        Presupuesto generado por <strong><?php echo htmlspecialchars(SITENAME, ENT_QUOTES, 'UTF-8'); ?></strong> | Válido por <?php echo $p->validez_dias; ?> días desde la fecha de emisión | <?php echo $p->iva_activo ? 'Incluye IVA (' . $p->tasa_iva . '%)' : 'No incluye IVA'; ?>
     </div>
 </body>
 </html>

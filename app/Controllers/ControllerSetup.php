@@ -333,9 +333,13 @@ class ControllerSetup extends Controller {
             return $this->jsonResponse(['ok' => false, 'message' => implode(' ', $errores)], 422);
         }
 
+        $envPath = dirname(APPROOT) . DIRECTORY_SEPARATOR . '.env';
+        $originalEnv = null;
         try {
             $db = Database::getInstance();
-            $db->beginTransaction();
+            if (!$db->beginTransaction()) {
+                throw new RuntimeException('No se pudo iniciar la transacción de instalación.');
+            }
 
             // 1. Empresa (columnas reales del schema)
             $db->query("INSERT INTO table_company_settings 
@@ -372,7 +376,11 @@ class ControllerSetup extends Controller {
             $db->execute();
             $userId = $db->lastInsertId();
 
-            $db->commit();
+            $originalEnv = EnvFile::updateValues($envPath, ['SITENAME' => $emp['name']]);
+            if (!$db->commit()) {
+                throw new RuntimeException('No se pudo confirmar la instalación en la base de datos.');
+            }
+            $originalEnv = null;
 
             $_SESSION['user_id']       = $userId;
             $_SESSION['user_nick']     = $usr['username'];
@@ -393,7 +401,20 @@ class ControllerSetup extends Controller {
             ]);
 
         } catch (Throwable $e) {
-            if (isset($db)) @$db->rollBack();
+            if (isset($db) && $db->getConnection()->inTransaction()) {
+                try {
+                    $db->rollBack();
+                } catch (Throwable $rollbackError) {
+                    error_log('No se pudo revertir la instalación: ' . $rollbackError->getMessage());
+                }
+            }
+            if (is_string($originalEnv)) {
+                try {
+                    EnvFile::restoreContents($envPath, $originalEnv);
+                } catch (Throwable $restoreError) {
+                    error_log('No se pudo restaurar .env durante la instalación: ' . $restoreError->getMessage());
+                }
+            }
             return $this->jsonResponse(['ok' => false, 'message' => 'Error: ' . $e->getMessage()], 500);
         }
     }

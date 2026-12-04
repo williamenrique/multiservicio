@@ -104,7 +104,7 @@ function renderView($view, $data = []) {
                 $db->query("SELECT * FROM table_company_settings WHERE id = 1");
                 $result = $db->single();
                 $companyCache = $result ?: (object) [
-                    'name' => 'TALLER PRO',
+                    'name' => SITENAME,
                     'nit' => null,
                     'iva' => 19.00,
                     'logo' => null,
@@ -113,7 +113,7 @@ function renderView($view, $data = []) {
                 ];
             } catch (Throwable $e) {
                 $companyCache = (object) [
-                    'name' => 'TALLER PRO',
+                    'name' => SITENAME,
                     'nit' => null,
                     'iva' => 19.00,
                     'logo' => null,

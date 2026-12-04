@@ -95,7 +95,7 @@ class ControllerEmail extends Controller {
         $path = APPROOT . '/Views/email/templates/default_compose.php';
         if (!file_exists($path)) {
             // Fallback mínimo si el archivo no existe
-            $nombre = htmlspecialchars($empresa->name ?? 'TALLER PRO');
+            $nombre = htmlspecialchars($empresa->name ?? SITENAME);
             return "<h2>Estimado/a cliente,</h2>\n<p>Reciba un cordial saludo de parte de <strong>{$nombre}</strong>.</p>\n<p>Quedamos a su disposición para cualquier consulta.</p>\n<p>Cordialmente,<br><strong>{$nombre}</strong></p>";
         }
 
@@ -116,7 +116,7 @@ class ControllerEmail extends Controller {
 
             $empresa = $this->model('Empresa')->obtenerConfiguracion();
             $variables = [
-                'empresa_nombre'    => $empresa->name ?? 'TALLER PRO',
+                'empresa_nombre'    => $empresa->name ?? SITENAME,
                 'empresa_nit'       => $empresa->nit ?? '',
                 'empresa_direccion' => $empresa->direccion ?? '',
                 'empresa_telefono'  => $empresa->telefono ?? '',
@@ -170,7 +170,7 @@ class ControllerEmail extends Controller {
 
             // v3.2: reemplazar variables de empresa en asunto y cuerpo
             $empresaVars = [
-                'empresa_nombre'    => $config->name ?? 'TALLER PRO',
+                'empresa_nombre'    => $config->name ?? SITENAME,
                 'empresa_nit'       => $config->nit ?? '',
                 'empresa_direccion' => $config->direccion ?? '',
                 'empresa_telefono'  => $config->telefono ?? '',
@@ -190,7 +190,7 @@ class ControllerEmail extends Controller {
                 'attachments'     => $proc['attachments'],
                 'cc'              => $input['cc'] ?? null,
                 'bcc'             => $input['bcc'] ?? null,
-                'from_name'       => $config->name ?? 'Taller Pro',
+                'from_name'       => $config->name ?? SITENAME,
                 'from_email'      => $config->email ?? 'noreply@tallerpro.com',
                 'tipo'            => $input['tipo'] ?? 'OTRO',
                 'referencia_tipo' => $input['referencia_tipo'] ?? 'NINGUNO',
@@ -246,7 +246,7 @@ class ControllerEmail extends Controller {
             $config = $this->model('Empresa')->obtenerConfiguracion();
             
             $variables = array_merge([
-                'empresa_nombre'    => $config->name ?? 'Taller Pro',
+                'empresa_nombre'    => $config->name ?? SITENAME,
                 'empresa_nit'       => $config->nit ?? '',
                 'empresa_direccion' => $config->direccion ?? '',
                 'empresa_telefono'  => $config->telefono ?? '',
@@ -266,7 +266,7 @@ class ControllerEmail extends Controller {
                 'attachments'     => $proc['attachments'],
                 'cc'              => $input['cc'] ?? null,
                 'bcc'             => $input['bcc'] ?? null,
-                'from_name'       => $config->name ?? 'Taller Pro',
+                'from_name'       => $config->name ?? SITENAME,
                 'from_email'      => $config->email ?? 'noreply@tallerpro.com',
                 'tipo'            => $plantilla->tipo,
                 'referencia_tipo' => $input['referencia_tipo'] ?? 'NINGUNO',
@@ -478,7 +478,7 @@ class ControllerEmail extends Controller {
                 'body_html'       => $email->cuerpo_html,
                 'body_text'       => $email->cuerpo_texto,
                 'attachments'     => $email->adjuntos ? json_decode($email->adjuntos, true) : [],
-                'from_name'       => $config->name ?? 'Taller Pro',
+                'from_name'       => $config->name ?? SITENAME,
                 'from_email'      => $config->email ?? 'noreply@tallerpro.com',
                 'tipo'            => $email->tipo,
                 'referencia_tipo' => $email->referencia_tipo,

@@ -13,12 +13,12 @@
 ?>
 <h2>Estimado/a cliente,</h2>
 
-<p>Reciba un cordial saludo de parte de <strong><?php echo htmlspecialchars($empresa->name ?? 'TALLER PRO'); ?></strong>.</p>
+<p>Reciba un cordial saludo de parte de <strong><?php echo htmlspecialchars($empresa->name ?? SITENAME); ?></strong>.</p>
 
 <p>Nos complace atenderle. A continuación le compartimos la información:</p>
 
 <div class="info-box">
-    <p><strong>Empresa:</strong> <?php echo htmlspecialchars($empresa->name ?? 'TALLER PRO'); ?></p>
+    <p><strong>Empresa:</strong> <?php echo htmlspecialchars($empresa->name ?? SITENAME); ?></p>
     <?php if (!empty($empresa->nit)): ?>
     <p><strong>NIT:</strong> <?php echo htmlspecialchars($empresa->nit); ?></p>
     <?php endif; ?>
@@ -36,4 +36,4 @@
 <p>Quedamos a su disposición para cualquier consulta.</p>
 
 <p>Cordialmente,<br>
-<strong><?php echo htmlspecialchars($empresa->name ?? 'TALLER PRO'); ?></strong></p>
+<strong><?php echo htmlspecialchars($empresa->name ?? SITENAME); ?></strong></p>

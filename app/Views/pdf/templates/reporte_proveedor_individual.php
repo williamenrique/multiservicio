@@ -263,7 +263,7 @@
     <?php endif; ?>
 
     <div class="footer">
-        Documento generado automáticamente por el sistema de gestión Taller Pro.<br>
+        Documento generado automáticamente por el sistema de gestión <?php echo htmlspecialchars(SITENAME, ENT_QUOTES, 'UTF-8'); ?>.<br>
         Página 1 de 1
     </div>
 </body>

@@ -39,7 +39,7 @@
     <!-- HEADER -->
     <div class="header">
         <div>
-            <h1><?php echo $empresa->name ?? 'TALLER PRO'; ?></h1>
+            <h1><?php echo $empresa->name ?? SITENAME; ?></h1>
             <?php if (!empty($empresa->nit)): ?><p style="font-size: 10px; color: #64748b;">NIT: <?php echo $empresa->nit; ?></p><?php endif; ?>
             <?php if (!empty($empresa->direccion)): ?><p style="font-size: 10px; color: #64748b;"><?php echo $empresa->direccion; ?></p><?php endif; ?>
             <?php if (!empty($empresa->telefono)): ?><p style="font-size: 10px; color: #64748b;">Tel: <?php echo $empresa->telefono; ?></p><?php endif; ?>
@@ -134,7 +134,7 @@
 
     <!-- FOOTER -->
     <div class="footer">
-        <p>Recibo generado automáticamente por el sistema <?php echo $empresa->name ?? 'TALLER PRO'; ?></p>
+        <p>Recibo generado automáticamente por el sistema <?php echo $empresa->name ?? SITENAME; ?></p>
         <p>Documento válido como comprobante de pago parcial. Conserve este recibo.</p>
         <p style="margin-top: 5px; font-size: 8px;">Recibo #<?php echo $abono->abono_id; ?> — Generado el <?php echo date('d/m/Y H:i:s'); ?></p>
     </div>

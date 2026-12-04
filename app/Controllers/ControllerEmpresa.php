@@ -58,16 +58,55 @@ class ControllerEmpresa extends Controller {
                 }
             }
 
-            $res = $this->empresaModel->guardarConfiguracion($input);
+            $pdo = Database::getInstance()->getConnection();
+            $envPath = dirname(APPROOT) . DIRECTORY_SEPARATOR . '.env';
+            $originalEnv = null;
+            $transactionStarted = false;
 
-            if ($res) {
+            try {
+                if (!$pdo->beginTransaction()) {
+                    throw new RuntimeException('No se pudo iniciar la transacción de empresa.');
+                }
+                $transactionStarted = true;
+
+                if (!$this->empresaModel->guardarConfiguracion($input)) {
+                    throw new RuntimeException('No se pudo guardar la configuración de empresa en la base de datos.');
+                }
+
+                $companyName = mb_strtoupper($input['name'], 'UTF-8');
+                $originalEnv = EnvFile::updateValues($envPath, ['SITENAME' => $companyName]);
+
+                if (!$pdo->commit()) {
+                    throw new RuntimeException('No se pudo confirmar la configuración de empresa.');
+                }
+                $transactionStarted = false;
+                $originalEnv = null;
+
                 $this->jsonResponse([
-                    'success' => true, 
+                    'success' => true,
                     'mensaje' => 'Configuración guardada correctamente',
                     'new_logo_url' => $input['logo'] ?? null
                 ]);
-            } else {
-                $this->jsonResponse(['success' => false, 'mensaje' => 'Error al guardar la configuración'], 500);
+            } catch (Throwable $e) {
+                if ($transactionStarted && $pdo->inTransaction()) {
+                    try {
+                        $pdo->rollBack();
+                    } catch (Throwable $rollbackError) {
+                        error_log('No se pudo revertir la configuración de empresa: ' . $rollbackError->getMessage());
+                    }
+                }
+                if (is_string($originalEnv)) {
+                    try {
+                        EnvFile::restoreContents($envPath, $originalEnv);
+                    } catch (Throwable $restoreError) {
+                        error_log('No se pudo restaurar .env al guardar la empresa: ' . $restoreError->getMessage());
+                    }
+                }
+                error_log('Error al guardar la configuración de empresa: ' . $e->getMessage());
+                $this->jsonResponse([
+                    'success' => false,
+                    'mensaje' => 'No se pudo guardar la configuración sincronizada de la empresa. Verifica los permisos del archivo .env e inténtalo nuevamente.'
+                ], 500);
             }
         } else {
             $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);

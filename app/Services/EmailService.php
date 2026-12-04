@@ -562,7 +562,7 @@ class EmailService
             }
             
             if (!empty($datos['from_email'])) {
-                $this->mailer->setFrom($datos['from_email'], $datos['from_name'] ?? 'Taller Pro');
+                $this->mailer->setFrom($datos['from_email'], $datos['from_name'] ?? SITENAME);
             }
             
             $this->mailer->send();

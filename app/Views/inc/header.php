@@ -62,7 +62,7 @@
                 <?php else: ?>
                     <i data-lucide="wrench" class="text-neon-green flex-shrink-0"></i>
                 <?php endif; ?>
-                <span class="text-xl font-bold tracking-wider whitespace-nowrap uppercase text-neon-green"><?php echo s($company->name ?? 'TALLER PRO'); ?></span>
+                <span class="text-xl font-bold tracking-wider whitespace-nowrap uppercase text-neon-green"><?php echo s($company->name ?? SITENAME); ?></span>
             </div>
             <nav class="mt-6 px-4">
                 <a href="<?php echo URLROOT; ?>/dashboard" class="nav-link <?php echo (strpos($_GET['url'] ?? '', 'dashboard') !== false) ? 'active' : ''; ?>" data-section="dashboard">

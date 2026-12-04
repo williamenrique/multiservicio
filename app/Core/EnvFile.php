@@ -39,6 +39,63 @@ class EnvFile {
         return '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $value) . '"';
     }
 
+    public static function updateValues(string $path, array $values): string {
+        $original = @file_get_contents($path);
+        if (!is_string($original)) {
+            throw new RuntimeException('No se pudo leer el archivo .env.');
+        }
+
+        foreach ($values as $key => $value) {
+            if (!is_string($key) || !preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $key)) {
+                throw new InvalidArgumentException('La clave del archivo .env no es válida.');
+            }
+            $values[$key] = self::quote((string)$value);
+        }
+
+        $lines = preg_split('/\r\n|\n|\r/', $original);
+        $found = [];
+        foreach ($lines as &$line) {
+            if (preg_match('/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/', $line, $matches)
+                && array_key_exists($matches[1], $values)) {
+                $key = $matches[1];
+                $line = $key . '=' . $values[$key];
+                $found[$key] = true;
+            }
+        }
+        unset($line);
+
+        foreach ($values as $key => $quotedValue) {
+            if (!isset($found[$key])) {
+                $lines[] = $key . '=' . $quotedValue;
+            }
+        }
+
+        $separator = strpos($original, "\r\n") !== false ? "\r\n" : PHP_EOL;
+        $contents = implode($separator, $lines);
+        $written = @file_put_contents($path, $contents, LOCK_EX);
+        if ($written !== strlen($contents)) {
+            try {
+                self::restoreContents($path, $original);
+            } catch (RuntimeException $restoreError) {
+                throw new RuntimeException(
+                    'No se pudo actualizar .env y tampoco restaurar el contenido anterior.',
+                    0,
+                    $restoreError
+                );
+            }
+            throw new RuntimeException('No se pudo actualizar el archivo .env; verifica los permisos de escritura.');
+        }
+
+        return $original;
+    }
+
+    public static function restoreContents(string $path, string $contents): void {
+        $written = @file_put_contents($path, $contents, LOCK_EX);
+        if ($written !== strlen($contents)) {
+            throw new RuntimeException('No se pudo restaurar el contenido anterior del archivo .env.');
+        }
+    }
+
     private static function unescape(string $value, string $quote): string {
         $decoded = '';
         $length = strlen($value);

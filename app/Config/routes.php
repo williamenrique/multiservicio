@@ -111,6 +111,7 @@ return [
     // --- MANTENIMIENTO / SUSPENDIDO ---
     'mantenimiento'                     => 'Mantenimiento@index',
     'mantenimiento/estado'              => 'Mantenimiento@estado',
+    'mantenimiento/estado-publico'      => 'Mantenimiento@estadoPublico',
     'mantenimiento/toggleMantenimiento' => 'Mantenimiento@toggleMantenimiento',
     'mantenimiento/toggleSuspendido'    => 'Mantenimiento@toggleSuspendido',
     'mantenimiento/actualizarMensaje'   => 'Mantenimiento@actualizarMensaje',

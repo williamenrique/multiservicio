@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <link rel="shortcut icon" href="<?php echo URL_IMG; ?>logo.png" type="image/x-icon">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo s($data['titulo']); ?> | Taller Pro</title>
+    <title><?php echo s($data['titulo']); ?> | <?php echo s(SITENAME); ?></title>
     <!-- FIX P3-01: Tailwind compilado localmente -->
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>tailwind.min.css">
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -33,7 +33,7 @@
                 class="inline-flex items-center justify-center w-16 h-16 bg-navy-blue rounded-2xl border border-gray-800 mb-4 shadow-lg">
                 <i data-lucide="wrench" class="text-neon-green w-8 h-8"></i>
             </div>
-            <h1 class="text-3xl font-bold text-white tracking-wider">TALLER<span class="text-neon-green">PRO</span></h1>
+            <h1 class="text-3xl font-bold text-white tracking-wider"><?php echo s(SITENAME); ?></h1>
             <p class="text-gray-400 text-sm mt-2">Sistema de Gestión Automotriz</p>
         </div>
 
@@ -88,7 +88,7 @@
                 </a>
             </div>
         </div>
-        <p class="text-center text-gray-600 text-xs mt-8">© <?php echo date('Y'); ?> Taller Pro v3.0 - Gestión
+        <p class="text-center text-gray-600 text-xs mt-8">© <?php echo date('Y'); ?> <?php echo s(SITENAME); ?> v3.0 - Gestión
             Profesional</p>
     </div>
 

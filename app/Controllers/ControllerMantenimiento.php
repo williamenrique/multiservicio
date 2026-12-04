@@ -61,7 +61,21 @@ class ControllerMantenimiento extends Controller {
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         header('Pragma: no-cache');
         $config = $this->obtenerConfig();
-        return $this->jsonResponse(['success' => true, 'data' => $config]);
+        return $this->jsonResponse([
+            'success' => true,
+            'data' => $config,
+            'estado_publico' => MaintenanceGuard::resolveStatus($config),
+        ]);
+    }
+
+    public function estadoPublico() {
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        $config = $this->obtenerConfig();
+        return $this->jsonResponse([
+            'success' => true,
+            'estado_publico' => MaintenanceGuard::resolveStatus($config),
+        ]);
     }
 
     private function getRequestInput(): array {
@@ -97,6 +111,85 @@ class ControllerMantenimiento extends Controller {
         }
 
         return null;
+    }
+
+    private function parseScheduleInput(array $input): array {
+        $startInput = trim((string)($input['programado_desde'] ?? ''));
+        $endInput = trim((string)($input['programado_hasta'] ?? ''));
+
+        if ($startInput === '' && $endInput === '') {
+            return ['desde' => null, 'hasta' => null];
+        }
+        if ($startInput !== '' && $endInput === '') {
+            return ['error' => 'Si defines una fecha de inicio, también debes definir la fecha de fin. Para iniciar de inmediato, deja el inicio vacío y define solo el fin.'];
+        }
+        if (
+            ($startInput !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $startInput))
+            || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $endInput)
+        ) {
+            return ['error' => 'La fecha u hora programada no es válida.'];
+        }
+
+        $timezone = new DateTimeZone(date_default_timezone_get());
+        $start = $startInput !== ''
+            ? DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $startInput, $timezone)
+            : null;
+        $startErrors = $startInput !== '' ? DateTimeImmutable::getLastErrors() : false;
+        $end = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $endInput, $timezone);
+        $endErrors = DateTimeImmutable::getLastErrors();
+
+        if (
+            ($startInput !== '' && (
+                !$start
+                || ($startErrors !== false && ($startErrors['warning_count'] > 0 || $startErrors['error_count'] > 0))
+                || $start->format('Y-m-d\TH:i') !== $startInput
+            ))
+            || !$end
+            || ($endErrors !== false && ($endErrors['warning_count'] > 0 || $endErrors['error_count'] > 0))
+            || $end->format('Y-m-d\TH:i') !== $endInput
+        ) {
+            return ['error' => 'La fecha u hora programada no es válida.'];
+        }
+        if ($start !== null && $start >= $end) {
+            return ['error' => 'La fecha de fin debe ser posterior a la fecha de inicio.'];
+        }
+        if ($end <= new DateTimeImmutable('now', $timezone)) {
+            return ['error' => 'La fecha de fin debe estar en el futuro.'];
+        }
+
+        return [
+            'desde' => $start ? $start->format('Y-m-d H:i:s') : null,
+            'hasta' => $end->format('Y-m-d H:i:s'),
+        ];
+    }
+
+    private function hasMaintenanceScheduleColumns(PDO $pdo): bool {
+        $stmt = $pdo->query('SHOW COLUMNS FROM table_config_sistema');
+        $columns = $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+        return count(array_intersect([
+            'inicio_mantenimiento',
+            'fin_mantenimiento',
+            'inicio_suspendido_pago',
+            'fin_suspendido_pago',
+        ], $columns)) === 4;
+    }
+
+    private function hasMaintenanceSessionHashColumn(PDO $pdo): bool {
+        $stmt = $pdo->query('SHOW COLUMNS FROM table_config_sistema');
+        $columns = $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
+        return in_array('hash_sesion_excluida_mantenimiento', $columns, true);
+    }
+
+    private function scheduleDateIso($value): ?string {
+        if (!is_string($value) || trim($value) === '') {
+            return null;
+        }
+        $date = DateTimeImmutable::createFromFormat(
+            '!Y-m-d H:i:s',
+            trim($value),
+            new DateTimeZone(date_default_timezone_get())
+        );
+        return $date ? $date->format(DateTimeInterface::ATOM) : null;
     }
 
     private function pdo(): PDO {
@@ -1888,41 +1981,65 @@ class ControllerMantenimiento extends Controller {
 
         $activar = isset($input['activar']) ? ((int)$input['activar'] === 1 ? 1 : 0) : 0;
         $mensaje = trim((string)($input['mensaje'] ?? ''));
-
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-        $userId = (int)$_SESSION['user_id'];
-
-        $ipExcluir = $activar === 1 ? $ip : null;
-        $userExcluir = $activar === 1 ? $userId : null;
-
-        if ($activar === 1) {
-            $_SESSION['maintenance_bypass'] = true;
-        } else {
-            unset($_SESSION['maintenance_bypass']);
+        $schedule = $activar === 1 ? $this->parseScheduleInput($input) : ['desde' => null, 'hasta' => null];
+        if (isset($schedule['error'])) {
+            return $this->jsonResponse(['success' => false, 'error' => $schedule['error']], 400);
         }
 
+        $userId = (int)$_SESSION['user_id'];
+
         $pdo = $this->pdo();
+        $hasScheduleColumns = $this->hasMaintenanceScheduleColumns($pdo);
+        $hasSessionHashColumn = $this->hasMaintenanceSessionHashColumn($pdo);
+        if (!$hasScheduleColumns && ($schedule['desde'] !== null || $schedule['hasta'] !== null)) {
+            return $this->jsonResponse([
+                'success' => false,
+                'error' => 'Para guardar una programación, ejecuta primero sql/migration_mantenimiento_programado.sql.',
+            ], 503);
+        }
+        if ($activar === 1 && !$hasSessionHashColumn) {
+            return $this->jsonResponse([
+                'success' => false,
+                'error' => 'Para activar mantenimiento con exclusión solo en este navegador, ejecuta sql/migration_mantenimiento_bypass_sesion.sql.',
+            ], 503);
+        }
+
+        $scheduleSql = $hasScheduleColumns
+            ? ', inicio_mantenimiento = :inicio, fin_mantenimiento = :fin'
+            : '';
+        $sessionHashSql = $hasSessionHashColumn
+            ? ', hash_sesion_excluida_mantenimiento = :session_hash'
+            : '';
         $stmt = $pdo->prepare(
             "UPDATE table_config_sistema SET
                 modo_mantenimiento = :modo,
                 mensaje_mantenimiento = :mensaje,
-                ip_excluida_mantenimiento = :ip,
-                usuario_excluido_mantenimiento = :user_excluido,
+                ip_excluida_mantenimiento = NULL,
+                usuario_excluido_mantenimiento = NULL,
                 actualizado_por = :actualizado_por,
-                actualizado_en = NOW()
+                actualizado_en = NOW(){$scheduleSql}{$sessionHashSql}
              WHERE id = 1"
         );
-        $result = $stmt->execute([
+        $params = [
             ':modo' => $activar,
             ':mensaje' => $mensaje ?: 'El sistema está en mantenimiento. Por favor intente más tarde.',
-            ':ip' => $ipExcluir,
-            ':user_excluido' => $userExcluir,
             ':actualizado_por' => $userId,
-        ]);
+        ];
+        if ($hasScheduleColumns) {
+            $params[':inicio'] = $schedule['desde'];
+            $params[':fin'] = $schedule['hasta'];
+        }
+        if ($hasSessionHashColumn) {
+            $params[':session_hash'] = $activar === 1 ? hash('sha256', session_id()) : null;
+        }
+        $result = $stmt->execute($params);
 
         if ($result) {
+            unset($_SESSION['maintenance_bypass']);
             $msg = $activar === 1
-                ? 'Modo Mantenimiento ACTIVADO. Solo tu sesión en este equipo tiene acceso para pruebas.'
+                ? ($schedule['desde'] !== null
+                    ? 'Mantenimiento programado. Se aplicará en la fecha indicada y finalizará automáticamente.'
+                    : 'Modo Mantenimiento ACTIVADO. Solo tu sesión en este equipo tiene acceso para pruebas.')
                 : 'Modo Mantenimiento DESACTIVADO. Acceso restablecido para todos.';
             logAction('MANTENIMIENTO', $activar === 1 ? 'ACTIVAR' : 'DESACTIVAR', $msg);
             return $this->jsonResponse([
@@ -1940,12 +2057,45 @@ class ControllerMantenimiento extends Controller {
         $authError = $this->requireAdminPost($input);
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
+        $pdo = $this->pdo();
+        if (!$this->hasMaintenanceSessionHashColumn($pdo)) {
+            return $this->jsonResponse([
+                'success' => false,
+                'error' => 'Ejecuta sql/migration_mantenimiento_bypass_sesion.sql para habilitar la exclusión de este navegador.',
+            ], 503);
+        }
+
         $enabled = !empty($input['enabled']);
         if ($enabled) {
-            $_SESSION['maintenance_bypass'] = true;
-            return $this->jsonResponse(['success' => true, 'bypass_enabled' => true, 'message' => 'Exclusión de sesión (bypass) activada para tu usuario.']);
+            $stmt = $pdo->prepare(
+                'UPDATE table_config_sistema
+                 SET hash_sesion_excluida_mantenimiento = :session_hash
+                 WHERE id = 1 AND modo_mantenimiento = 1'
+            );
+            $sessionHash = hash('sha256', session_id());
+            $stmt->execute([':session_hash' => $sessionHash]);
+            $check = $pdo->query('SELECT modo_mantenimiento, hash_sesion_excluida_mantenimiento FROM table_config_sistema WHERE id = 1');
+            $config = $check ? $check->fetch(PDO::FETCH_OBJ) : null;
+            if (
+                !$config
+                || (int)$config->modo_mantenimiento !== 1
+                || !is_string($config->hash_sesion_excluida_mantenimiento)
+                || !hash_equals($sessionHash, $config->hash_sesion_excluida_mantenimiento)
+            ) {
+                return $this->jsonResponse([
+                    'success' => false,
+                    'error' => 'No se pudo habilitar la exclusión para este navegador; verifica que mantenimiento siga activo.',
+                ], 409);
+            }
+            return $this->jsonResponse(['success' => true, 'bypass_enabled' => true, 'message' => 'Exclusión de sesión (bypass) activada para este navegador.']);
         }
-        unset($_SESSION['maintenance_bypass']);
+
+        $stmt = $pdo->prepare(
+            'UPDATE table_config_sistema
+             SET hash_sesion_excluida_mantenimiento = NULL
+             WHERE id = 1 AND hash_sesion_excluida_mantenimiento = :session_hash'
+        );
+        $stmt->execute([':session_hash' => hash('sha256', session_id())]);
         return $this->jsonResponse(['success' => true, 'bypass_enabled' => false, 'message' => 'Exclusión de sesión desactivada en este navegador.']);
     }
 
@@ -1956,24 +2106,47 @@ class ControllerMantenimiento extends Controller {
 
         $activar = isset($input['activar']) ? ((int)$input['activar'] === 1 ? 1 : 0) : 0;
         $mensaje = trim((string)($input['mensaje'] ?? ''));
+        $schedule = $activar === 1 ? $this->parseScheduleInput($input) : ['desde' => null, 'hasta' => null];
+        if (isset($schedule['error'])) {
+            return $this->jsonResponse(['success' => false, 'error' => $schedule['error']], 400);
+        }
 
         $pdo = $this->pdo();
+        $hasScheduleColumns = $this->hasMaintenanceScheduleColumns($pdo);
+        if (!$hasScheduleColumns && ($schedule['desde'] !== null || $schedule['hasta'] !== null)) {
+            return $this->jsonResponse([
+                'success' => false,
+                'error' => 'Para guardar una programación, ejecuta primero sql/migration_mantenimiento_programado.sql.',
+            ], 503);
+        }
+        $scheduleSql = $hasScheduleColumns
+            ? ', inicio_suspendido_pago = :inicio, fin_suspendido_pago = :fin'
+            : '';
         $stmt = $pdo->prepare(
             "UPDATE table_config_sistema SET
                 modo_suspendido_pago = :modo,
                 mensaje_suspendido = :mensaje,
                 actualizado_por = :user,
-                actualizado_en = NOW()
+                actualizado_en = NOW(){$scheduleSql}
              WHERE id = 1"
         );
-        $result = $stmt->execute([
+        $params = [
             ':modo' => $activar,
             ':mensaje' => $mensaje ?: 'El servicio ha sido suspendido por falta de pago. Contacte al administrador.',
             ':user' => (int)$_SESSION['user_id'],
-        ]);
+        ];
+        if ($hasScheduleColumns) {
+            $params[':inicio'] = $schedule['desde'];
+            $params[':fin'] = $schedule['hasta'];
+        }
+        $result = $stmt->execute($params);
 
         if ($result) {
-            $msg = $activar === 1 ? 'Modo Suspendido por Pago ACTIVADO.' : 'Modo Suspendido por Pago DESACTIVADO.';
+            $msg = $activar === 1
+                ? ($schedule['desde'] !== null
+                    ? 'Suspensión programada. Se aplicará en la fecha indicada y finalizará automáticamente.'
+                    : 'Modo Suspendido por Pago ACTIVADO.')
+                : 'Modo Suspendido por Pago DESACTIVADO.';
             logAction('MANTENIMIENTO', $activar === 1 ? 'SUSPENDER' : 'REACTIVAR', $msg);
             return $this->jsonResponse([
                 'success' => true,
@@ -2023,11 +2196,28 @@ class ControllerMantenimiento extends Controller {
             $config = $stmt2 ? $stmt2->fetch(PDO::FETCH_OBJ) : null;
         }
 
+        MaintenanceGuard::synchronizeExpiredSchedules($pdo, $config);
+
         return [
             'modo_mantenimiento' => (int)($config->modo_mantenimiento ?? 0),
             'mensaje_mantenimiento' => $config->mensaje_mantenimiento ?? 'El sistema está en mantenimiento. Por favor intente más tarde.',
             'modo_suspendido_pago' => (int)($config->modo_suspendido_pago ?? 0),
             'mensaje_suspendido' => $config->mensaje_suspendido ?? 'El servicio ha sido suspendido por falta de pago. Contacte al administrador.',
+            'inicio_mantenimiento' => $config->inicio_mantenimiento ?? null,
+            'fin_mantenimiento' => $config->fin_mantenimiento ?? null,
+            'inicio_suspendido_pago' => $config->inicio_suspendido_pago ?? null,
+            'fin_suspendido_pago' => $config->fin_suspendido_pago ?? null,
+            'inicio_mantenimiento_iso' => $this->scheduleDateIso($config->inicio_mantenimiento ?? null),
+            'inicio_suspendido_pago_iso' => $this->scheduleDateIso($config->inicio_suspendido_pago ?? null),
+            'programacion_disponible' => is_object($config)
+                && property_exists($config, 'inicio_mantenimiento')
+                && property_exists($config, 'fin_mantenimiento')
+                && property_exists($config, 'inicio_suspendido_pago')
+                && property_exists($config, 'fin_suspendido_pago'),
+            'bypass_sesion_activo' => session_id() !== ''
+                && is_string($config->hash_sesion_excluida_mantenimiento ?? null)
+                && preg_match('/\A[a-f0-9]{64}\z/', $config->hash_sesion_excluida_mantenimiento)
+                && hash_equals($config->hash_sesion_excluida_mantenimiento, hash('sha256', session_id())),
             'ip_excluida_mantenimiento' => $config->ip_excluida_mantenimiento ?? null,
             'usuario_excluido_mantenimiento' => $config->usuario_excluido_mantenimiento ?? null,
         ];

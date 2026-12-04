@@ -1,14 +1,13 @@
 <?php
 /**
  * Guardián de Mantenimiento y Suspensión por Pago
- * Permite siempre el acceso a /mantenimiento, /auth, /logout y /setup.
+ * Permite el panel de mantenimiento y las rutas necesarias para salir o autenticarse desde ese panel.
  */
 class MaintenanceGuard {
 
     /**
      * Evalúa si la petición actual debe bloquearse por mantenimiento o suspensión.
-     * Retorna array con ['titulo' => ..., 'mensaje' => ..., 'suspendido' => bool] si bloquea,
-     * o null si permite el acceso.
+     * Retorna el estado público del bloqueo cuando aplica, o null si permite el acceso.
      */
     public static function handle(): ?array {
         if (session_status() === PHP_SESSION_NONE) {
@@ -27,9 +26,12 @@ class MaintenanceGuard {
 
         $route = strtolower(trim($rawUrl, '/'));
 
+        if ($route === 'auth/login' && strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'POST') {
+            return null;
+        }
+
         $whitelistPrefixes = [
             'mantenimiento',
-            'auth',
             'logout',
             'setup'
         ];
@@ -41,9 +43,9 @@ class MaintenanceGuard {
         }
 
         try {
-            $db = Database::getInstance();
-            $db->query("SELECT * FROM table_config_sistema WHERE id = 1 LIMIT 1");
-            $config = $db->single();
+            $pdo = Database::getInstance()->getConnection();
+            $stmt = $pdo->query("SELECT * FROM table_config_sistema WHERE id = 1 LIMIT 1");
+            $config = $stmt ? $stmt->fetch(PDO::FETCH_OBJ) : null;
         } catch (\Throwable $e) {
             return null;
         }
@@ -52,38 +54,172 @@ class MaintenanceGuard {
             return null;
         }
 
-        $modoSuspendido = (int)($config->modo_suspendido_pago ?? 0) === 1;
-        $modoMantenimiento = (int)($config->modo_mantenimiento ?? 0) === 1;
+        self::synchronizeExpiredSchedules($pdo, $config);
+        $maintenanceResult = self::resolveStatus((array)$config);
 
-        if (!$modoSuspendido && !$modoMantenimiento) {
+        if ($maintenanceResult === null) {
             return null;
         }
 
-        if ($modoMantenimiento && !$modoSuspendido) {
-            $currentUserId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
-            $currentRoleId = isset($_SESSION['user_role_id']) ? (int)$_SESSION['user_role_id'] : null;
-            $currentIp = $_SERVER['REMOTE_ADDR'] ?? '';
-
-            $excludedUserId = !empty($config->usuario_excluido_mantenimiento) ? (int)$config->usuario_excluido_mantenimiento : null;
-            $excludedIp = !empty($config->ip_excluida_mantenimiento) ? trim($config->ip_excluida_mantenimiento) : null;
-
-            $isBypassSession = !empty($_SESSION['maintenance_bypass']);
-            $isAdmin = ($currentRoleId === 1);
-            $isExcludedUser = ($currentUserId !== null && $excludedUserId !== null && $currentUserId === $excludedUserId);
-            $isExcludedIp = ($excludedIp !== null && $excludedIp !== '' && $currentIp === $excludedIp);
-
-            if ($isBypassSession || $isAdmin || $isExcludedUser || $isExcludedIp) {
-                return null;
-            }
+        $sessionHash = $config->hash_sesion_excluida_mantenimiento ?? null;
+        $currentSessionId = session_id();
+        if (
+            empty($maintenanceResult['suspendido'])
+            && is_string($sessionHash)
+            && preg_match('/\A[a-f0-9]{64}\z/', $sessionHash)
+            && $currentSessionId !== ''
+            && hash_equals($sessionHash, hash('sha256', $currentSessionId))
+        ) {
+            return null;
         }
 
-        return [
-            'titulo' => $modoSuspendido ? 'Servicio Suspendido' : 'Mantenimiento Programado',
-            'mensaje' => $modoSuspendido
-                ? ($config->mensaje_suspendido ?? 'El servicio ha sido suspendido por falta de pago.')
-                : ($config->mensaje_mantenimiento ?? 'El sistema está en mantenimiento. Por favor intente más tarde.'),
-            'suspendido' => $modoSuspendido
+        return $maintenanceResult;
+    }
+
+    public static function synchronizeExpiredSchedules(PDO $pdo, ?object $config): void {
+        if (!$config) {
+            return;
+        }
+
+        $now = new DateTimeImmutable('now', new DateTimeZone(date_default_timezone_get()));
+        $schedules = [
+            [
+                'mode' => 'modo_mantenimiento',
+                'start' => 'inicio_mantenimiento',
+                'end' => 'fin_mantenimiento',
+                'clear_exclusions' => true,
+            ],
+            [
+                'mode' => 'modo_suspendido_pago',
+                'start' => 'inicio_suspendido_pago',
+                'end' => 'fin_suspendido_pago',
+                'clear_exclusions' => false,
+            ],
         ];
+
+        foreach ($schedules as $schedule) {
+            $startField = $schedule['start'];
+            $endField = $schedule['end'];
+            if (
+                !property_exists($config, $startField)
+                || !property_exists($config, $endField)
+                || (int)($config->{$schedule['mode']} ?? 0) !== 1
+                || empty($config->{$endField})
+            ) {
+                continue;
+            }
+
+            $end = self::parseDateTime($config->{$endField});
+            if (!$end || $end > $now) {
+                continue;
+            }
+
+            $clearExclusions = '';
+            if ($schedule['clear_exclusions']) {
+                $clearExclusions = ', ip_excluida_mantenimiento = NULL, usuario_excluido_mantenimiento = NULL';
+                if (property_exists($config, 'hash_sesion_excluida_mantenimiento')) {
+                    $clearExclusions .= ', hash_sesion_excluida_mantenimiento = NULL';
+                }
+            }
+            $stmt = $pdo->prepare(
+                "UPDATE table_config_sistema
+                 SET {$schedule['mode']} = 0, {$schedule['start']} = NULL, {$schedule['end']} = NULL{$clearExclusions}
+                 WHERE id = 1 AND {$schedule['mode']} = 1 AND {$schedule['end']} <= :now"
+            );
+            $stmt->execute([':now' => $now->format('Y-m-d H:i:s')]);
+
+            if ($stmt->rowCount() > 0) {
+                $config->{$schedule['mode']} = 0;
+                $config->{$schedule['start']} = null;
+                $config->{$schedule['end']} = null;
+                if ($schedule['clear_exclusions']) {
+                    $config->ip_excluida_mantenimiento = null;
+                    $config->usuario_excluido_mantenimiento = null;
+                    if (property_exists($config, 'hash_sesion_excluida_mantenimiento')) {
+                        $config->hash_sesion_excluida_mantenimiento = null;
+                    }
+                }
+            }
+        }
+    }
+
+    public static function resolveStatus(array $config): ?array {
+        $now = new DateTimeImmutable('now', new DateTimeZone(date_default_timezone_get()));
+        $suspended = self::isModeActive(
+            (int)($config['modo_suspendido_pago'] ?? 0),
+            $config['inicio_suspendido_pago'] ?? null,
+            $config['fin_suspendido_pago'] ?? null,
+            $now
+        );
+        $maintenance = self::isModeActive(
+            (int)($config['modo_mantenimiento'] ?? 0),
+            $config['inicio_mantenimiento'] ?? null,
+            $config['fin_mantenimiento'] ?? null,
+            $now
+        );
+
+        if (!$suspended && !$maintenance) {
+            return null;
+        }
+
+        $endValue = $suspended
+            ? ($config['fin_suspendido_pago'] ?? null)
+            : ($config['fin_mantenimiento'] ?? null);
+        $end = self::parseDateTime($endValue);
+
+        return [
+            'bloqueado' => true,
+            'tipo' => $suspended ? 'suspendido' : 'mantenimiento',
+            'titulo' => $suspended ? 'Servicio Suspendido' : 'Mantenimiento Programado',
+            'mensaje' => $suspended
+                ? ($config['mensaje_suspendido'] ?? 'El servicio ha sido suspendido por falta de pago.')
+                : ($config['mensaje_mantenimiento'] ?? 'El sistema está en mantenimiento. Por favor intente más tarde.'),
+            'suspendido' => $suspended,
+            'disponible_en' => $end ? $end->format(DateTimeInterface::ATOM) : null,
+        ];
+    }
+
+    private static function isModeActive(int $mode, $startValue, $endValue, DateTimeImmutable $now): bool {
+        if ($mode !== 1) {
+            return false;
+        }
+        if (empty($startValue) && empty($endValue)) {
+            return true;
+        }
+        if (empty($startValue)) {
+            $end = self::parseDateTime($endValue);
+            return $end === null || $now < $end;
+        }
+        if (empty($endValue)) {
+            return true;
+        }
+
+        $start = self::parseDateTime($startValue);
+        $end = self::parseDateTime($endValue);
+        if (!$start || !$end || $start >= $end) {
+            return true;
+        }
+
+        return $now >= $start && $now < $end;
+    }
+
+    private static function parseDateTime($value): ?DateTimeImmutable {
+        if (!is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        $timezone = new DateTimeZone(date_default_timezone_get());
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', trim($value), $timezone);
+        $errors = DateTimeImmutable::getLastErrors();
+        if (
+            !$date
+            || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+            || $date->format('Y-m-d H:i:s') !== trim($value)
+        ) {
+            return null;
+        }
+
+        return $date;
     }
 
     /**
@@ -101,6 +237,8 @@ class MaintenanceGuard {
         );
 
         http_response_code(503);
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
 
         if ($isAjax) {
             header('Content-Type: application/json; charset=utf-8');
@@ -118,7 +256,9 @@ class MaintenanceGuard {
                 $data = [
                     'titulo' => $titulo,
                     'mensaje' => $mensaje,
-                    'suspendido' => $suspendido
+                    'suspendido' => $suspendido,
+                    'tipo' => $maintenanceResult['tipo'] ?? ($suspendido ? 'suspendido' : 'mantenimiento'),
+                    'disponible_en' => $maintenanceResult['disponible_en'] ?? null,
                 ];
                 require $vistaMantenimiento;
                 exit;

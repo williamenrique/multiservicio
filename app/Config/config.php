@@ -1,8 +1,8 @@
 <?php
 /**
  * CONFIGURACIÓN GLOBAL DEL SISTEMA
- * Lee las constantes de ejecución desde .env; el correo también se refleja
- * en table_config_email, pero .env sigue siendo su fuente activa.
+ * Lee las constantes de ejecución desde .env; SITENAME se sincroniza con el
+ * nombre de table_company_settings y el correo también se refleja en su tabla.
  */
 
 // ============================================================================

@@ -534,7 +534,7 @@
 
         <!-- FOOTER -->
         <div class="main-footer">
-            Taller Pro 2.0 - Gestión Inteligente | Generado el: <?php echo date('d/m/Y h:i A'); ?> | Soporte: @tallerpro
+            <?php echo htmlspecialchars(SITENAME, ENT_QUOTES, 'UTF-8'); ?> | Generado el: <?php echo date('d/m/Y h:i A'); ?> | Soporte: @tallerpro
         </div>
 
     </div>

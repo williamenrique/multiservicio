@@ -131,7 +131,7 @@ if(!empty($ventas)):
 
 <div style="margin-top: 30px; text-align: center; color: #94a3b8; font-size: 8px;">
     Documento generado electronicamente para fines de auditoria tecnica y financiera.<br>
-    Sistema Taller Pro 2.0 - <?php echo date('d/m/Y h:i A'); ?>
+    Sistema <?php echo htmlspecialchars(SITENAME, ENT_QUOTES, 'UTF-8'); ?> - <?php echo date('d/m/Y h:i A'); ?>
 </div>
 </div>
 </body>

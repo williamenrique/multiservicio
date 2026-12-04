@@ -100,6 +100,9 @@ SECCIÓN 2 — INSTALACIÓN EN SERVIDOR LOCAL (XAMPP / WAMP / Laragon)
     3. Instala las tablas desde app/Config/schema.sql.
     4. Solicita los datos de la empresa y crea el usuario administrador.
 
+   El nombre de empresa se guarda en table_company_settings.name y se sincroniza
+   con SITENAME en .env; el login y los documentos usan ese mismo nombre.
+
   La cuenta MySQL debe tener permisos para crear la base de datos y las
   tablas. No configures las credenciales en app/Config/config.php ni
   importes un esquema antiguo manualmente.
@@ -164,13 +167,26 @@ SECCIÓN 2 — INSTALACIÓN EN SERVIDOR LOCAL (XAMPP / WAMP / Laragon)
       https://myaccount.google.com/apppasswords
     - Requiere tener activada la verificación en 2 pasos
 
-2.6 Configurar el servidor Node.js para WhatsApp (opcional)
+2.6 Programar mantenimiento o suspensión
+───────────────────────────────────────
+  En Mantenimiento, deja "Desde" y "Hasta" vacíos para el modo manual.
+  Completa ambos campos para programar el bloqueo en el sistema y el catálogo.
+  Si completas solo "Hasta", el bloqueo comienza de inmediato y termina a esa
+  hora; "Desde" sin "Hasta" no es válido. Al llegar la hora final se restablece
+  automáticamente y la pantalla pública muestra una cuenta regresiva de 10
+  segundos antes de volver a producción.
+  En instalaciones existentes, ejecuta una vez
+  sql/migration_mantenimiento_programado.sql y
+  sql/migration_mantenimiento_bypass_sesion.sql. Las nuevas instalaciones
+  incluyen estos campos desde app/Config/schema.sql.
+
+2.7 Configurar el servidor Node.js para WhatsApp (opcional)
 ───────────────────────────────────────────────────────────
   Ver SECCIÓN 4 más abajo. Si no necesitas WhatsApp, el sistema
   funciona igual — solo mostrará un aviso de que el servidor no
   está disponible.
 
-2.7 Probar la instalación
+2.8 Probar la instalación
 ─────────────────────────
   Abre en el navegador:
     http://multiservicio.test
@@ -206,7 +222,7 @@ SECCIÓN 3 — INSTALACIÓN EN SERVIDOR WEB DE PRODUCCIÓN
      DB_NAME=multiservicio_prod
 
      URLROOT=https://tudominio.com
-     SITENAME=Taller Pro
+     SITENAME="Nombre de la empresa"
      ENVIRONMENT=production
      TIMEZONE=America/Caracas
 

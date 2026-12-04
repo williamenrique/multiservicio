@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo s($titulo); ?> | Taller Pro</title>
+    <title><?php echo s($titulo); ?> | <?php echo s(SITENAME); ?></title>
     <!-- FIX P3-01: Tailwind compilado localmente -->
     <link rel="stylesheet" href="<?php echo URLROOT; ?>/css/tailwind.min.css">
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -224,7 +224,7 @@
 
         <!-- Footer -->
         <div class="pt-6 border-t border-gray-200 text-center">
-            <p class="text-sm text-gray-500">© <?php echo date('Y'); ?> Taller Pro. Todos los derechos reservados.</p>
+            <p class="text-sm text-gray-500">© <?php echo date('Y'); ?> <?php echo s(SITENAME); ?>. Todos los derechos reservados.</p>
             <p class="text-xs text-gray-400 mt-1">Esta es una vista pública del historial del vehículo.</p>
         </div>
     </div>

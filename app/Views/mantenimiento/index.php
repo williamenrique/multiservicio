@@ -7,7 +7,6 @@ $csrfToken = $data['csrf_token'] ?? csrf_token();
 $config = $data['config'] ?? [];
 $emailConfig = $data['email_config'] ?? [];
 $currentIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-$currentUserId = $_SESSION['user_id'] ?? null;
 $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 ?>
 <!DOCTYPE html>
@@ -543,7 +542,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                         </div>
                         <div class="flex-1 min-w-0">
                             <h3 class="text-base font-bold">Modo Mantenimiento</h3>
-                            <p class="text-mut text-sm mt-0.5">Bloquea el sistema excepto tu sesión</p>
+                            <p class="text-mut text-sm mt-0.5">Bloquea el sistema y el catálogo, excepto tu sesión</p>
                         </div>
                         <span id="badgeMantenimiento" class="status-badge surface-box text-mut">INACTIVO</span>
                     </div>
@@ -563,29 +562,54 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             <!-- ============ TAB: MANTENIMIENTO ============ -->
             <div class="tab-panel" data-panel="mantenimiento">
                 <div class="panel-card p-6 mb-6">
-                    <div class="flex items-center justify-between gap-4 mb-5">
+                    <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
                         <div class="pr-2">
                             <h2 class="text-base font-bold uppercase tracking-wide flex items-center gap-2.5">
                                 <i data-lucide="wrench" class="w-5 h-5 text-amber-500"></i> Modo Mantenimiento
                             </h2>
-                            <p class="text-sm text-mut mt-1">Tu usuario e IP actuales quedan excluidos para pruebas.</p>
+                            <p class="text-sm text-mut mt-1">Afecta el sistema y el catálogo. Solo la sesión que lo activa conserva acceso; las demás, incluso administradores, verán mantenimiento.</p>
                         </div>
-                        <label class="ios-switch switch-amber" title="Activar/desactivar">
-                            <input type="checkbox" id="toggleMantenimiento" onchange="toggleMantenimiento(this)">
-                            <span class="ios-slider"></span>
-                        </label>
+                        <div class="flex items-center gap-3">
+                            <button type="button" id="btnResetMantenimientoPanel"
+                                    class="btn-surface px-3 py-2 rounded-lg text-xs font-bold cursor-pointer inline-flex items-center gap-2">
+                                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                                Reiniciar panel
+                            </button>
+                            <label class="ios-switch switch-amber" title="Activar/desactivar">
+                                <input type="checkbox" id="toggleMantenimiento" onchange="toggleMantenimiento(this)">
+                                <span class="ios-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="surface-box rounded-xl p-4 mb-5">
+                        <div class="flex items-center gap-2 mb-3">
+                            <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-500"></i>
+                            <h3 class="text-xs font-bold uppercase tracking-wide">Programación opcional</h3>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label class="text-xs font-bold text-sec">
+                                Desde
+                                <input type="datetime-local" id="inicioMantenimiento" class="input-control w-full mt-1.5 px-3 py-2 text-sm">
+                            </label>
+                            <label class="text-xs font-bold text-sec">
+                                Hasta
+                                <input type="datetime-local" id="finMantenimiento" class="input-control w-full mt-1.5 px-3 py-2 text-sm">
+                            </label>
+                        </div>
+                        <p class="text-xs text-mut mt-2">Hora local del servidor. Completa ambas fechas para programarlo; solo Hasta lo activa de inmediato con vencimiento; deja ambas vacías para modo manual.</p>
+                        <p id="mantenimientoScheduleMigration" class="hidden text-xs text-amber-600 mt-2">Para habilitar la programación, ejecuta sql/migration_mantenimiento_programado.sql.</p>
                     </div>
                     <div id="exclusionInfo" class="hidden mb-5 p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-sm flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-start gap-3">
                             <i data-lucide="shield-check" class="w-5 h-5 mt-0.5 text-emerald-500 shrink-0"></i>
                             <div>
-                                <strong>Exclusión activa:</strong>
-                                Usuario ID <span id="currentUserId" class="font-mono font-bold"></span> e IP <span id="currentIp" class="font-mono font-bold"></span>.
+                                <strong id="exclusionSessionTitle">Acceso de este navegador</strong>
+                                <span id="exclusionSessionMessage">La exclusión se concede únicamente al navegador autorizado; las demás sesiones y equipos quedan bloqueados.</span>
                             </div>
                         </div>
                         <button type="button" id="btnToggleBypass"
                                 class="btn-surface px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer">
-                            Alternar Bypass Sesión
+                            Permitir acceso a este navegador
                         </button>
                     </div>
                     <div id="editorMantenimiento" class="hidden space-y-4 pt-4 border-t" style="border-color: var(--border-color);">
@@ -618,12 +642,30 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                             <h2 class="text-base font-bold uppercase tracking-wide flex items-center gap-2.5">
                                 <i data-lucide="ban" class="w-5 h-5 text-red-500"></i> Suspendido por Pago
                             </h2>
-                            <p class="text-sm text-mut mt-1">Bloqueo total del servicio para todos.</p>
+                            <p class="text-sm text-mut mt-1">Bloqueo del sistema y del catálogo para todos.</p>
                         </div>
                         <label class="ios-switch switch-red" title="Activar/desactivar">
                             <input type="checkbox" id="toggleSuspendido" onchange="toggleSuspendido(this)">
                             <span class="ios-slider"></span>
                         </label>
+                    </div>
+                    <div class="surface-box rounded-xl p-4 mb-5">
+                        <div class="flex items-center gap-2 mb-3">
+                            <i data-lucide="calendar-clock" class="w-4 h-4 text-rose-500"></i>
+                            <h3 class="text-xs font-bold uppercase tracking-wide">Programación opcional</h3>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <label class="text-xs font-bold text-sec">
+                                Desde
+                                <input type="datetime-local" id="inicioSuspendido" class="input-control w-full mt-1.5 px-3 py-2 text-sm">
+                            </label>
+                            <label class="text-xs font-bold text-sec">
+                                Hasta
+                                <input type="datetime-local" id="finSuspendido" class="input-control w-full mt-1.5 px-3 py-2 text-sm">
+                            </label>
+                        </div>
+                        <p class="text-xs text-mut mt-2">Hora local del servidor. Completa ambas fechas para programarlo; solo Hasta lo activa de inmediato con vencimiento; deja ambas vacías para modo manual.</p>
+                        <p id="suspendidoScheduleMigration" class="hidden text-xs text-rose-600 mt-2">Para habilitar la programación, ejecuta sql/migration_mantenimiento_programado.sql.</p>
                     </div>
                     <div id="editorSuspendido" class="hidden space-y-4 pt-4 border-t" style="border-color: var(--border-color);">
                         <div class="flex flex-wrap gap-2">
@@ -1039,8 +1081,6 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     const PANEL_URL = <?php echo json_encode(URLROOT . '/mantenimiento', $jsonFlags); ?>;
     const CSRF_TOKEN = <?php echo json_encode($csrfToken, $jsonFlags); ?>;
     const initialConfig = <?php echo json_encode($config, $jsonFlags); ?>;
-    const currentIp = <?php echo json_encode($currentIp, $jsonFlags); ?>;
-    const currentUserId = <?php echo json_encode($currentUserId, $jsonFlags); ?>;
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -1464,16 +1504,33 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         const mActive = parseInt(config.modo_mantenimiento || 0, 10) === 1;
         toggleMant.checked = mActive;
         updateToggleUI('Mantenimiento', mActive, 'amber', 'wrench');
+        const maintenanceStart = parseScheduleDate(config.inicio_mantenimiento_iso);
+        const maintenancePending = mActive && maintenanceStart && maintenanceStart > Date.now();
+        if (maintenancePending) document.getElementById('badgeMantenimiento').textContent = 'PROGRAMADO';
         const em = document.getElementById('editorMantenimiento');
         if (em) em.classList.toggle('hidden', !mActive);
-        const hasExclusion = Boolean(mActive && (config.ip_excluida_mantenimiento || config.usuario_excluido_mantenimiento || currentUserId));
+        const hasExclusion = Boolean(mActive && !maintenancePending && config.bypass_sesion_activo);
         const ei = document.getElementById('exclusionInfo');
-        if (ei) ei.classList.toggle('hidden', !hasExclusion);
+        if (ei) ei.classList.toggle('hidden', !mActive || Boolean(maintenancePending));
+        const exclusionTitle = document.getElementById('exclusionSessionTitle');
+        if (exclusionTitle) exclusionTitle.textContent = hasExclusion ? 'Este navegador está autorizado:' : 'Este navegador no está autorizado:';
+        const exclusionMessage = document.getElementById('exclusionSessionMessage');
+        if (exclusionMessage) exclusionMessage.textContent = hasExclusion
+            ? ' puede continuar; las demás sesiones y equipos quedan bloqueados.'
+            : ' solo el navegador autorizado puede continuar; las demás sesiones y equipos quedan bloqueados.';
+        const bypassButton = document.getElementById('btnToggleBypass');
+        if (bypassButton) {
+            bypassButton.dataset.enabled = hasExclusion ? 'true' : 'false';
+            bypassButton.textContent = hasExclusion ? 'Revocar acceso de este navegador' : 'Permitir acceso a este navegador';
+        }
 
         const sActive = parseInt(config.modo_suspendido_pago || 0, 10) === 1;
         const ts = document.getElementById('toggleSuspendido');
         if (ts) ts.checked = sActive;
         updateToggleUI('Suspendido', sActive, 'red', 'ban');
+        const suspensionStart = parseScheduleDate(config.inicio_suspendido_pago_iso);
+        const suspensionPending = sActive && suspensionStart && suspensionStart > Date.now();
+        if (suspensionPending) document.getElementById('badgeSuspendido').textContent = 'PROGRAMADO';
         const es = document.getElementById('editorSuspendido');
         if (es) es.classList.toggle('hidden', !sActive);
 
@@ -1482,6 +1539,12 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         if (mActive) newTitle = `[MANTENIMIENTO] ${baseTitle}`;
         else if (sActive) newTitle = `[SUSPENDIDO] ${baseTitle}`;
         document.title = newTitle;
+    }
+
+    function parseScheduleDate(value) {
+        if (!value) return null;
+        const timestamp = new Date(String(value).replace(' ', 'T')).getTime();
+        return Number.isFinite(timestamp) ? timestamp : null;
     }
 
     function updateToggleUI(type, active, color, iconName) {
@@ -1508,9 +1571,22 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     async function toggleMantenimiento(checkbox) {
         const activar = checkbox.checked ? 1 : 0;
         const mensaje = document.getElementById('msgMantenimiento').value || 'El sistema está en mantenimiento. Por favor intente más tarde.';
+        const programado_desde = document.getElementById('inicioMantenimiento').value;
+        const programado_hasta = document.getElementById('finMantenimiento').value;
+        if (activar && programado_desde && !programado_hasta) {
+            notifyToast('Si defines una fecha de inicio, también debes definir la fecha de fin.', 'error');
+            checkbox.checked = false;
+            return;
+        }
         const confirmed = await openConfirmModal(
             activar ? '¿Activar Modo Mantenimiento?' : '¿Desactivar Modo Mantenimiento?',
-            activar ? 'Los demás verán la pantalla de mantenimiento; tu sesión quedará excluida.' : 'El sistema volverá a producción.',
+            activar
+                ? (programado_desde && programado_hasta
+                    ? 'El mantenimiento se activará y finalizará en las fechas indicadas. Afecta el sistema y el catálogo.'
+                    : programado_hasta
+                        ? 'El mantenimiento se activa de inmediato y finalizará en la fecha indicada.'
+                        : 'Los demás verán la pantalla de mantenimiento; tu sesión quedará excluida.')
+                : 'El sistema y el catálogo volverán a producción.',
             activar ? 'Sí, activar' : 'Sí, desactivar',
             activar ? 'btn-modal-amber' : 'btn-modal-success'
         );
@@ -1520,7 +1596,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             const res = await fetch(`${URLROOT}/mantenimiento/toggleMantenimiento`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ activar, mensaje, csrf_token: CSRF_TOKEN })
+                body: JSON.stringify({ activar, mensaje, programado_desde, programado_hasta, csrf_token: CSRF_TOKEN })
             });
             const result = await res.json();
             setLoading(false);
@@ -1530,14 +1606,17 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     }
 
     async function toggleBypassSession() {
+        const button = document.getElementById('btnToggleBypass');
+        const enabled = !button || button.dataset.enabled !== 'true';
         try {
             const res = await fetch(`${URLROOT}/mantenimiento/actionToggleBypass`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ enabled: true, csrf_token: CSRF_TOKEN })
+                body: JSON.stringify({ enabled, csrf_token: CSRF_TOKEN })
             });
             const resp = await res.json();
             notifyToast(resp.message || 'Bypass actualizado', resp.success ? 'success' : 'error');
+            if (resp.success) await loadStatus();
         } catch (e) {
             notifyToast('Error al alternar bypass', 'error');
         }
@@ -1546,9 +1625,22 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     async function toggleSuspendido(checkbox) {
         const activar = checkbox.checked ? 1 : 0;
         const mensaje = document.getElementById('msgSuspendido').value || 'El servicio ha sido suspendido por falta de pago.';
+        const programado_desde = document.getElementById('inicioSuspendido').value;
+        const programado_hasta = document.getElementById('finSuspendido').value;
+        if (activar && programado_desde && !programado_hasta) {
+            notifyToast('Si defines una fecha de inicio, también debes definir la fecha de fin.', 'error');
+            checkbox.checked = false;
+            return;
+        }
         const confirmed = await openConfirmModal(
             activar ? '¿Activar Suspensión?' : '¿Desactivar Suspensión?',
-            activar ? 'Bloqueo general por suspensión.' : 'El servicio volverá a estar disponible.',
+            activar
+                ? (programado_desde && programado_hasta
+                    ? 'La suspensión se activará y finalizará en las fechas indicadas para el sistema y el catálogo.'
+                    : programado_hasta
+                        ? 'La suspensión se activa de inmediato y finalizará en la fecha indicada.'
+                        : 'Bloqueo general por suspensión.')
+                : 'El sistema y el catálogo volverán a estar disponibles.',
             activar ? 'Sí, suspender' : 'Sí, reactivar',
             activar ? 'btn-modal-danger' : 'btn-modal-success'
         );
@@ -1558,7 +1650,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             const res = await fetch(`${URLROOT}/mantenimiento/toggleSuspendido`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ activar, mensaje, csrf_token: CSRF_TOKEN })
+                body: JSON.stringify({ activar, mensaje, programado_desde, programado_hasta, csrf_token: CSRF_TOKEN })
             });
             const result = await res.json();
             setLoading(false);
@@ -1588,8 +1680,28 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         try {
             const res = await fetch(`${URLROOT}/mantenimiento/estado?_t=${Date.now()}`, { cache: 'no-store' });
             const result = await res.json();
-            if (result.success && result.data) renderStatus(result.data);
+            if (result.success && result.data) {
+                renderStatus(result.data);
+                return result.data;
+            }
         } catch (e) {}
+        return null;
+    }
+
+    async function resetMaintenancePanel() {
+        const config = await loadStatus();
+        if (!config) {
+            notifyToast('No se pudo consultar el estado del mantenimiento.', 'error');
+            return;
+        }
+        if (parseInt(config.modo_mantenimiento || 0, 10) === 1) {
+            notifyToast('El mantenimiento sigue activo; no se restablecieron los controles.', 'info');
+            return;
+        }
+
+        document.getElementById('inicioMantenimiento').value = '';
+        document.getElementById('finMantenimiento').value = '';
+        notifyToast('Panel reiniciado: suiche apagado y fechas limpiadas.', 'success');
     }
 
     /* ===================== TABLAS PROTEGIDAS, BACKUPS & GESTIÓN ===================== */
@@ -2977,15 +3089,24 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             return;
         }
 
-        const ipEl = document.getElementById('currentIp');
-        const uidEl = document.getElementById('currentUserId');
-        if (ipEl) ipEl.textContent = currentIp;
-        if (uidEl) uidEl.textContent = currentUserId || 'N/A';
-
         const msgMant = document.getElementById('msgMantenimiento');
         const msgSusp = document.getElementById('msgSuspendido');
         if (msgMant) msgMant.value = initialConfig.mensaje_mantenimiento || '';
         if (msgSusp) msgSusp.value = initialConfig.mensaje_suspendido || '';
+        const scheduleInputs = [
+            ['inicioMantenimiento', initialConfig.inicio_mantenimiento],
+            ['finMantenimiento', initialConfig.fin_mantenimiento],
+            ['inicioSuspendido', initialConfig.inicio_suspendido_pago],
+            ['finSuspendido', initialConfig.fin_suspendido_pago],
+        ];
+        scheduleInputs.forEach(([id, value]) => {
+            const input = document.getElementById(id);
+            if (input && value) input.value = String(value).replace(' ', 'T').slice(0, 16);
+        });
+        if (!initialConfig.programacion_disponible) {
+            document.getElementById('mantenimientoScheduleMigration')?.classList.remove('hidden');
+            document.getElementById('suspendidoScheduleMigration')?.classList.remove('hidden');
+        }
 
         const intervalSel = document.getElementById('monitorIntervalSelect');
         if (intervalSel) {
@@ -3011,6 +3132,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         startMonitor();
 
         document.getElementById('btnToggleMonitor')?.addEventListener('click', toggleMonitor);
+        document.getElementById('btnResetMantenimientoPanel')?.addEventListener('click', resetMaintenancePanel);
         document.getElementById('btnToggleBypass')?.addEventListener('click', toggleBypassSession);
         document.getElementById('btnSaveMsgMantenimiento')?.addEventListener('click', () => saveMessage('mantenimiento'));
         document.getElementById('btnSaveMsgSuspendido')?.addEventListener('click', () => saveMessage('suspendido'));
