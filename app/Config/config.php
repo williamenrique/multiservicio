@@ -1,7 +1,8 @@
 <?php
 /**
  * CONFIGURACIÓN GLOBAL DEL SISTEMA
- * Lee la configuración únicamente desde el archivo .env del proyecto.
+ * Lee las constantes de ejecución desde .env; el correo también se refleja
+ * en table_config_email, pero .env sigue siendo su fuente activa.
  */
 
 // ============================================================================
@@ -74,7 +75,8 @@ if (ENVIRONMENT == 'development') {
 }
 
 // Zona horaria
-date_default_timezone_set($__get('TIMEZONE', 'America/Caracas'));
+if (!defined('TIMEZONE')) define('TIMEZONE', $__get('TIMEZONE', 'America/Caracas'));
+date_default_timezone_set(TIMEZONE);
 
 // Email
 if (!defined('MAIL_HOST')) define('MAIL_HOST', $__get('MAIL_HOST'));

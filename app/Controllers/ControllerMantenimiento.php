@@ -128,9 +128,25 @@ class ControllerMantenimiento extends Controller {
         ];
     }
 
+    private function getEmailPasswordFromDatabase(): string {
+        try {
+            $statement = $this->pdo()->query('SELECT `smtp_password` FROM `table_config_email` WHERE `id` = 1 LIMIT 1');
+            if ($statement === false) {
+                throw new RuntimeException('No se pudo consultar la contraseña de correo guardada.');
+            }
+            $password = $statement->fetchColumn();
+            return is_string($password) ? $password : '';
+        } catch (PDOException $e) {
+            if ($e->getCode() === '42S02') {
+                return '';
+            }
+            throw $e;
+        }
+    }
+
     private function getEmailConfigForForm(): array {
         $config = $this->getEmailConfigFromEnv();
-        $passwordSet = $config['smtp_password'] !== '';
+        $passwordSet = $config['smtp_password'] !== '' || $this->getEmailPasswordFromDatabase() !== '';
         unset($config['smtp_password']);
         $config['password_set'] = $passwordSet;
         return $config;
@@ -374,6 +390,10 @@ class ControllerMantenimiento extends Controller {
 
         try {
             $stored = $this->getEmailConfigFromEnv();
+            $passwordInput = $input['smtp_password'] ?? '';
+            if ($passwordInput === '' && $stored['smtp_password'] === '') {
+                $stored['smtp_password'] = $this->getEmailPasswordFromDatabase();
+            }
             $config = $this->validateEmailConfigInput($input, $stored);
             $this->persistEmailConfig($config);
             logAction('MANTENIMIENTO', 'CONFIG_EMAIL', 'Configuración SMTP actualizada.');
@@ -387,6 +407,17 @@ class ControllerMantenimiento extends Controller {
             ]);
         } catch (InvalidArgumentException $e) {
             return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (PDOException $e) {
+            if ($e->getCode() === '42S02') {
+                return $this->jsonResponse([
+                    'success' => false,
+                    'message' => 'Falta la tabla table_config_email. Ejecuta sql/migration_email_config.sql y vuelve a guardar.',
+                ], 500);
+            }
+            return $this->jsonResponse([
+                'success' => false,
+                'message' => 'No se pudo guardar la configuración en la base de datos: ' . $e->getMessage(),
+            ], 500);
         } catch (Throwable $e) {
             return $this->jsonResponse([
                 'success' => false,

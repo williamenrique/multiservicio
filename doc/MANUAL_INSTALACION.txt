@@ -148,9 +148,12 @@ SECCIÓN 2 — INSTALACIÓN EN SERVIDOR LOCAL (XAMPP / WAMP / Laragon)
 ─────────────────────────────
   Configura el correo desde Mantenimiento > Correo. MAIL_HOST, MAIL_PORT,
   MAIL_USERNAME, MAIL_PASSWORD, MAIL_ENCRYPTION, MAIL_FROM_ADDRESS,
-  MAIL_FROM_NAME y MAIL_ADMIN se guardan únicamente en el .env de la raíz.
-  El servicio de correo y las pruebas SMTP leen ese mismo archivo; no se
-  guardan credenciales SMTP en la base de datos ni en config.php.
+  MAIL_FROM_NAME y MAIL_ADMIN se guardan en el .env de la raíz y se
+  sincronizan con table_config_email. El servicio de correo y las pruebas
+  SMTP leen las constantes cargadas desde .env; la tabla es una copia
+  persistente de la configuración. Las instalaciones nuevas crean la tabla
+  desde app/Config/schema.sql. En bases existentes, ejecuta una vez
+  sql/migration_email_config.sql.
 
   Para comprobar la entrega, usa "Enviar prueba" con una dirección que
   puedas revisar.
