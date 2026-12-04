@@ -214,10 +214,19 @@ class ControllerSetup extends Controller {
             return $this->jsonResponse(['ok' => false, 'message' => 'Método no permitido.'], 405);
         }
 
+        $startedAt = microtime(true);
+        logSystemEvent('INFO', 'MIGRACION', 'Instalación de schema.sql iniciada.', [
+            'ARCHIVO' => 'schema.sql',
+        ]);
         try {
             $migrator = new Migrator();
             $log = $migrator->ejecutarPendientes();
         } catch (Throwable $e) {
+            logSystemEvent('ERROR', 'MIGRACION', 'No se pudo completar la instalación de schema.sql.', [
+                'ARCHIVO' => 'schema.sql',
+                'ERROR' => $e->getMessage(),
+                'DURACION_MS' => number_format((microtime(true) - $startedAt) * 1000, 2, '.', ''),
+            ]);
             return $this->jsonResponse([
                 'ok' => false, 
                 'message' => 'No se pudo instalar: ' . $e->getMessage()
@@ -226,6 +235,12 @@ class ControllerSetup extends Controller {
 
         $errCount = count(array_filter($log, fn($l) => !$l['ok']));
         if ($errCount > 0) {
+            logSystemEvent('ERROR', 'MIGRACION', 'Instalación de schema.sql finalizada con errores.', [
+                'ARCHIVO' => 'schema.sql',
+                'RESULTADOS' => count($log),
+                'ERRORES' => $errCount,
+                'DURACION_MS' => number_format((microtime(true) - $startedAt) * 1000, 2, '.', ''),
+            ]);
             return $this->jsonResponse([
                 'ok' => false,
                 'message' => "Hubo {$errCount} error(es) al crear las tablas.",
@@ -233,6 +248,11 @@ class ControllerSetup extends Controller {
             ], 500);
         }
 
+        logSystemEvent('INFO', 'MIGRACION', 'schema.sql ejecutado correctamente.', [
+            'ARCHIVO' => 'schema.sql',
+            'RESULTADOS' => count($log),
+            'DURACION_MS' => number_format((microtime(true) - $startedAt) * 1000, 2, '.', ''),
+        ]);
         return $this->jsonResponse([
             'ok' => true,
             'message' => 'Base de datos instalada correctamente.',

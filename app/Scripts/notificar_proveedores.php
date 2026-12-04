@@ -19,6 +19,13 @@ require_once __DIR__ . '/../../app/Helpers/helpers.php';
 require_once __DIR__ . '/../Core/Database.php';
 require_once __DIR__ . '/../../vendor/autoload.php';
 
+registerSystemErrorHandler();
+registerSystemFatalErrorHandler('WORKER');
+logSystemEvent('INFO', 'WORKER', 'Proceso de notificación de proveedores iniciado.', [
+    'SCRIPT' => basename(__FILE__),
+    'SAPI' => PHP_SAPI,
+]);
+
 // Autoload personalizado (mismo que en index.php)
 spl_autoload_register(function ($className) {
     $prefixes = [
@@ -46,9 +53,17 @@ $recordHeartbeat = static function(string $state): void {
         \App\Services\WorkerHeartbeat::record($state);
     } catch (Throwable $e) {
         error_log('notificar_proveedores.php: No se pudo registrar el latido: ' . $e->getMessage());
+        logSystemEvent('ERROR', 'WORKER', 'No se pudo registrar el latido del proceso.', [
+            'SCRIPT' => basename(__FILE__),
+            'ERROR' => $e->getMessage(),
+        ]);
     }
 };
 $finish = static function(int $exitCode) use ($recordHeartbeat): void {
+    logSystemEvent($exitCode === 0 ? 'INFO' : 'ERROR', 'WORKER', 'Proceso finalizado.', [
+        'SCRIPT' => basename(__FILE__),
+        'EXIT_CODE' => $exitCode,
+    ]);
     $recordHeartbeat($exitCode === 0 ? 'ok' : 'error');
     exit($exitCode);
 };
@@ -66,6 +81,10 @@ try {
     $proveedores = $modelProveedor->listarDeudas();
 } catch (Exception $e) {
     error_log("notificar_proveedores.php: Error al consultar deudas: " . $e->getMessage());
+    logSystemEvent('ERROR', 'WORKER', 'Error al consultar deudas de proveedores.', [
+        'SCRIPT' => basename(__FILE__),
+        'ERROR' => $e->getMessage(),
+    ]);
     if (php_sapi_name() === 'cli') {
         echo "Error: " . $e->getMessage() . "\n";
     } else {
@@ -76,6 +95,9 @@ try {
 }
 
 if (empty($proveedores)) {
+    logSystemEvent('INFO', 'WORKER', 'No hay proveedores con deudas pendientes.', [
+        'SCRIPT' => basename(__FILE__),
+    ]);
     if (php_sapi_name() === 'cli') {
         echo "No hay proveedores con deudas pendientes.\n";
     } else {
@@ -112,6 +134,10 @@ foreach ($proveedores as $prov) {
 }
 
 if (empty($proveedoresFiltrados)) {
+    logSystemEvent('INFO', 'WORKER', 'No hay vencimientos dentro del período revisado.', [
+        'SCRIPT' => basename(__FILE__),
+        'DIAS_LIMITE' => $diasLimite,
+    ]);
     if (php_sapi_name() === 'cli') {
         echo "No hay proveedores con vencimiento en los próximos {$diasLimite} días.\n";
     } else {
@@ -127,6 +153,10 @@ try {
 
     if ($resultado) {
         $msg = "Alerta enviada correctamente. " . count($proveedoresFiltrados) . " proveedor(es) notificado(s).";
+        logSystemEvent('INFO', 'WORKER', $msg, [
+            'SCRIPT' => basename(__FILE__),
+            'PROVEEDORES_NOTIFICADOS' => count($proveedoresFiltrados),
+        ]);
         if (php_sapi_name() === 'cli') {
             echo $msg . "\n";
         } else {
@@ -135,6 +165,10 @@ try {
         $finish(0);
     } else {
         $msg = "Error al enviar el correo de alerta.";
+        logSystemEvent('ERROR', 'WORKER', $msg, [
+            'SCRIPT' => basename(__FILE__),
+            'PROVEEDORES' => count($proveedoresFiltrados),
+        ]);
         if (php_sapi_name() === 'cli') {
             echo $msg . "\n";
         } else {
@@ -145,6 +179,10 @@ try {
     }
 } catch (Exception $e) {
     error_log("notificar_proveedores.php: Error al enviar correo: " . $e->getMessage());
+    logSystemEvent('ERROR', 'WORKER', 'Error al enviar el correo de alerta.', [
+        'SCRIPT' => basename(__FILE__),
+        'ERROR' => $e->getMessage(),
+    ]);
     if (php_sapi_name() === 'cli') {
         echo "Error: " . $e->getMessage() . "\n";
     } else {

@@ -1947,6 +1947,7 @@ class ControllerMantenimiento extends Controller {
 
     private function isProtected($rel) {
         $rel = ltrim(str_replace('\\', '/', (string)$rel), '/');
+        if (preg_match('#^assets/uploads/logs/backups(?:/|$)#i', $rel)) return true;
         if (preg_match('#(^|/)\.env(?:\.[^/]*)?$#i', $rel)) return true;
         foreach (self::PROTECTED_DIRS as $p) {
             if ($rel === $p || strpos($rel, $p . '/') === 0) return true;
@@ -2042,6 +2043,239 @@ class ControllerMantenimiento extends Controller {
         return $this->jsonResponse(['success' => true, 'data' => $files]);
     }
 
+    private function isLogBackupName($name) {
+        return is_string($name)
+            && preg_match('/^[A-Za-z0-9_-]+__backup_\d{8}_\d{6}_[a-f0-9]{8}\.log$/D', $name) === 1;
+    }
+
+    private function createLogBackup($sourcePath, $truncateSource = false) {
+        $relative = ltrim(str_replace('\\', '/', trim((string)$sourcePath)), '/');
+        if (strpos($relative, 'logs/') === 0) {
+            $relative = substr($relative, 5);
+        }
+        if ($relative === '' || $relative === '.' || $relative === '..' || strpos($relative, '/') !== false
+            || strpos($relative, "\0") !== false || $relative === 'backups' || basename($relative) !== $relative) {
+            throw new InvalidArgumentException('Archivo de log no válido.');
+        }
+
+        $logDir = dirname(APPROOT) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR;
+        $sourceCandidate = $logDir . $relative;
+        if (is_link($sourceCandidate)) {
+            throw new InvalidArgumentException('Archivo de log no válido.');
+        }
+        $sourceAbsolute = $this->safePath($relative, $logDir);
+        if (!is_file($sourceAbsolute)) {
+            throw new RuntimeException('El archivo de log no existe.');
+        }
+
+        $backupDir = $logDir . 'backups' . DIRECTORY_SEPARATOR;
+        if (is_link($backupDir)) {
+            throw new RuntimeException('No se puede acceder a la carpeta de respaldos.');
+        }
+        if (!is_dir($backupDir) && !@mkdir($backupDir, 0755, true) && !is_dir($backupDir)) {
+            throw new RuntimeException('No se pudo crear la carpeta de respaldos.');
+        }
+
+        $sourceHandle = @fopen($sourceAbsolute, $truncateSource ? 'r+b' : 'rb');
+        if ($sourceHandle === false) {
+            throw new RuntimeException('No se pudo abrir el archivo de log.');
+        }
+
+        $backupHandle = null;
+        $backupAbsolute = null;
+        $locked = false;
+        $backupComplete = false;
+
+        try {
+            if (!flock($sourceHandle, LOCK_EX)) {
+                throw new RuntimeException('No se pudo bloquear el archivo de log.');
+            }
+            $locked = true;
+
+            $stat = fstat($sourceHandle);
+            if ($stat === false) {
+                throw new RuntimeException('No se pudo consultar el archivo de log.');
+            }
+            $size = (int)$stat['size'];
+            if ($size === 0) {
+                if ($truncateSource) {
+                    return ['name' => null, 'source' => basename($sourceAbsolute), 'size' => 0];
+                }
+                throw new InvalidArgumentException('El log está vacío; no hay contenido que respaldar.');
+            }
+
+            $sourceStem = preg_replace('/[^A-Za-z0-9_-]+/', '_', pathinfo(basename($sourceAbsolute), PATHINFO_FILENAME));
+            if ($sourceStem === '') {
+                $sourceStem = 'log';
+            }
+            $backupName = $sourceStem . '__backup_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.log';
+            $backupAbsolute = $backupDir . $backupName;
+            $backupHandle = @fopen($backupAbsolute, 'xb');
+            if ($backupHandle === false) {
+                $backupHandle = null;
+                throw new RuntimeException('No se pudo crear el archivo de respaldo.');
+            }
+
+            rewind($sourceHandle);
+            $copied = stream_copy_to_stream($sourceHandle, $backupHandle);
+            if ($copied === false || $copied !== $size || !fflush($backupHandle)) {
+                throw new RuntimeException('No se pudo completar el respaldo del log.');
+            }
+            if (!fclose($backupHandle)) {
+                $backupHandle = null;
+                throw new RuntimeException('No se pudo guardar el respaldo del log.');
+            }
+            $backupHandle = null;
+            $backupComplete = true;
+
+            if ($truncateSource && (!ftruncate($sourceHandle, 0) || !fflush($sourceHandle))) {
+                throw new RuntimeException('El respaldo se creó, pero no se pudo limpiar el log.');
+            }
+
+            return [
+                'name' => $backupName,
+                'source' => basename($sourceAbsolute),
+                'size' => $size,
+            ];
+        } catch (Throwable $e) {
+            if (!$backupComplete && $backupAbsolute !== null && is_file($backupAbsolute)) {
+                @unlink($backupAbsolute);
+            }
+            throw $e;
+        } finally {
+            if (is_resource($backupHandle)) {
+                fclose($backupHandle);
+            }
+            if ($locked) {
+                flock($sourceHandle, LOCK_UN);
+            }
+            fclose($sourceHandle);
+        }
+    }
+
+    public function actionListLogBackups() {
+        $authError = $this->requireAdmin();
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        $logDir = dirname(APPROOT) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR;
+        $backupDir = $logDir . 'backups' . DIRECTORY_SEPARATOR;
+        if (is_link($backupDir)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No se puede acceder a la carpeta de respaldos.'], 500);
+        }
+        if (!is_dir($backupDir)) {
+            return $this->jsonResponse(['success' => true, 'data' => []]);
+        }
+
+        $items = @scandir($backupDir);
+        if ($items === false) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No se pudieron leer los respaldos.'], 500);
+        }
+
+        $backups = [];
+        foreach ($items as $item) {
+            if (!$this->isLogBackupName($item)) continue;
+            $candidate = $backupDir . $item;
+            if (is_link($candidate) || !is_file($candidate)) continue;
+            $absolute = $this->safePath($item, $backupDir);
+            $stat = @stat($absolute);
+            if ($stat === false) {
+                return $this->jsonResponse(['success' => false, 'message' => 'No se pudo consultar un archivo de respaldo.'], 500);
+            }
+            $marker = strpos($item, '__backup_');
+            $backups[] = [
+                'name' => $item,
+                'source' => $marker === false ? '' : substr($item, 0, $marker),
+                'size' => (int)$stat['size'],
+                'size_human' => $this->formatBytes((float)$stat['size']),
+                'modified' => date('Y-m-d H:i:s', $stat['mtime']),
+            ];
+        }
+        usort($backups, fn($a, $b) => strtotime($b['modified']) - strtotime($a['modified']));
+
+        return $this->jsonResponse(['success' => true, 'data' => $backups]);
+    }
+
+    public function actionCreateLogBackup() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        try {
+            $backup = $this->createLogBackup($input['path'] ?? '');
+            logAction('MANTENIMIENTO', 'RESPALDAR_LOG', "Respaldo creado de {$backup['source']}: {$backup['name']}");
+            return $this->jsonResponse([
+                'success' => true,
+                'message' => 'Respaldo creado correctamente.',
+                'data' => $backup,
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 400);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function actionDownloadLogBackup() {
+        $authError = $this->requireAdmin();
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        $filename = (string)($_GET['file'] ?? '');
+        if (!$this->isLogBackupName($filename)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Respaldo no válido.'], 400);
+        }
+
+        $logDir = dirname(APPROOT) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR;
+        $backupDir = $logDir . 'backups' . DIRECTORY_SEPARATOR;
+        if (is_link($backupDir) || !is_dir($backupDir)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'El respaldo no existe.'], 404);
+        }
+        $candidate = $backupDir . $filename;
+        if (is_link($candidate)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Respaldo no válido.'], 400);
+        }
+        $absolute = $this->safePath($filename, $backupDir);
+        if (!is_file($absolute)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'El respaldo no existe.'], 404);
+        }
+
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Length: ' . filesize($absolute));
+        readfile($absolute);
+        exit;
+    }
+
+    public function actionDeleteLogBackup() {
+        $input = $this->getRequestInput();
+        $authError = $this->requireAdminPost($input);
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        $filename = (string)($input['file'] ?? '');
+        if (!$this->isLogBackupName($filename)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Respaldo no válido.'], 400);
+        }
+
+        $logDir = dirname(APPROOT) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR;
+        $backupDir = $logDir . 'backups' . DIRECTORY_SEPARATOR;
+        if (is_link($backupDir) || !is_dir($backupDir)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'El respaldo no existe.'], 404);
+        }
+        $candidate = $backupDir . $filename;
+        if (is_link($candidate)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Respaldo no válido.'], 400);
+        }
+        $absolute = $this->safePath($filename, $backupDir);
+        if (!is_file($absolute)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'El respaldo no existe.'], 404);
+        }
+        if (!@unlink($absolute)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'No se pudo eliminar el respaldo.'], 500);
+        }
+
+        logAction('MANTENIMIENTO', 'ELIMINAR_RESPALDO_LOG', "Respaldo eliminado: {$filename}");
+        return $this->jsonResponse(['success' => true, 'message' => 'Respaldo eliminado correctamente.']);
+    }
+
     public function actionReadLog() {
         $authError = $this->requireAdmin();
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
@@ -2066,9 +2300,16 @@ class ControllerMantenimiento extends Controller {
         }
 
         $lines = array_slice($lines, -$limit);
-        usort($lines, fn($a, $b) => $this->parseLogTimestamp($b) <=> $this->parseLogTimestamp($a));
+        $size = (int)filesize($abs);
 
-        return $this->jsonResponse(['success' => true, 'data' => $lines, 'path' => $rel, 'file' => basename($abs)]);
+        return $this->jsonResponse([
+            'success' => true,
+            'data' => $lines,
+            'path' => $rel,
+            'file' => basename($abs),
+            'size' => $size,
+            'size_human' => $this->formatBytes((float)$size),
+        ]);
     }
 
     private function parseMemoryLimit($limit) {
@@ -2121,9 +2362,16 @@ class ControllerMantenimiento extends Controller {
         }
 
         $lines = array_slice($lines, -$limit);
-        usort($lines, fn($a, $b) => $this->parseLogTimestamp($b) <=> $this->parseLogTimestamp($a));
+        $size = (int)filesize($abs);
 
-        return $this->jsonResponse(['success' => true, 'data' => $lines, 'path' => 'logs/' . $latestFile, 'file' => $latestFile]);
+        return $this->jsonResponse([
+            'success' => true,
+            'data' => $lines,
+            'path' => 'logs/' . $latestFile,
+            'file' => $latestFile,
+            'size' => $size,
+            'size_human' => $this->formatBytes((float)$size),
+        ]);
     }
 
     public function actionClearLog() {
@@ -2133,25 +2381,27 @@ class ControllerMantenimiento extends Controller {
 
         $rel = trim((string)($input['path'] ?? ''));
         if ($rel === '') {
-            return $this->jsonResponse(['success' => false, 'message' => 'Archivo no válido.']);
+            return $this->jsonResponse(['success' => false, 'message' => 'Archivo no válido.'], 400);
         }
 
-        $relNorm = ltrim(str_replace('\\', '/', $rel), '/');
-        if (strpos($relNorm, 'logs/') === 0) {
-            $relNorm = substr($relNorm, 5);
-        }
+        try {
+            $backup = $this->createLogBackup($rel, true);
+            if ($backup['name'] === null) {
+                logAction('MANTENIMIENTO', 'LIMPIAR_LOG', "El log {$backup['source']} ya estaba vacío.");
+                return $this->jsonResponse(['success' => true, 'message' => 'El log ya estaba vacío; no fue necesario crear un respaldo.']);
+            }
 
-        $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
-        $abs = $this->safePath($relNorm, $logDir);
-
-        if (!is_file($abs)) {
-            return $this->jsonResponse(['success' => false, 'message' => 'El archivo no existe.']);
+            logAction('MANTENIMIENTO', 'LIMPIAR_LOG', "Log {$backup['source']} limpiado. Respaldo: {$backup['name']}");
+            return $this->jsonResponse([
+                'success' => true,
+                'message' => "Log limpiado. Respaldo creado: {$backup['name']}",
+                'backup' => $backup['name'],
+            ]);
+        } catch (InvalidArgumentException $e) {
+            return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 400);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
         }
-
-        if (@file_put_contents($abs, '') !== false) {
-            return $this->jsonResponse(['success' => true, 'message' => 'Log limpiado correctamente.']);
-        }
-        return $this->jsonResponse(['success' => false, 'message' => 'No se pudo limpiar el log.']);
     }
 
     public function actionExportLog() {
@@ -2203,20 +2453,6 @@ class ControllerMantenimiento extends Controller {
         }
 
         return $this->jsonResponse(['success' => true, 'message' => "Se eliminaron $deleted archivos de log."]);
-    }
-
-    private function parseLogTimestamp($line) {
-        if (!preg_match('/\[([^\]]+)\]/', trim((string)$line), $m)) {
-            return 0;
-        }
-        $dt = DateTime::createFromFormat('Y-m-d H:i:s', $m[1]);
-        if (!$dt) {
-            $dt = DateTime::createFromFormat('Y-m-d H:i', $m[1]);
-        }
-        if (!$dt) {
-            $dt = @new DateTime($m[1]);
-        }
-        return $dt ? $dt->getTimestamp() : 0;
     }
 
     private function formatBytes($bytes, $precision = 2) {

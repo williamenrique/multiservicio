@@ -166,6 +166,116 @@ function detectarTipoCliente() {
     return 'WEB';
 }
 
+function logSystemEvent($level, $context, $message, array $details = []) {
+    try {
+        $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
+        if (!is_dir($logDir) && !@mkdir($logDir, 0777, true) && !is_dir($logDir)) {
+            throw new RuntimeException('No se pudo crear el directorio de logs.');
+        }
+
+        $singleLine = static function ($value) {
+            return trim(str_replace(["\r", "\n"], ' ', (string)$value));
+        };
+        $level = strtoupper($singleLine($level));
+        if (!in_array($level, ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'EXCEPTION', 'CRITICAL'], true)) {
+            $level = 'INFO';
+        }
+
+        $requestUri = (string)($_SERVER['REQUEST_URI'] ?? '');
+        $uri = parse_url($requestUri, PHP_URL_PATH);
+        if (!is_string($uri) || $uri === '') {
+            $uri = '/' . trim((string)($_GET['url'] ?? ''), '/');
+        }
+
+        $fields = [
+            'Usuario' => $_SESSION['user_nick'] ?? '-',
+            'IP' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
+            'URI' => $uri,
+            'Mensaje' => $message,
+            'REQUEST_URI' => $uri,
+            'SCRIPT_NAME' => $_SERVER['SCRIPT_NAME'] ?? '/index.php',
+            'URLROOT' => defined('URLROOT') ? URLROOT : '',
+            'METHOD' => $_SERVER['REQUEST_METHOD'] ?? '',
+        ];
+        foreach ($details as $key => $value) {
+            $key = preg_replace('/[^A-Z0-9_]/', '_', strtoupper((string)$key));
+            if ($key !== '' && !array_key_exists($key, $fields)) {
+                $fields[$key] = $value;
+            }
+        }
+
+        $lines = [
+            '============================================================',
+            sprintf(
+                '[%s] [%s] [%s]',
+                date('Y-m-d H:i:s'),
+                $level,
+                $singleLine(mb_strtoupper($context, 'UTF-8'))
+            ),
+        ];
+
+        if (array_key_exists('Usuario', $fields) && array_key_exists('IP', $fields)) {
+            $lines[] = 'Usuario: ' . $singleLine($fields['Usuario']) . ' | IP: ' . $singleLine($fields['IP']);
+            unset($fields['Usuario'], $fields['IP']);
+        }
+        foreach ($fields as $key => $value) {
+            $lines[] = $singleLine($key) . ': ' . $singleLine($value);
+        }
+        $lines[] = '------------------------------------------------------------';
+
+        $logFile = $logDir . 'audit_' . date('Y-m-d') . '.log';
+        if (@file_put_contents($logFile, implode("\n", $lines) . "\n", FILE_APPEND | LOCK_EX) === false) {
+            throw new RuntimeException('No se pudo escribir el archivo de log.');
+        }
+    } catch (Throwable $e) {
+        error_log('logSystemEvent falló: ' . $e->getMessage());
+    }
+}
+
+function registerSystemErrorHandler($context = 'PHP') {
+    set_error_handler(static function ($severity, $message, $file, $line) use ($context) {
+        if (!(error_reporting() & $severity)) {
+            return false;
+        }
+
+        if (in_array($severity, [E_USER_ERROR, E_RECOVERABLE_ERROR], true)) {
+            return false;
+        }
+
+        $warningLevels = [
+            E_WARNING,
+            E_USER_WARNING,
+            E_NOTICE,
+            E_USER_NOTICE,
+            E_DEPRECATED,
+            E_USER_DEPRECATED,
+            E_STRICT,
+            E_CORE_WARNING,
+            E_COMPILE_WARNING,
+        ];
+        $level = in_array($severity, $warningLevels, true) ? 'WARNING' : 'ERROR';
+        logSystemEvent($level, $context, $message, [
+            'ARCHIVO' => $file,
+            'LINEA' => $line,
+        ]);
+
+        return false;
+    });
+}
+
+function registerSystemFatalErrorHandler($context = 'PHP') {
+    register_shutdown_function(static function () use ($context) {
+        $lastError = error_get_last();
+        $fatalLevels = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR];
+        if ($lastError && in_array($lastError['type'], $fatalLevels, true)) {
+            logSystemEvent('ERROR', $context, $lastError['message'], [
+                'ARCHIVO' => $lastError['file'],
+                'LINEA' => $lastError['line'],
+            ]);
+        }
+    });
+}
+
 function logAction($modulo, $accion, $descripcion = '') {
     try {
         $db = Database::getInstance();
@@ -179,27 +289,15 @@ function logAction($modulo, $accion, $descripcion = '') {
         $db->execute();
     } catch (Throwable $e) {
         error_log("logAction falló: " . $e->getMessage());
+        logSystemEvent('ERROR', 'AUDITORIA', 'No se pudo registrar la acción de auditoría.', [
+            'MODULO' => $modulo,
+            'ACCION' => $accion,
+            'ERROR' => $e->getMessage(),
+        ]);
     }
-    
-    // También escribir a archivo de log
-    try {
-        $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
-        if (!is_dir($logDir)) {
-            @mkdir($logDir, 0777, true);
-        }
-        $logFile = $logDir . 'audit_' . date('Y-m-d') . '.log';
-        $user = $_SESSION['user_nick'] ?? 'Sistema';
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-        $line = sprintf("[%s] [%s] [%s] [%s] %s - IP: %s\n",
-            date('Y-m-d H:i:s'),
-            mb_strtoupper($modulo, 'UTF-8'),
-            mb_strtoupper($accion, 'UTF-8'),
-            $user,
-            $descripcion,
-            $ip
-        );
-        @file_put_contents($logFile, $line, FILE_APPEND | LOCK_EX);
-    } catch (Throwable $e) {
-        // Silencioso - no romper el flujo principal
-    }
+
+    $module = mb_strtoupper($modulo, 'UTF-8');
+    $action = mb_strtoupper($accion, 'UTF-8');
+    $description = trim(str_replace(["\r", "\n"], ' ', (string)$descripcion));
+    logSystemEvent('INFO', $module, $action . ($description !== '' ? ': ' . $description : ''));
 }

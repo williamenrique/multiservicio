@@ -148,9 +148,13 @@ return [
 
     // Gestión de Logs
     'mantenimiento/actionListLogs'       => 'Mantenimiento@actionListLogs',
+    'mantenimiento/actionListLogBackups' => 'Mantenimiento@actionListLogBackups',
     'mantenimiento/actionReadLog'        => 'Mantenimiento@actionReadLog',
     'mantenimiento/actionReadLatestLog'  => 'Mantenimiento@actionReadLatestLog',
     'mantenimiento/actionClearLog'       => 'Mantenimiento@actionClearLog',
     'mantenimiento/actionExportLog'      => 'Mantenimiento@actionExportLog',
+    'mantenimiento/actionCreateLogBackup' => 'Mantenimiento@actionCreateLogBackup',
+    'mantenimiento/actionDownloadLogBackup' => 'Mantenimiento@actionDownloadLogBackup',
+    'mantenimiento/actionDeleteLogBackup' => 'Mantenimiento@actionDeleteLogBackup',
     'mantenimiento/actionClearAllLogs'   => 'Mantenimiento@actionClearAllLogs',
 ];

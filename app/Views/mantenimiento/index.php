@@ -245,7 +245,22 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         .scroll-area::-webkit-scrollbar { width: 6px; }
         .scroll-area::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
 
-        .log-line { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.6; padding: 5px 12px; border-bottom: 1px solid rgba(255,255,255,.06); white-space: pre-wrap; word-break: break-all; }
+        .log-entry { border-bottom: 1px solid rgba(148,163,184,.14); }
+        .log-entry:last-child { border-bottom: 0; }
+        .log-entry summary { cursor: pointer; list-style: none; }
+        .log-entry summary::-webkit-details-marker { display: none; }
+        .log-entry summary:focus-visible { outline: 2px solid #3b82f6; outline-offset: -2px; }
+        .log-entry[open] summary i { transform: rotate(180deg); }
+        .log-entry pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .log-level-badge {
+            display: inline-flex; min-width: 76px; flex-shrink: 0; align-items: center; justify-content: center;
+            border: 1px solid transparent; border-radius: 9999px; padding: 2px 8px;
+            font-size: 10px; font-weight: 800; letter-spacing: .04em;
+        }
+        .log-level-info { color: #ddd6fe; background: rgba(91, 33, 182, .45); border-color: rgba(167, 139, 250, .55); }
+        .log-level-warning { color: #fde68a; background: rgba(146, 64, 14, .48); border-color: rgba(251, 191, 36, .65); }
+        .log-level-error { color: #fecaca; background: rgba(153, 27, 27, .5); border-color: rgba(248, 113, 113, .7); }
+        .log-level-debug { color: #cbd5e1; background: rgba(71, 85, 105, .48); border-color: rgba(148, 163, 184, .55); }
 
         .metric-card {
             background: var(--bg-subtle); border: 1px solid var(--border-color);
@@ -865,11 +880,14 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             <div class="tab-panel" data-panel="logs">
                 <div class="panel-card p-6">
                     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4">
-                        <div>
+                        <div class="min-w-0">
                             <h2 class="text-sm font-bold uppercase tracking-wide flex items-center gap-2.5">
                                 <i data-lucide="file-text" class="w-5 h-5 text-indigo-500"></i> Logs del Sistema
-                                <span id="logFileLabel" class="text-xs font-normal text-mut normal-case tracking-normal"></span>
                             </h2>
+                            <p class="mt-1 flex flex-wrap items-baseline gap-x-1 text-xs text-mut">
+                                <span>Archivo:</span>
+                                <span id="logFileLabel" class="break-all font-mono text-sec"></span>
+                            </p>
                         </div>
                         <div class="flex gap-2 flex-wrap items-center">
                             <select id="logFileSelect" class="input-control px-3 py-2 text-xs font-semibold">
@@ -900,16 +918,39 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                                     class="px-4 py-2 rounded-lg uppercase text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
                                 <i data-lucide="download" class="w-4 h-4"></i> Exportar
                             </button>
+                            <button type="button" id="btnCreateLogBackup"
+                                    class="px-4 py-2 rounded-lg uppercase text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
+                                <i data-lucide="archive" class="w-4 h-4"></i> Respaldar
+                            </button>
                             <button type="button" id="btnClearLog"
                                     class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-4 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer shadow-sm">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i> Limpiar
                             </button>
                         </div>
                     </div>
-                    <div class="surface-box rounded-xl scroll-area p-3" id="logViewer"
+                    <div class="surface-box rounded-xl scroll-area" id="logViewer"
                          style="background-color: var(--log-console); max-height: 600px;">
                         <div class="text-mut text-center py-10 text-sm">Cargando log...</div>
                     </div>
+                    <p id="logEntriesCount" class="mt-2 text-xs text-mut"></p>
+
+                    <section class="surface-box rounded-xl mt-6 overflow-hidden" aria-labelledby="logBackupsHeading">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border-b" style="border-color: var(--border-color);">
+                            <div>
+                                <h3 id="logBackupsHeading" class="text-xs font-bold uppercase tracking-wide flex items-center gap-2">
+                                    <i data-lucide="archive" class="w-4 h-4 text-indigo-500"></i> Respaldos de logs
+                                </h3>
+                                <p class="mt-1 text-xs text-mut">Descarga o elimina los respaldos guardados en la carpeta de logs.</p>
+                            </div>
+                            <button type="button" id="btnRefreshLogBackups"
+                                    class="btn-surface font-bold px-3 py-2 rounded-lg uppercase text-xs inline-flex items-center justify-center gap-1.5 transition cursor-pointer">
+                                <i data-lucide="refresh-cw" class="w-4 h-4"></i> Actualizar
+                            </button>
+                        </div>
+                        <div id="logBackupList">
+                            <p class="text-mut text-center py-6 text-sm">Cargando respaldos...</p>
+                        </div>
+                    </section>
                 </div>
             </div>
 
@@ -1114,6 +1155,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             }
             if (target === 'logs') {
                 loadLogsList();
+                loadLogBackups();
                 if (!currentLogPath) loadLog();
             }
         };
@@ -2190,6 +2232,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     /* ===================== LOGS ===================== */
     let currentLogPath = null;
     let rawLogLines = [];
+    let renderedLogEntries = [];
     let logInterval = null;
 
     function loadLogsList() {
@@ -2212,31 +2255,347 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         .catch(() => {});
     }
 
+    function loadLogBackups() {
+        const list = document.getElementById('logBackupList');
+        if (!list) return;
+        list.innerHTML = '<p class="text-mut text-center py-6 text-sm">Cargando respaldos...</p>';
+
+        fetch(`${URLROOT}/mantenimiento/actionListLogBackups`, {
+            headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        })
+        .then(res => {
+            if (!res.ok) throw new Error('No se pudieron cargar los respaldos.');
+            return res.json();
+        })
+        .then(resp => {
+            if (!resp.success || !Array.isArray(resp.data)) {
+                throw new Error(resp.message || 'No se pudieron cargar los respaldos.');
+            }
+            if (!resp.data.length) {
+                list.innerHTML = '<p class="text-mut text-center py-6 text-sm">No hay respaldos guardados.</p>';
+                return;
+            }
+            list.innerHTML = resp.data.map(backup => `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border-b last:border-b-0" style="border-color: var(--border-color);">
+                    <div class="min-w-0">
+                        <p class="text-xs font-semibold text-sec break-all font-mono">${escapeHtml(backup.name)}</p>
+                        <p class="mt-1 text-xs text-mut">${escapeHtml(backup.modified)} · ${escapeHtml(backup.size_human)}</p>
+                    </div>
+                    <div class="flex flex-wrap shrink-0 gap-2">
+                        <button type="button" data-log-backup-action="preview" data-backup-file="${escapeHtml(backup.name)}"
+                                class="btn-surface font-bold px-3 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer">
+                            <i data-lucide="eye" class="w-4 h-4"></i> Vista previa
+                        </button>
+                        <button type="button" data-log-backup-action="download" data-backup-file="${escapeHtml(backup.name)}"
+                                class="btn-surface font-bold px-3 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer">
+                            <i data-lucide="download" class="w-4 h-4"></i> Descargar
+                        </button>
+                        <button type="button" data-log-backup-action="delete" data-backup-file="${escapeHtml(backup.name)}"
+                                class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+            if (window.lucide) lucide.createIcons();
+        })
+        .catch(error => {
+            list.innerHTML = `<p class="text-rose-500 text-center py-6 text-sm">${escapeHtml(error.message || 'No se pudieron cargar los respaldos.')}</p>`;
+        });
+    }
+
+    function previewLogBackup(filename) {
+        const path = `assets/uploads/logs/backups/${filename}`;
+        setLoading(true, 'Cargando vista previa...');
+        fetch(`${URLROOT}/mantenimiento/actionReadFile?path=${encodeURIComponent(path)}`, {
+            headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        })
+        .then(response => response.json())
+        .then(result => {
+            setLoading(false);
+            if (!result.success || !result.data) {
+                notifyToast(result.message || 'No se pudo abrir la vista previa.', 'warning');
+                return;
+            }
+
+            const backup = result.data;
+            editingFilePath = null;
+            document.getElementById('fileEditorTitle').textContent = `Vista previa · ${backup.name}`;
+            document.getElementById('fileEditorMeta').textContent = `${backup.path} · ${backup.size_human} · Solo lectura`;
+            const textarea = document.getElementById('fileEditorTextarea');
+            textarea.value = backup.content ?? '';
+            textarea.readOnly = true;
+            document.getElementById('btnSaveFileEditor').classList.add('hidden');
+            const modal = document.getElementById('fileEditorModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            if (window.lucide) lucide.createIcons();
+        })
+        .catch(() => {
+            setLoading(false);
+            notifyToast('No se pudo cargar la vista previa del respaldo.', 'error');
+        });
+    }
+
+    function getLogHeaderLine(lines) {
+        return lines.find(line => /^\[(?:\d{4}-\d{2}-\d{2}|\d{2}-[A-Za-z]{3}-\d{4})[^\]]*\]/.test(line)) || lines[0] || '';
+    }
+
+    function logEntrySignature(entry) {
+        if (!entry.hasHeader) return null;
+        const lines = entry.lines.filter(line => !/^={10,}\s*$/.test(line));
+        const headerIndex = lines.findIndex(line => /^\[(?:\d{4}-\d{2}-\d{2}|\d{2}-[A-Za-z]{3}-\d{4})[^\]]*\]/.test(line));
+        if (headerIndex === -1) return null;
+        lines[headerIndex] = lines[headerIndex].replace(/^\[[^\]]+\]/, '[TIMESTAMP]');
+        return lines.join('\n').trim();
+    }
+
     function renderFilteredLogs() {
         const $viewer = document.getElementById('logViewer');
         if (!$viewer) return;
         const level = document.getElementById('logLevelFilter')?.value || 'ALL';
         const q = (document.getElementById('logSearchFilter')?.value || '').trim().toLowerCase();
 
-        const filtered = rawLogLines.filter(line => {
-            if (level === 'ERROR' && !line.includes('[ERROR]') && !line.includes('[CRITICAL]')) return false;
-            if (level === 'WARNING' && !line.includes('[WARNING]') && !line.includes('[WARN]')) return false;
-            if (level === 'INFO' && !line.includes('[INFO]')) return false;
-            if (level === 'DEBUG' && !line.includes('[DEBUG]')) return false;
-            if (q && !line.toLowerCase().includes(q)) return false;
+        const entries = [];
+        rawLogLines.forEach(line => {
+            const isSeparator = /^={10,}\s*$/.test(line);
+            const isTimestampHeader = /^\[(?:\d{4}-\d{2}-\d{2}|\d{2}-[A-Za-z]{3}-\d{4})[^\]]*\]/.test(line);
+            const lastEntry = entries[entries.length - 1];
+
+            if (isSeparator && (!lastEntry || lastEntry.hasHeader)) {
+                entries.push({ lines: [line], timestamp: 0, hasHeader: false });
+            } else if (isTimestampHeader) {
+                if (lastEntry && !lastEntry.hasHeader && /^={10,}\s*$/.test(lastEntry.lines[0])) {
+                    lastEntry.lines.push(line);
+                    lastEntry.timestamp = parseLogTime(line);
+                    lastEntry.hasHeader = true;
+                } else {
+                    entries.push({ lines: [line], timestamp: parseLogTime(line), hasHeader: true });
+                }
+            } else {
+                if (lastEntry) {
+                    lastEntry.lines.push(line);
+                } else {
+                    entries.push({ lines: [line], timestamp: 0, hasHeader: false });
+                }
+            }
+        });
+        entries.sort((a, b) => b.timestamp - a.timestamp);
+
+        const logEntries = entries.filter(entry =>
+            entry.lines.some(line => !/^={10,}\s*$/.test(line))
+        );
+        const totalEntries = logEntries.length;
+        const groupedBySignature = new Map();
+        const groupedEntries = [];
+        logEntries.forEach(entry => {
+            const signature = logEntrySignature(entry);
+            const existing = signature ? groupedBySignature.get(signature) : null;
+            if (existing) {
+                existing.records.push({ lines: entry.lines, timestamp: entry.timestamp });
+                existing.count++;
+                return;
+            }
+
+            entry.records = [{ lines: entry.lines, timestamp: entry.timestamp }];
+            entry.count = 1;
+            groupedEntries.push(entry);
+            if (signature) groupedBySignature.set(signature, entry);
+        });
+
+        const filtered = groupedEntries.filter(entry => {
+            const text = entry.records.map(record => record.lines.join('\n')).join('\n');
+            const entryLevel = detectLogLevel(entry.lines);
+            if (level === 'ERROR' && entryLevel !== 'ERROR') return false;
+            if (level === 'WARNING' && entryLevel !== 'WARNING') return false;
+            if (level === 'INFO' && entryLevel !== 'INFO') return false;
+            if (level === 'DEBUG' && entryLevel !== 'DEBUG') return false;
+            if (q && !text.toLowerCase().includes(q)) return false;
             return true;
         });
 
-        const html = filtered.map(line => {
-            let color = '#e5e7eb';
-            if (line.includes('[ERROR]') || line.includes('[CRITICAL]')) color = '#f87171';
-            else if (line.includes('[WARNING]') || line.includes('[WARN]')) color = '#fbbf24';
-            else if (line.includes('[INFO]')) color = '#60a5fa';
-            else if (line.includes('[DEBUG]')) color = '#9ca3af';
-            return `<div class="log-line" style="color:${color};">${escapeHtml(line)}</div>`;
+        renderedLogEntries = filtered;
+        const html = filtered.map((entry, index) => {
+            const headerLine = getLogHeaderLine(entry.lines);
+            const timestampMatch = headerLine.match(/^\[([^\]]+)\]/);
+            const timestamp = timestampMatch ? timestampMatch[1] : 'Sin fecha';
+            const rest = timestampMatch ? headerLine.slice(timestampMatch[0].length).trim() : headerLine;
+            const tokens = [];
+            let remainder = rest;
+            while (remainder.startsWith('[')) {
+                const tokenMatch = remainder.match(/^\[([^\]]+)\]\s*/);
+                if (!tokenMatch) break;
+                tokens.push(tokenMatch[1]);
+                remainder = remainder.slice(tokenMatch[0].length);
+            }
+            const levelName = detectLogLevel(entry.lines);
+            const levelClass = levelName === 'ERROR'
+                ? 'log-level-error'
+                : levelName === 'WARNING'
+                    ? 'log-level-warning'
+                    : levelName === 'DEBUG'
+                        ? 'log-level-debug'
+                        : 'log-level-info';
+            const sourceTokens = tokens.filter(token => !/^(ERROR|EXCEPTION|CRITICAL|FATAL|WARNING|WARN|INFO|DEBUG)$/i.test(token));
+            const source = sourceTokens.slice(0, 2).join(' / ') || 'SISTEMA';
+            const fields = parseLogFields(entry.lines, headerLine);
+            const primaryFields = ['Usuario', 'IP', 'URI']
+                .map(key => fields.find(field => field.key.toLowerCase() === key.toLowerCase()))
+                .filter(Boolean);
+            const messageField = fields.find(field => field.key.toLowerCase() === 'mensaje');
+            const metadataFields = fields.filter(field =>
+                !['usuario', 'ip', 'uri', 'mensaje'].includes(field.key.toLowerCase())
+            );
+            const message = messageField ? messageField.value : '';
+            const summary = remainder || message || sourceTokens.slice(2).join(' · ') || source;
+            const primaryDetails = primaryFields.map(field => `
+                <div class="min-w-0 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
+                    <div class="text-[10px] font-bold uppercase tracking-wide text-slate-400">${escapeHtml(field.key)}</div>
+                    <div class="mt-1 break-all font-mono text-xs font-semibold text-slate-100">${escapeHtml(field.value || '—')}</div>
+                </div>`).join('');
+            const occurrenceTimes = entry.records.map(record => {
+                const occurrenceHeader = getLogHeaderLine(record.lines);
+                const occurrenceTimestamp = occurrenceHeader.match(/^\[([^\]]+)\]/);
+                return occurrenceTimestamp ? occurrenceTimestamp[1] : 'Sin fecha';
+            });
+            const visibleOccurrenceTimes = occurrenceTimes.slice(0, 8);
+            const remainingOccurrences = occurrenceTimes.length - visibleOccurrenceTimes.length;
+            const occurrenceDetails = entry.count > 1 ? `
+                <div class="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
+                    <div class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Ocurrencias (${entry.count})</div>
+                    <div class="mt-1 break-words font-mono text-xs leading-5 text-slate-300">
+                        ${visibleOccurrenceTimes.map(time => `<div>${escapeHtml(time)}</div>`).join('')}
+                        ${remainingOccurrences > 0 ? `<div class="text-slate-500">y ${remainingOccurrences} más</div>` : ''}
+                    </div>
+                </div>` : '';
+            const metadataDetails = metadataFields.map(field => `
+                <div class="min-w-0 rounded-lg border border-white/10 bg-slate-900/40 px-3 py-2 ${field.key.toLowerCase() === 'traza' ? 'sm:col-span-2' : ''}">
+                    <div class="text-[10px] font-bold uppercase tracking-wide text-slate-400">${escapeHtml(field.key)}</div>
+                    <div class="mt-1 break-all whitespace-pre-wrap font-mono text-xs leading-5 text-slate-200">${escapeHtml(field.value || '—')}</div>
+                </div>`).join('');
+            return `<details class="log-entry">
+                <summary class="flex items-center gap-2 sm:gap-4 px-4 py-2.5 hover:bg-white/5 transition">
+                    <span class="log-level-badge ${levelClass}">${escapeHtml(levelName)}</span>
+                    <time class="shrink-0 font-mono text-[10px] text-slate-400">${escapeHtml(timestamp)}</time>
+                    <span class="shrink-0 text-[10px] font-semibold text-teal-300">${escapeHtml(source)}</span>
+                    <span class="min-w-0 flex-1 truncate text-xs text-slate-300">${escapeHtml(summary)}</span>
+                    ${entry.count > 1 ? `<span class="shrink-0 rounded-full border border-white/10 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200" title="${entry.count} registros iguales">×${entry.count}</span>` : ''}
+                    <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-slate-400 transition-transform"></i>
+                </summary>
+                <div class="border-t border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-slate-300">
+                    <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
+                        <div class="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-3">${primaryDetails}</div>
+                        <button type="button" data-log-copy-index="${index}" class="btn-surface inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold" aria-label="${entry.count > 1 ? 'Copiar grupo de logs' : 'Copiar bloque de log'}">
+                            <i data-lucide="copy" class="h-3.5 w-3.5"></i> ${entry.count > 1 ? 'Copiar grupo' : 'Copiar bloque'}
+                        </button>
+                    </div>
+                    ${occurrenceDetails}
+                    ${messageField ? `<div class="mb-3 rounded-lg border border-indigo-400/20 bg-indigo-400/5 px-3 py-2.5">
+                        <div class="text-[10px] font-bold uppercase tracking-wide text-indigo-300">Mensaje</div>
+                        <div class="mt-1 whitespace-pre-wrap break-words text-sm text-slate-100">${escapeHtml(messageField.value)}</div>
+                    </div>` : ''}
+                    ${metadataDetails ? `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">${metadataDetails}</div>` : ''}
+                    ${!primaryDetails && !messageField && !metadataDetails ? `<pre class="m-0 whitespace-pre-wrap break-all font-mono text-xs leading-6 text-slate-300">${escapeHtml(entry.lines.join('\n'))}</pre>` : ''}
+                </div>
+            </details>`;
         }).join('');
 
         $viewer.innerHTML = html || '<div class="text-mut text-center py-5 text-sm">Sin líneas que coincidan con el filtro</div>';
+        const countLabel = document.getElementById('logEntriesCount');
+        if (countLabel) {
+            const filteredRecords = filtered.reduce((total, entry) => total + entry.count, 0);
+            const groupedCount = filteredRecords - filtered.length;
+            const repetitionLabel = groupedCount === 1 ? 'repetición agrupada' : 'repeticiones agrupadas';
+            countLabel.textContent = `Mostrando ${filtered.length} grupos (${filteredRecords} registros); ${groupedCount} ${repetitionLabel}, de ${totalEntries} registros (más recientes primero).`;
+        }
+        if (window.lucide) lucide.createIcons();
+    }
+
+    function detectLogLevel(lines) {
+        const text = lines.join('\n');
+        const explicit = text.match(/^\[[^\]]+\]\s*\[(ERROR|EXCEPTION|CRITICAL|FATAL|WARNING|WARN|INFO|DEBUG)\]/im);
+        if (explicit) {
+            const level = explicit[1].toUpperCase();
+            if (level === 'CRITICAL' || level === 'FATAL' || level === 'EXCEPTION') return 'ERROR';
+            if (level === 'WARN') return 'WARNING';
+            return level;
+        }
+        if (/\b(?:PHP\s+)?(?:Fatal error|Parse error|Uncaught (?:\w+\s+)?(?:Exception|Error)|Exception:|Error(?:\s+\[\d+\])?:)/i.test(text)) {
+            return 'ERROR';
+        }
+        if (/\b(?:PHP\s+)?(?:Warning|Notice|Deprecated)\b/i.test(text)) {
+            return 'WARNING';
+        }
+        return 'INFO';
+    }
+
+    function parseLogFields(lines, headerLine) {
+        const fields = [];
+        lines.forEach(line => {
+            const trimmed = line.trim();
+            if (!trimmed || /^={10,}$/.test(trimmed) || /^-{10,}$/.test(trimmed)) return;
+            if (line === headerLine) {
+                const headerDetail = line
+                    .replace(/^\[[^\]]+\]\s*/, '')
+                    .replace(/^(?:\[[^\]]+\]\s*)+/, '')
+                    .trim();
+                if (headerDetail) fields.push({ key: 'Evento', value: headerDetail });
+                return;
+            }
+
+            const segments = trimmed.split(/\s+\|\s+(?=[A-Za-z_][A-Za-z0-9 _-]*\s*:)/);
+            segments.forEach(segment => {
+                const match = segment.match(/^([A-Za-z][A-Za-z0-9 _-]*)\s*:\s*(.*)$/);
+                if (!match) {
+                    if (fields.length && fields[fields.length - 1].key.toLowerCase() === 'traza') {
+                        fields[fields.length - 1].value += '\n' + segment;
+                    }
+                    return;
+                }
+
+                const key = match[1].trim();
+                const value = match[2].trim();
+                const existing = fields.find(field => field.key.toLowerCase() === key.toLowerCase());
+                if (!existing) {
+                    fields.push({ key, value });
+                } else if (existing.value !== value && key.toLowerCase() === 'traza') {
+                    existing.value += '\n' + value;
+                }
+            });
+        });
+        return fields;
+    }
+
+    async function copyLogBlock(index) {
+        const entry = renderedLogEntries[index];
+        if (!entry) return;
+        const text = entry.records
+            ? entry.records.map(record => record.lines.join('\n')).join('\n\n')
+            : entry.lines.join('\n');
+
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.setAttribute('readonly', '');
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                let copied = false;
+                try {
+                    textarea.select();
+                    copied = document.execCommand('copy');
+                } finally {
+                    textarea.remove();
+                }
+                if (!copied) throw new Error('El navegador no permitió copiar el log.');
+            }
+            notifyToast('Copiado al portapapeles', 'success');
+        } catch (error) {
+            notifyToast('No se pudo copiar el log al portapapeles', 'error');
+        }
     }
 
     function loadLog() {
@@ -2264,8 +2623,12 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             }
             currentLogPath = resp.path || null;
             const label = document.getElementById('logFileLabel');
-            if (label) label.textContent = resp.file ? `(${resp.file})` : '';
-            rawLogLines = [...(resp.data || [])].sort((a, b) => parseLogTime(b) - parseLogTime(a));
+            if (label) {
+                const filePath = resp.path ? `assets/uploads/${resp.path}` : resp.file;
+                const sizeText = resp.size_human ? ` · Tamaño actual: ${resp.size_human}` : '';
+                label.textContent = resp.file ? `${filePath}${sizeText}` : 'Sin archivos';
+            }
+            rawLogLines = Array.isArray(resp.data) ? resp.data : [];
             renderFilteredLogs();
         })
         .catch(() => { $viewer.innerHTML = '<div class="text-rose-500 text-center py-5 text-sm">Error al leer log</div>'; });
@@ -2293,7 +2656,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
     function clearLog() {
         if (!currentLogPath) { notifyToast('No hay log cargado', 'warning'); return; }
-        openConfirmModal('¿Limpiar log actual?', 'Se vaciará el contenido. No se puede deshacer.', 'Sí, limpiar', 'btn-modal-danger')
+        openConfirmModal('¿Limpiar log actual?', 'Primero se guardará un respaldo en esta sección y luego se vaciará el log.', 'Sí, respaldar y limpiar', 'btn-modal-danger')
         .then(function(confirmed) {
             if (!confirmed) return;
             setLoading(true, 'Limpiando...');
@@ -2304,9 +2667,59 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             }).then(res => res.json()).then(resp => {
                 setLoading(false);
                 notifyToast(resp.message, resp.success ? 'success' : 'error');
+                loadLogBackups();
                 if (resp.success) { loadLog(); loadLogsList(); }
             }).catch(() => { setLoading(false); notifyToast('No se pudo completar.', 'error'); });
         });
+    }
+
+    async function createLogBackup() {
+        if (!currentLogPath) { notifyToast('No hay log cargado', 'warning'); return; }
+        setLoading(true, 'Creando respaldo...');
+        try {
+            const response = await fetch(`${URLROOT}/mantenimiento/actionCreateLogBackup`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({ path: currentLogPath, csrf_token: CSRF_TOKEN })
+            });
+            const result = await response.json();
+            setLoading(false);
+            notifyToast(result.message || 'No se pudo crear el respaldo.', result.success ? 'success' : 'error');
+            if (result.success) loadLogBackups();
+        } catch (error) {
+            setLoading(false);
+            notifyToast('No se pudo crear el respaldo.', 'error');
+        }
+    }
+
+    function downloadLogBackup(filename) {
+        window.location.href = `${URLROOT}/mantenimiento/actionDownloadLogBackup?file=${encodeURIComponent(filename)}`;
+    }
+
+    async function deleteLogBackup(filename) {
+        const confirmed = await openConfirmModal(
+            '¿Eliminar respaldo?',
+            `Se eliminará permanentemente ${filename}.`,
+            'Sí, eliminar',
+            'btn-modal-danger'
+        );
+        if (!confirmed) return;
+
+        setLoading(true, 'Eliminando respaldo...');
+        try {
+            const response = await fetch(`${URLROOT}/mantenimiento/actionDeleteLogBackup`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({ file: filename, csrf_token: CSRF_TOKEN })
+            });
+            const result = await response.json();
+            setLoading(false);
+            notifyToast(result.message || 'No se pudo eliminar el respaldo.', result.success ? 'success' : 'error');
+            if (result.success) loadLogBackups();
+        } catch (error) {
+            setLoading(false);
+            notifyToast('No se pudo eliminar el respaldo.', 'error');
+        }
     }
 
     function exportLog() {
@@ -2653,10 +3066,28 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         document.getElementById('logFileSelect')?.addEventListener('change', loadLog);
         document.getElementById('logLevelFilter')?.addEventListener('change', renderFilteredLogs);
         document.getElementById('logSearchFilter')?.addEventListener('input', renderFilteredLogs);
-        document.getElementById('btnRefreshLogs')?.addEventListener('click', () => { loadLogsList(); loadLog(); });
+        document.getElementById('logViewer')?.addEventListener('click', event => {
+            const button = event.target.closest('[data-log-copy-index]');
+            if (!button) return;
+            event.preventDefault();
+            event.stopPropagation();
+            copyLogBlock(Number(button.dataset.logCopyIndex));
+        });
+        document.getElementById('btnRefreshLogs')?.addEventListener('click', () => { loadLogsList(); loadLog(); loadLogBackups(); });
+        document.getElementById('btnRefreshLogBackups')?.addEventListener('click', loadLogBackups);
         document.getElementById('btnAutoRefreshLog')?.addEventListener('click', toggleAutoRefreshLog);
         document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
+        document.getElementById('btnCreateLogBackup')?.addEventListener('click', createLogBackup);
         document.getElementById('btnClearLog')?.addEventListener('click', clearLog);
+        document.getElementById('logBackupList')?.addEventListener('click', event => {
+            const button = event.target.closest('[data-log-backup-action]');
+            if (!button) return;
+            const filename = button.dataset.backupFile;
+            if (!filename) return;
+            if (button.dataset.logBackupAction === 'preview') previewLogBackup(filename);
+            if (button.dataset.logBackupAction === 'download') downloadLogBackup(filename);
+            if (button.dataset.logBackupAction === 'delete') deleteLogBackup(filename);
+        });
 
         document.getElementById('emailConfigForm')?.addEventListener('submit', saveEmailConfig);
         document.getElementById('btnTestEmailConnection')?.addEventListener('click', testEmailConnection);

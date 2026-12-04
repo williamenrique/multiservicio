@@ -50,6 +50,29 @@ spl_autoload_register(function($nombreClase) {
     }
 });
 
+$requestStartedAt = microtime(true);
+registerSystemErrorHandler();
+registerSystemFatalErrorHandler();
+
+$requestDetails = [
+    'ROUTE' => '/' . trim((string)($_GET['url'] ?? ''), '/'),
+];
+logSystemEvent('INFO', 'ROUTER', 'Request', $requestDetails);
+
+register_shutdown_function(static function () use ($requestStartedAt) {
+    $status = http_response_code();
+    if (!is_int($status)) {
+        $status = 200;
+    }
+    if ($status >= 400) {
+        $level = $status >= 500 ? 'ERROR' : 'WARNING';
+        logSystemEvent($level, 'ROUTER', 'Request finalizada con error', [
+            'HTTP_STATUS' => $status,
+            'DURACION_MS' => number_format((microtime(true) - $requestStartedAt) * 1000, 2, '.', ''),
+        ]);
+    }
+});
+
 // 7. MAINTENANCE GUARD - Verificar modo mantenimiento/suspendido ANTES que Setup/Auth
 // (Solo si el sistema ya está instalado y no se está accediendo al panel independiente de mantenimiento)
 $urlActual = isset($_GET['url']) ? trim($_GET['url'], '/') : '';
@@ -143,6 +166,11 @@ try {
         $errorMessage = $e->getMessage();
     }
 
+    logSystemEvent($statusCode >= 500 ? 'ERROR' : 'WARNING', 'ROUTER', $e->getMessage(), [
+        'ARCHIVO' => $e->getFile(),
+        'LINEA' => $e->getLine(),
+        'CODIGO' => $e->getCode(),
+    ]);
     error_log("Error [{$statusCode}]: " . $e->getMessage() . " en " . $e->getFile() . ":" . $e->getLine());
 
     $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
