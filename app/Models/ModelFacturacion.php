@@ -68,7 +68,7 @@ class ModelFacturacion {
         return $this->db->resultSet();
     }
 
-    public function buscarItems($termino) {
+    public function buscarItems($termino, $facturaActualId = null) {
         $like = "%$termino%";
         $this->db->query("SELECT 
                             i.id, 
@@ -78,6 +78,7 @@ class ModelFacturacion {
                             i.categoria, 
                             i.condicion,
                             i.stock, 
+                            i.stock as stock_total,
                             i.precio, 
                             i.costo_promedio,
                             i.oferta_activa,
@@ -100,13 +101,21 @@ class ModelFacturacion {
                                 THEN 1
                                 ELSE 0
                             END as en_oferta_vigente,
-                            (i.stock - COALESCE((
-                                SELECT SUM(vd.cantidad) 
-                                FROM table_facturas_detalle vd 
-                                JOIN table_facturas v ON vd.factura_id = v.id 
-                                WHERE vd.producto_id = i.id AND v.status = 'PENDIENTE'
+                            sp.proveedor_id,
+                            p.nombre as proveedor_nombre,
+                            p.es_propio,
+                            (COALESCE(sp.cantidad, 0) - COALESCE((
+                                SELECT SUM(vd.cantidad)
+                                FROM table_facturas_detalle vd
+                                INNER JOIN table_facturas v ON vd.factura_id = v.id
+                                WHERE vd.producto_id = i.id
+                                  AND vd.proveedor_id = sp.proveedor_id
+                                  AND v.status = 'PENDIENTE'
+                                  AND vd.factura_id != :factura_actual
                             ), 0)) as stock_disponible
                           FROM table_inventario i
+                          LEFT JOIN table_stock_proveedor sp ON sp.producto_id = i.id
+                          LEFT JOIN table_proveedores p ON p.id = sp.proveedor_id
                           WHERE (i.nombre LIKE :term_nom 
                               OR i.categoria LIKE :term_cat 
                               OR i.id LIKE :term_id) 
@@ -116,6 +125,7 @@ class ModelFacturacion {
         $this->db->bind(':term_nom', $like);
         $this->db->bind(':term_cat', $like);
         $this->db->bind(':term_id',  $like);
+        $this->db->bind(':factura_actual', (int)$facturaActualId);
         return $this->db->resultSet();
     }
 
@@ -147,7 +157,8 @@ class ModelFacturacion {
             // ─── FIX v3.7: Recuperar info de oferta desde table_inventario ───
             // ─── v3.0: vd.* ya incluye condicion_item (snapshot histórico) ───
             $this->db->query("SELECT 
-                                vd.*, 
+                                vd.*,
+                                p.nombre as proveedor_nombre,
                                 i.id as prod_id,
                                 i.nombre as producto_nombre,
                                 i.precio as producto_precio_actual,
@@ -166,6 +177,7 @@ class ModelFacturacion {
                                 END as en_oferta_vigente
                               FROM table_facturas_detalle vd 
                               LEFT JOIN table_inventario i ON vd.producto_id = i.id
+                              LEFT JOIN table_proveedores p ON vd.proveedor_id = p.id
                               WHERE vd.factura_id = :vid");
             $this->db->bind(':vid', $venta->id);
             $items = $this->db->resultSet();
@@ -192,6 +204,8 @@ class ModelFacturacion {
 
                 return [
                     'id' => $it->producto_id,
+                    'proveedor_id' => $it->proveedor_id,
+                    'proveedor_nombre' => $it->proveedor_nombre,
                     'nombre' => $it->descripcion,
                     'precio' => (float)$it->precio_unitario,
                     'precio_base' => $precioBase,
@@ -225,7 +239,8 @@ class ModelFacturacion {
             // ─── FIX v3.7: Recuperar info de oferta desde table_inventario ───
             // ─── v3.0: vd.* ya incluye condicion_item ───
             $this->db->query("SELECT 
-                                vd.*, 
+                                vd.*,
+                                p.nombre as proveedor_nombre,
                                 i.id as prod_id,
                                 i.nombre as producto_nombre,
                                 i.precio as producto_precio_actual,
@@ -244,6 +259,7 @@ class ModelFacturacion {
                                 END as en_oferta_vigente
                               FROM table_facturas_detalle vd 
                               LEFT JOIN table_inventario i ON vd.producto_id = i.id
+                              LEFT JOIN table_proveedores p ON vd.proveedor_id = p.id
                               WHERE vd.factura_id = :vid");
             $this->db->bind(':vid', $venta->id);
             $items = $this->db->resultSet();
@@ -266,6 +282,8 @@ class ModelFacturacion {
 
                 return [
                     'id' => $it->producto_id,
+                    'proveedor_id' => $it->proveedor_id,
+                    'proveedor_nombre' => $it->proveedor_nombre,
                     'nombre' => $it->descripcion,
                     'precio' => (float)$it->precio_unitario,
                     'precio_base' => $precioBase,
@@ -901,7 +919,7 @@ class ModelFacturacion {
 
     public function procesarDevolucion($ventaId, $detalleId, $destino, $motivo = '') {
         try {
-            $this->db->query("SELECT vd.producto_id, vd.descripcion, vd.cantidad, vd.precio_unitario, 
+            $this->db->query("SELECT vd.producto_id, vd.proveedor_id, vd.descripcion, vd.cantidad, vd.precio_unitario,
                                      v.fecha, v.subtotal, v.iva_monto, v.total, v.saldo_pendiente,
                                      v.pago_efectivo, v.pago_transferencia
                               FROM table_facturas_detalle vd
@@ -933,8 +951,21 @@ class ModelFacturacion {
                     $this->db->bind(':pid', $item->producto_id);
                     $this->db->execute();
                     
+                    require_once APPROOT . '/Models/ModelInventario.php';
                     $invModel = new ModelInventario($this->db);
-                    $invModel->registrarMovimiento($item->producto_id, 'DEVOLUCION', $item->cantidad, $ventaId, "DEVOLUCIÓN FACTURA #$ventaId");
+                    $invModel->incrementarStockProveedor(
+                        $item->producto_id,
+                        $item->proveedor_id ?: 'LOCAL',
+                        $item->cantidad
+                    );
+                    $invModel->registrarMovimiento(
+                        $item->producto_id,
+                        'DEVOLUCION',
+                        $item->cantidad,
+                        $ventaId,
+                        "DEVOLUCIÓN FACTURA #$ventaId",
+                        $item->proveedor_id ?: 'LOCAL'
+                    );
                 }
             }
 

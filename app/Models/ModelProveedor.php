@@ -172,27 +172,62 @@ class ModelProveedor {
         try {
             $this->db->beginTransaction();
 
-            $productoId = $datos['producto_id'];
-            $costo = (float)$datos['costo'];
+            $cantidadRaw = $datos['cantidad'] ?? null;
+            $costoRaw = $datos['costo'] ?? 0;
+            $pagadoRaw = $datos['pagado'] ?? 0;
+            if (!is_numeric($cantidadRaw) || (float)$cantidadRaw < 0 || floor((float)$cantidadRaw) !== (float)$cantidadRaw) {
+                throw new Exception('La cantidad debe ser un número entero igual o mayor a cero.');
+            }
+            if (!is_numeric($costoRaw) || (float)$costoRaw < 0 || !is_numeric($pagadoRaw) || (float)$pagadoRaw < 0) {
+                throw new Exception('El costo y el abono deben ser iguales o mayores a cero.');
+            }
+
+            $productoId = $datos['producto_id'] ?? null;
+            $costo = (float)$costoRaw;
+            $cantidad = (int)$cantidadRaw;
+            $pagado = (float)$pagadoRaw;
+            $esSoloAsignacion = ($cantidad === 0); // Cantidad 0 = solo asignar producto a proveedor sin stock
+            if (empty($datos['proveedor_id'])) {
+                throw new Exception('Debe seleccionar un proveedor.');
+            }
+            $this->db->query("SELECT es_propio FROM table_proveedores WHERE id = :id");
+            $this->db->bind(':id', $datos['proveedor_id']);
+            $proveedor = $this->db->single();
+            if (!$proveedor) {
+                throw new Exception('El proveedor seleccionado no existe.');
+            }
+            if ((int)$proveedor->es_propio === 1) {
+                throw new Exception('El stock propio se registra desde Inventario, no como compra a proveedor.');
+            }
+            if ($esSoloAsignacion && $pagado > 0) {
+                throw new Exception('No se puede registrar un abono al vincular un artículo sin ingreso de stock.');
+            }
             
             // 1. Si el producto no existe (ID null), lo creamos en el inventario
             if (empty($productoId)) {
+                if (trim((string)($datos['nombre'] ?? '')) === '') {
+                    throw new Exception('Debe indicar el nombre del artículo.');
+                }
                 $precioVenta = (float)($datos['precio_venta'] ?? ($costo * 1.30));
-                $this->db->query("INSERT INTO table_inventario (nombre, categoria, stock, ultimo_costo, costo_promedio, precio) 
+                $stockInicial = $esSoloAsignacion ? 0 : $cantidad;
+                $this->db->query("INSERT INTO table_inventario (nombre, categoria, stock, ultimo_costo, costo_promedio, precio)
                                   VALUES (:nom, :cat, :stock, :costo, :cpp, :precio)");
                 $this->db->bind(':nom', mb_strtoupper($datos['nombre'], 'UTF-8'));
                 $this->db->bind(':cat', mb_strtoupper($datos['categoria'] ?? 'REPUESTOS', 'UTF-8'));
-                $this->db->bind(':stock', $datos['cantidad']);
+                $this->db->bind(':stock', $stockInicial);
                 $this->db->bind(':costo', $costo);
                 $this->db->bind(':cpp', $costo);
                 $this->db->bind(':precio', $precioVenta);
                 $this->db->execute();
                 $productoId = $this->db->lastInsertId();
-            } else {
+            } else if (!$esSoloAsignacion) {
                 // 2. Si existe, recalculamos CPP (Costo Promedio Ponderado)
                 $this->db->query("SELECT stock, costo_promedio, precio FROM table_inventario WHERE id = :id");
                 $this->db->bind(':id', $productoId);
                 $actual = $this->db->single();
+                if (!$actual) {
+                    throw new Exception('El artículo seleccionado ya no existe en el inventario.');
+                }
 
                 $stockActual = (float)($actual->stock ?? 0);
                 $cppActual = (float)($actual->costo_promedio ?? 0);
@@ -215,15 +250,33 @@ class ModelProveedor {
                 $this->db->execute();
             }
 
-            // 3. Registrar Cabecera de Compra (Deuda)
-            $totalCompra = $datos['cantidad'] * $datos['costo'];
-            $statusCompra = ($datos['pagado'] >= $totalCompra) ? 'PAGADO' : 'PENDIENTE';
+            // 2b. Actualizar/Insertar stock específico del proveedor en table_stock_proveedor
+            // Si es solo asignación (cantidad=0), insertamos con 0 para crear la relación
+            $cantProveedor = $esSoloAsignacion ? 0 : $cantidad;
+            $this->db->query("INSERT INTO table_stock_proveedor (producto_id, proveedor_id, cantidad)
+                              VALUES (:pid, :prov, :cant)
+                              ON DUPLICATE KEY UPDATE cantidad = cantidad + :cant2, fecha_actualizacion = CURRENT_TIMESTAMP");
+            $this->db->bind(':pid', $productoId);
+            $this->db->bind(':prov', $datos['proveedor_id']);
+            $this->db->bind(':cant', $cantProveedor);
+            $this->db->bind(':cant2', $cantProveedor);
+            $this->db->execute();
+
+            // Si es solo asignación (cantidad=0), no creamos compra, kardex, ni transacciones
+            if ($esSoloAsignacion) {
+                $this->db->commit();
+                return true;
+            }
+
+            // 3. Registrar Cabecera de Compra (Deuda) - SOLO si cantidad > 0
+            $totalCompra = $cantidad * $costo;
+            $statusCompra = ($pagado >= $totalCompra) ? 'PAGADO' : 'PENDIENTE';
             
             $this->db->query("INSERT INTO table_compras (proveedor_id, total, pagado, status, fecha_vencimiento, usuario_id) 
                               VALUES (:prov, :total, :pagado, :status, :vence, :uid)");
             $this->db->bind(':prov', $datos['proveedor_id']);
             $this->db->bind(':total', $totalCompra);
-            $this->db->bind(':pagado', $datos['pagado']);
+            $this->db->bind(':pagado', $pagado);
             $this->db->bind(':status', $statusCompra);
             $this->db->bind(':vence', !empty($datos['fecha_cobro']) ? $datos['fecha_cobro'] : null);
             $this->db->bind(':uid', $_SESSION['user_id']);
@@ -232,7 +285,14 @@ class ModelProveedor {
 
             // 4. Registrar Movimiento en Kardex vinculado a la compra
             $invModel = new ModelInventario($this->db);
-            $invModel->registrarMovimiento($productoId, 'ENTRADA_COMPRA', $datos['cantidad'], $compraId, "Compra a proveedor Factura #$compraId");
+            $invModel->registrarMovimiento(
+                $productoId,
+                'ENTRADA_COMPRA',
+                $cantidad,
+                $compraId,
+                "Compra a proveedor Factura #$compraId",
+                $datos['proveedor_id']
+            );
 
             // 5. Registrar Detalle de la Compra
             $this->db->query("INSERT INTO table_compras_detalle (compra_id, producto_id, descripcion, cantidad, costo_unitario) 
@@ -240,15 +300,15 @@ class ModelProveedor {
             $this->db->bind(':cid', $compraId);
             $this->db->bind(':pid', $productoId);
             $this->db->bind(':desc', mb_strtoupper($datos['nombre'], 'UTF-8'));
-            $this->db->bind(':cant', $datos['cantidad']);
-            $this->db->bind(':costo', $datos['costo']);
+            $this->db->bind(':cant', $cantidad);
+            $this->db->bind(':costo', $costo);
             $this->db->execute();
 
             // 6. Registrar Egreso en el Libro Mayor (table_transacciones) si hubo pago inmediato
-            if ($datos['pagado'] > 0) {
+            if ($pagado > 0) {
                 $this->db->query("INSERT INTO table_transacciones (cuenta_id, tipo, categoria, monto, referencia_id, descripcion, usuario_id) 
                                   VALUES (1, 'EGRESO', 'COMPRA_PROVEEDOR', :monto, :ref, :desc, :uid)");
-                $this->db->bind(':monto', $datos['pagado']);
+                $this->db->bind(':monto', $pagado);
                 $this->db->bind(':ref', $compraId);
                 $this->db->bind(':desc', "COMPRA DE REPUESTOS #$compraId - " . mb_strtoupper($datos['nombre'], 'UTF-8'));
                 $this->db->bind(':uid', $_SESSION['user_id']);
@@ -260,7 +320,7 @@ class ModelProveedor {
         } catch (Exception $e) {
             $this->db->rollBack();
             error_log("Error en registrarCompra: " . $e->getMessage());
-            return false;
+            throw $e;
         }
     }
 
@@ -269,11 +329,19 @@ class ModelProveedor {
         $nombre = mb_strtoupper(trim($data['nombre'] ?? ''), 'UTF-8');
         $email = mb_strtolower(trim($data['email'] ?? ''), 'UTF-8');
         $direccion = mb_strtoupper(trim($data['direccion'] ?? ''), 'UTF-8');
+        $idExistente = mb_strtoupper(trim($data['id_existente'] ?? ''), 'UTF-8');
 
-        if (!empty($data['id_existente'])) {
+        if ($idExistente === 'LOCAL' && $id !== 'LOCAL') {
+            throw new Exception('El identificador del stock propio debe conservarse como LOCAL.');
+        }
+        if ($id === 'LOCAL' && $idExistente !== 'LOCAL') {
+            throw new Exception('El identificador LOCAL está reservado para el stock propio.');
+        }
+
+        if ($idExistente !== '') {
             $this->db->query("UPDATE table_proveedores SET id = :new_id, nombre = :nom, telefono = :tel, email = :em, direccion = :dir WHERE id = :old_id");
             $this->db->bind(':new_id', $id);
-            $this->db->bind(':old_id', mb_strtoupper(trim($data['id_existente']), 'UTF-8'));
+            $this->db->bind(':old_id', $idExistente);
         } else {
             $this->db->query("INSERT INTO table_proveedores (id, nombre, telefono, email, direccion) VALUES (:id, :nom, :tel, :em, :dir)");
             $this->db->bind(':id', $id);
@@ -328,6 +396,23 @@ class ModelProveedor {
     }
 
     public function eliminar($id) {
+        if ($id === 'LOCAL') {
+            throw new Exception('El origen de stock propio no se puede eliminar.');
+        }
+
+        $this->db->query("SELECT
+                              (SELECT COUNT(*) FROM table_stock_proveedor WHERE proveedor_id = :stock_id) +
+                              (SELECT COUNT(*) FROM table_facturas_detalle WHERE proveedor_id = :detalle_id) +
+                              (SELECT COUNT(*) FROM table_compras WHERE proveedor_id = :compra_id) +
+                              (SELECT COUNT(*) FROM table_kardex WHERE proveedor_id = :kardex_id) AS referencias");
+        $this->db->bind(':stock_id', $id);
+        $this->db->bind(':detalle_id', $id);
+        $this->db->bind(':compra_id', $id);
+        $this->db->bind(':kardex_id', $id);
+        if ((int)$this->db->single()->referencias > 0) {
+            throw new Exception('No se puede eliminar un proveedor que conserva existencias o historial asociado.');
+        }
+
         $this->db->query("DELETE FROM table_proveedores WHERE id = :id");
         $this->db->bind(':id', $id);
         return $this->db->execute();
@@ -356,6 +441,7 @@ class ModelProveedor {
 
     /**
      * Obtiene todos los artículos/productos asociados a un proveedor
+     * AGORA USA table_stock_proveedor para mostrar SOLO el stock de ESE proveedor
      * Agrupa por producto y muestra información consolidada
      * Soporta búsqueda, paginación (limit/offset)
      * Muestra el costo unitario de la última compra a este proveedor
@@ -367,12 +453,16 @@ class ModelProveedor {
                             i.nombre as producto_nombre,
                             i.marca,
                             i.categoria,
-                            i.stock as stock_actual,
+                            COALESCE(sp.cantidad, 0) as stock_proveedor,
+                            COALESCE(sp.cantidad, 0) as stock_actual,
+                            COALESCE(sp.cantidad, 0) as stock,
+                            i.stock as stock_total,
                             i.ultimo_costo,
                             i.costo_promedio,
                             i.precio as precio_venta,
                             i.estado,
-                            SUM(cd.cantidad) as total_comprado,
+                            COALESCE(SUM(CASE WHEN c.id IS NOT NULL THEN cd.cantidad ELSE 0 END), 0) as total_comprado_historico,
+                            COALESCE(SUM(CASE WHEN c.id IS NOT NULL THEN cd.cantidad ELSE 0 END), 0) as total_comprado,
                             (SELECT cd2.costo_unitario 
                              FROM table_compras_detalle cd2
                              INNER JOIN table_compras c2 ON cd2.compra_id = c2.id
@@ -382,13 +472,15 @@ class ModelProveedor {
                             MAX(c.fecha) as ultima_compra,
                             MIN(c.fecha) as primera_compra
                           FROM table_inventario i
-                          INNER JOIN table_compras_detalle cd ON i.id = cd.producto_id
-                          INNER JOIN table_compras c ON cd.compra_id = c.id
-                          WHERE c.proveedor_id = :proveedor_id";
+                          LEFT JOIN table_stock_proveedor sp ON i.id = sp.producto_id AND sp.proveedor_id = :prov_stock
+                          LEFT JOIN table_compras_detalle cd ON i.id = cd.producto_id
+                          LEFT JOIN table_compras c ON cd.compra_id = c.id AND c.proveedor_id = :prov_compra
+                          WHERE (c.id IS NOT NULL OR sp.id IS NOT NULL)";
         
         $params = [
             ':prov_sub'      => $proveedorId,
-            ':proveedor_id'  => $proveedorId,
+            ':prov_stock'    => $proveedorId,
+            ':prov_compra'   => $proveedorId,
         ];
         
         if ($search) {
@@ -403,7 +495,7 @@ class ModelProveedor {
             $params[':search_cat'] = $like;
         }
         
-        $sql .= " GROUP BY i.id, i.codigo, i.nombre, i.marca, i.categoria, i.stock, i.ultimo_costo, i.costo_promedio, i.precio, i.estado
+        $sql .= " GROUP BY i.id, i.codigo, i.nombre, i.marca, i.categoria, i.stock, i.ultimo_costo, i.costo_promedio, i.precio, i.estado, sp.cantidad, sp.id
                   ORDER BY i.nombre ASC";
         
         if ($limit !== null && $offset !== null) {
@@ -421,15 +513,17 @@ class ModelProveedor {
 
     /**
      * Cuenta el total de artículos de un proveedor (para paginación)
+     * Incluye productos con compras históricas Y productos asignados en table_stock_proveedor
      */
     public function contarArticulosPorProveedor($proveedorId, $search = null) {
         $sql = "SELECT COUNT(DISTINCT i.id) as total
                 FROM table_inventario i
-                INNER JOIN table_compras_detalle cd ON i.id = cd.producto_id
-                INNER JOIN table_compras c ON cd.compra_id = c.id
-                WHERE c.proveedor_id = :proveedor_id";
+                LEFT JOIN table_compras_detalle cd ON i.id = cd.producto_id
+                LEFT JOIN table_compras c ON cd.compra_id = c.id AND c.proveedor_id = :prov_compra
+                LEFT JOIN table_stock_proveedor sp ON i.id = sp.producto_id AND sp.proveedor_id = :prov_stock
+                WHERE (c.id IS NOT NULL OR sp.id IS NOT NULL)";
         
-        $params = [':proveedor_id' => $proveedorId];
+        $params = [':prov_compra' => $proveedorId, ':prov_stock' => $proveedorId];
         
         if ($search) {
             $sql .= " AND (i.nombre LIKE :search_nom 

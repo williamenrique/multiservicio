@@ -69,25 +69,28 @@
             <table class="items-table" cellspacing="0" cellpadding="0">
                 <thead>
                     <tr>
-                        <th width="8%">#</th>
-                        <th width="18%">Fecha</th>
-                        <th width="22%">Operacion</th>
-                        <th width="10%">Cant.</th>
-                        <th width="12%" style="text-align: right;">Anterior</th>
-                        <th width="12%" style="text-align: right;">Actual</th>
-                        <th width="12%" style="text-align: right;">Ref.</th>
+                        <th width="6%">#</th>
+                        <th width="14%">Fecha</th>
+                        <th width="17%">Operacion</th>
+                        <th width="18%">Proveedor / Origen</th>
+                        <th width="8%">Cant.</th>
+                        <th width="10%" style="text-align: right;">Anterior</th>
+                        <th width="10%" style="text-align: right;">Actual</th>
+                        <th width="10%" style="text-align: right;">Ref.</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($movimientos as $m): ?>
+                    <?php $esEntrada = (int)$m->stock_actual > (int)$m->stock_anterior; ?>
                     <tr>
                         <td><?php echo $m->id; ?></td>
                         <td><?php echo date('d/m/Y H:i', strtotime($m->fecha)); ?></td>
                         <td>
-                            <span class="badge <?php echo strpos($m->tipo_movimiento, 'ENTRADA') !== false ? 'badge-entrada' : 'badge-salida'; ?>">
+                            <span class="badge <?php echo $esEntrada ? 'badge-entrada' : 'badge-salida'; ?>">
                                 <?php echo str_replace('_', ' ', $m->tipo_movimiento); ?>
                             </span>
                         </td>
+                        <td><?php echo htmlspecialchars($m->proveedor_nombre ?? 'ORIGEN NO REGISTRADO', ENT_QUOTES, 'UTF-8'); ?></td>
                         <td><?php echo number_format($m->cantidad); ?></td>
                         <td style="text-align: right; color: #64748b;"><?php echo number_format($m->stock_anterior); ?></td>
                         <td style="text-align: right; font-weight: 700;"><?php echo number_format($m->stock_actual); ?></td>

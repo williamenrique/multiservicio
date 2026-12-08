@@ -145,7 +145,7 @@ class ModelDevoluciones {
     public function procesarDevolucion($facturaId, $detalleId, $destino, $motivo = '') {
         try {
             // 1. Obtener datos del ítem y la factura
-            $this->db->query("SELECT vd.producto_id, vd.descripcion, vd.cantidad, vd.precio_unitario, 
+            $this->db->query("SELECT vd.producto_id, vd.proveedor_id, vd.descripcion, vd.cantidad, vd.precio_unitario,
                                      v.fecha, v.subtotal, v.iva_monto, v.total, v.saldo_pendiente,
                                      v.pago_efectivo, v.pago_transferencia
                               FROM table_facturas_detalle vd
@@ -181,10 +181,17 @@ class ModelDevoluciones {
                     $this->db->execute();
 
                     // Registrar movimiento en Kardex (tipo DEVOLUCION = entrada)
+                    require_once APPROOT . '/Models/ModelInventario.php';
                     $invModel = new ModelInventario($this->db);
+                    $invModel->incrementarStockProveedor(
+                        $item->producto_id,
+                        $item->proveedor_id ?: 'LOCAL',
+                        $item->cantidad
+                    );
                     $invModel->registrarMovimiento(
                         $item->producto_id, 'DEVOLUCION', $item->cantidad, $facturaId,
-                        "Devolución Factura #$facturaId" . ($motivo ? " - $motivo" : '')
+                        "Devolución Factura #$facturaId" . ($motivo ? " - $motivo" : ''),
+                        $item->proveedor_id ?: 'LOCAL'
                     );
                 }
                 // Si es DANADO, NO se reingresa al stock (se descarta)

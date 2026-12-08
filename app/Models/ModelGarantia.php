@@ -206,7 +206,7 @@ class ModelGarantia {
     }
 
     public function obtenerItemsConGarantia($facturaId) {
-        $this->db->query("SELECT vd.id AS detalle_id, vd.producto_id, vd.mecanico_id, vd.descripcion,
+        $this->db->query("SELECT vd.id AS detalle_id, vd.producto_id, vd.proveedor_id, vd.mecanico_id, vd.descripcion,
                                  vd.cantidad, vd.precio_unitario, vd.costo_unitario, vd.condicion_item,
                                  i.nombre AS producto_nombre, i.categoria AS producto_categoria,
                                  s.nombre AS mecanico_nombre
@@ -354,11 +354,13 @@ class ModelGarantia {
                 if ($accion === 'DEVOLVER') {
                     if ($esRepuesto && $destino === 'STOCK') {
                         $this->reingresarStock($it->producto_id, $cantidad, $facturaId, $usuarioId,
-                            'REINGRESO POR GARANTIA (DEVOLUCION) - FACTURA #' . $facturaId);
+                            'REINGRESO POR GARANTIA (DEVOLUCION) - FACTURA #' . $facturaId,
+                            $it->proveedor_id ?: 'LOCAL');
                         $itemsDevueltosStock += $cantidad;
                     } elseif ($esRepuesto && $destino === 'DANADO') {
                         $this->registrarKardexDescarte($it->producto_id, $cantidad, $facturaId, $usuarioId,
-                            'DESCARTADO POR GARANTIA (DEVOLUCION) - FACTURA #' . $facturaId);
+                            'DESCARTADO POR GARANTIA (DEVOLUCION) - FACTURA #' . $facturaId,
+                            $it->proveedor_id ?: 'LOCAL');
                         $itemsDescartados += $cantidad;
                     }
 
@@ -389,19 +391,22 @@ class ModelGarantia {
                 elseif ($accion === 'REEMPLAZAR') {
                     if ($destino === 'STOCK') {
                         $this->reingresarStock($it->producto_id, $cantidad, $facturaId, $usuarioId,
-                            'REINGRESO POR GARANTIA (REEMPLAZO) - FACTURA #' . $facturaId);
+                            'REINGRESO POR GARANTIA (REEMPLAZO) - FACTURA #' . $facturaId,
+                            $it->proveedor_id ?: 'LOCAL');
                         $itemsReemplazadosStock += $cantidad;
                         $itemsDevueltosStock += $cantidad;
                     } else {
                         $this->registrarKardexDescarte($it->producto_id, $cantidad, $facturaId, $usuarioId,
-                            'DESCARTADO POR GARANTIA (REEMPLAZO) - FACTURA #' . $facturaId);
+                            'DESCARTADO POR GARANTIA (REEMPLAZO) - FACTURA #' . $facturaId,
+                            $it->proveedor_id ?: 'LOCAL');
                         $itemsDescartados += $cantidad;
                     }
                     $montoRepuestoRef += $totalItemConIva;
                 }
                 elseif ($accion === 'DANADO') {
                     $this->registrarKardexDescarte($it->producto_id, $cantidad, $facturaId, $usuarioId,
-                        'DESCARTADO POR GARANTIA - FACTURA #' . $facturaId);
+                        'DESCARTADO POR GARANTIA - FACTURA #' . $facturaId,
+                        $it->proveedor_id ?: 'LOCAL');
                     $itemsDescartados += $cantidad;
                     $montoRepuestoRef += $totalItemConIva;
                 }
@@ -598,7 +603,7 @@ class ModelGarantia {
         }
     }
 
-    private function reingresarStock($productoId, $cantidad, $facturaId, $usuarioId, $observacion) {
+    private function reingresarStock($productoId, $cantidad, $facturaId, $usuarioId, $observacion, $proveedorId = 'LOCAL') {
         $this->db->query("SELECT stock FROM table_inventario WHERE id = :id");
         $this->db->bind(':id', $productoId);
         $row = $this->db->single();
@@ -613,11 +618,16 @@ class ModelGarantia {
         $this->db->bind(':pid', $productoId);
         $this->db->execute();
 
+        require_once APPROOT . '/Models/ModelInventario.php';
+        $invModel = new ModelInventario($this->db);
+        $invModel->incrementarStockProveedor($productoId, $proveedorId, $cantidad);
+
         $this->db->query("INSERT INTO table_kardex
-            (producto_id, tipo_movimiento, cantidad, stock_anterior, stock_actual,
+            (producto_id, proveedor_id, tipo_movimiento, cantidad, stock_anterior, stock_actual,
              referencia_id, usuario_id, observacion)
-            VALUES (:pid, 'GARANTIA', :cant, :ant, :act, :ref, :uid, :obs)");
+            VALUES (:pid, :proveedor_id, 'GARANTIA', :cant, :ant, :act, :ref, :uid, :obs)");
         $this->db->bind(':pid', $productoId);
+        $this->db->bind(':proveedor_id', $proveedorId);
         $this->db->bind(':cant', (int)$cantidad);
         $this->db->bind(':ant', $stockAnterior);
         $this->db->bind(':act', $stockActual);
@@ -627,7 +637,7 @@ class ModelGarantia {
         $this->db->execute();
     }
 
-    private function registrarKardexDescarte($productoId, $cantidad, $facturaId, $usuarioId, $observacion) {
+    private function registrarKardexDescarte($productoId, $cantidad, $facturaId, $usuarioId, $observacion, $proveedorId = null) {
         if (!$productoId) return;
 
         $this->db->query("SELECT stock FROM table_inventario WHERE id = :id");
@@ -638,10 +648,11 @@ class ModelGarantia {
         $stockActual = (int)$row->stock;
 
         $this->db->query("INSERT INTO table_kardex
-            (producto_id, tipo_movimiento, cantidad, stock_anterior, stock_actual,
+            (producto_id, proveedor_id, tipo_movimiento, cantidad, stock_anterior, stock_actual,
              referencia_id, usuario_id, observacion)
-            VALUES (:pid, 'GARANTIA', 0, :ant, :act, :ref, :uid, :obs)");
+            VALUES (:pid, :proveedor_id, 'GARANTIA', 0, :ant, :act, :ref, :uid, :obs)");
         $this->db->bind(':pid', $productoId);
+        $this->db->bind(':proveedor_id', $proveedorId);
         $this->db->bind(':ant', $stockActual);
         $this->db->bind(':act', $stockActual);
         $this->db->bind(':ref', $facturaId);

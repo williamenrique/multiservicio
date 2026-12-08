@@ -237,33 +237,63 @@ class ModelPresupuesto {
      * Descuenta el stock físico real de los productos de un presupuesto.
      */
     private function descontarStockFisicoReal($id, $referencia = null) {
+        require_once __DIR__ . '/ModelInventario.php';
+        $inventarioModel = new ModelInventario($this->db);
         $this->db->query("SELECT pd.producto_id, pd.cantidad, i.nombre, i.stock
                           FROM table_presupuestos_detalle pd
                           INNER JOIN table_inventario i ON pd.producto_id = i.id
                           WHERE pd.presupuesto_id = :id AND pd.tipo_item = 'PRODUCTO'");
         $this->db->bind(':id', (int)$id);
         $items = $this->db->resultSet();
+        $origenesPorProducto = [];
+
+        $this->db->query("DELETE FROM table_presupuesto_stock_origen WHERE presupuesto_id = :id");
+        $this->db->bind(':id', (int)$id);
+        $this->db->execute();
 
         foreach ($items as $item) {
             $stockAnterior = (int)$item->stock;
-            $stockActual = $stockAnterior - (int)$item->cantidad;
 
-            $this->db->query("UPDATE table_inventario SET stock = stock - :cant WHERE id = :pid");
+            $asignaciones = $inventarioModel->descontarStockPorOrigenes($item->producto_id, $item->cantidad);
+            $origenesPorProducto[$item->producto_id] = array_merge(
+                $origenesPorProducto[$item->producto_id] ?? [],
+                $asignaciones
+            );
+            foreach ($asignaciones as $asignacion) {
+                $this->db->query("INSERT INTO table_presupuesto_stock_origen
+                                  (presupuesto_id, producto_id, proveedor_id, cantidad)
+                                  VALUES (:presupuesto_id, :producto_id, :proveedor_id, :cantidad)");
+                $this->db->bind(':presupuesto_id', (int)$id);
+                $this->db->bind(':producto_id', (int)$item->producto_id);
+                $this->db->bind(':proveedor_id', $asignacion['proveedor_id']);
+                $this->db->bind(':cantidad', $asignacion['cantidad']);
+                $this->db->execute();
+            }
+
+            $this->db->query("UPDATE table_inventario SET stock = stock - :cant WHERE id = :pid AND stock >= :disponible");
             $this->db->bind(':cant', $item->cantidad);
             $this->db->bind(':pid', $item->producto_id);
+            $this->db->bind(':disponible', $item->cantidad);
             $this->db->execute();
+            if ($this->db->rowCount() !== 1) {
+                throw new Exception("Stock físico insuficiente para '{$item->nombre}'.");
+            }
 
-            $this->db->query("INSERT INTO table_kardex 
-                              (producto_id, tipo_movimiento, cantidad, stock_anterior, stock_actual, referencia_id, usuario_id, observacion)
-                              VALUES (:pid, 'SALIDA_VENTA', :cant, :ant, :act, :ref, :uid, :obs)");
-            $this->db->bind(':pid', $item->producto_id);
-            $this->db->bind(':cant', $item->cantidad);
-            $this->db->bind(':ant', $stockAnterior);
-            $this->db->bind(':act', $stockActual);
-            $this->db->bind(':ref', $referencia ?? $id);
-            $this->db->bind(':uid', $_SESSION['user_id'] ?? null);
-            $this->db->bind(':obs', mb_strtoupper("PRESUPUESTO #$id - SALIDA DE STOCK", 'UTF-8'));
-            $this->db->execute();
+            $stockMovimiento = $stockAnterior;
+            foreach ($asignaciones as $asignacion) {
+                $stockSiguiente = $stockMovimiento - (int)$asignacion['cantidad'];
+                $inventarioModel->registrarMovimiento(
+                    $item->producto_id,
+                    'SALIDA_VENTA',
+                    $asignacion['cantidad'],
+                    $referencia ?? $id,
+                    mb_strtoupper("PRESUPUESTO #$id - SALIDA DE STOCK", 'UTF-8'),
+                    $asignacion['proveedor_id'],
+                    $stockMovimiento,
+                    $stockSiguiente
+                );
+                $stockMovimiento = $stockSiguiente;
+            }
         }
 
         $this->db->query("UPDATE table_presupuestos_reservas 
@@ -275,47 +305,67 @@ class ModelPresupuesto {
         $this->db->bind(':pid', (int)$id);
         $this->db->bind(':uid', $_SESSION['user_id'] ?? null);
         $this->db->execute();
+
+        return $origenesPorProducto;
     }
 
     /**
      * Devuelve stock físico de reservas FACTURADA.
      */
     private function devolverStockFisico($id) {
-        $this->db->query("SELECT pr.id as reserva_id, pr.producto_id, pr.cantidad_reservada
-                          FROM table_presupuestos_reservas pr
-                          WHERE pr.presupuesto_id = :id AND pr.estado = 'FACTURADA'");
+        require_once __DIR__ . '/ModelInventario.php';
+        $inventarioModel = new ModelInventario($this->db);
+        $this->db->query("SELECT producto_id, proveedor_id, cantidad
+                          FROM table_presupuesto_stock_origen
+                          WHERE presupuesto_id = :id");
         $this->db->bind(':id', (int)$id);
-        $reservas = $this->db->resultSet();
+        $origenes = $this->db->resultSet();
 
-        foreach ($reservas as $r) {
+        if (empty($origenes)) {
+            $this->db->query("SELECT producto_id, 'LOCAL' AS proveedor_id, cantidad_reservada AS cantidad
+                              FROM table_presupuestos_reservas
+                              WHERE presupuesto_id = :id AND estado = 'FACTURADA'");
+            $this->db->bind(':id', (int)$id);
+            $origenes = $this->db->resultSet();
+        }
+
+        foreach ($origenes as $origen) {
+            $this->db->query("SELECT stock FROM table_inventario WHERE id = :id");
+            $this->db->bind(':id', $origen->producto_id);
+            $stockAnterior = (int)$this->db->single()->stock;
+
             $this->db->query("UPDATE table_inventario SET stock = stock + :cant WHERE id = :pid");
-            $this->db->bind(':cant', $r->cantidad_reservada);
-            $this->db->bind(':pid', $r->producto_id);
+            $this->db->bind(':cant', $origen->cantidad);
+            $this->db->bind(':pid', $origen->producto_id);
             $this->db->execute();
+            $inventarioModel->incrementarStockProveedor($origen->producto_id, $origen->proveedor_id, $origen->cantidad);
 
             $this->db->query("SELECT stock FROM table_inventario WHERE id = :id");
-            $this->db->bind(':id', $r->producto_id);
+            $this->db->bind(':id', $origen->producto_id);
             $stockActual = (int)$this->db->single()->stock;
 
-            $this->db->query("INSERT INTO table_kardex 
-                              (producto_id, tipo_movimiento, cantidad, stock_anterior, stock_actual, referencia_id, usuario_id, observacion)
-                              VALUES (:pid, 'DEVOLUCION', :cant, :ant, :act, :ref, :uid, :obs)");
-            $this->db->bind(':pid', $r->producto_id);
-            $this->db->bind(':cant', $r->cantidad_reservada);
-            $this->db->bind(':ant', $stockActual - (int)$r->cantidad_reservada);
-            $this->db->bind(':act', $stockActual);
-            $this->db->bind(':ref', $id);
-            $this->db->bind(':uid', $_SESSION['user_id'] ?? null);
-            $this->db->bind(':obs', mb_strtoupper("LIBERACIÓN PRESUPUESTO #$id - REINGRESO DE STOCK", 'UTF-8'));
-            $this->db->execute();
-
-            $this->db->query("UPDATE table_presupuestos_reservas 
-                              SET estado = 'LIBERADA', fecha_liberacion = NOW(), usuario_liberacion_id = :uid
-                              WHERE id = :rid");
-            $this->db->bind(':uid', $_SESSION['user_id'] ?? null);
-            $this->db->bind(':rid', $r->reserva_id);
-            $this->db->execute();
+            $inventarioModel->registrarMovimiento(
+                $origen->producto_id,
+                'DEVOLUCION',
+                $origen->cantidad,
+                $id,
+                mb_strtoupper("LIBERACIÓN PRESUPUESTO #$id - REINGRESO DE STOCK", 'UTF-8'),
+                $origen->proveedor_id,
+                $stockAnterior,
+                $stockActual
+            );
         }
+
+        $this->db->query("UPDATE table_presupuestos_reservas
+                          SET estado = 'LIBERADA', fecha_liberacion = NOW(), usuario_liberacion_id = :uid
+                          WHERE presupuesto_id = :id AND estado = 'FACTURADA'");
+        $this->db->bind(':uid', $_SESSION['user_id'] ?? null);
+        $this->db->bind(':id', (int)$id);
+        $this->db->execute();
+
+        $this->db->query("DELETE FROM table_presupuesto_stock_origen WHERE presupuesto_id = :id");
+        $this->db->bind(':id', (int)$id);
+        $this->db->execute();
     }
 
     public function listar($limit = 20, $offset = 0, $filters = []) {
@@ -1032,7 +1082,7 @@ class ModelPresupuesto {
                 }
             }
 
-            $this->descontarStockFisicoReal($id, $id);
+            $origenesStock = $this->descontarStockFisicoReal($id, $id);
 
             $pagoEfectivo = (float)($datosPago['pago_efectivo'] ?? $presupuesto->total);
             $pagoTransferencia = (float)($datosPago['pago_transferencia'] ?? 0);
@@ -1074,19 +1124,47 @@ class ModelPresupuesto {
                     $condicionItem = 'SERVICIO';
                 }
 
-                $this->db->query("INSERT INTO table_facturas_detalle 
-                                  (factura_id, producto_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item) 
-                                  VALUES 
-                                  (:fid, :pid, :desc, :cant, :pre, :costo, :cond)");
+                $producto = $item->tipo_item === 'PRODUCTO' && !empty($item->producto_id);
+                $cantidadRestante = $producto ? (int)$item->cantidad : 0;
+                $asignaciones = [];
+                while ($cantidadRestante > 0) {
+                    if (empty($origenesStock[$item->producto_id])) {
+                        throw new Exception('No se pudo asociar el stock del presupuesto a un proveedor.');
+                    }
+                    $indiceOrigen = array_key_first($origenesStock[$item->producto_id]);
+                    $origen = &$origenesStock[$item->producto_id][$indiceOrigen];
+                    $cantidadAsignada = min($cantidadRestante, (int)$origen['cantidad']);
+                    $asignaciones[] = [
+                        'proveedor_id' => $origen['proveedor_id'],
+                        'cantidad' => $cantidadAsignada
+                    ];
+                    $origen['cantidad'] -= $cantidadAsignada;
+                    $cantidadRestante -= $cantidadAsignada;
+                    unset($origen);
+                    if ($origenesStock[$item->producto_id][$indiceOrigen]['cantidad'] === 0) {
+                        unset($origenesStock[$item->producto_id][$indiceOrigen]);
+                    }
+                }
+                if (!$producto) {
+                    $asignaciones[] = ['proveedor_id' => null, 'cantidad' => (int)$item->cantidad];
+                }
 
-                $this->db->bind(':fid', $ventaId);
-                $this->db->bind(':pid', $item->tipo_item === 'PRODUCTO' ? $item->producto_id : null);
-                $this->db->bind(':desc', mb_strtoupper($item->descripcion, 'UTF-8'));
-                $this->db->bind(':cant', $item->cantidad);
-                $this->db->bind(':pre', $item->precio_unitario);
-                $this->db->bind(':costo', $item->tipo_item === 'PRODUCTO' ? ($item->costo_promedio ?? 0) : 0);
-                $this->db->bind(':cond', $condicionItem); // v3.0
-                $this->db->execute();
+                foreach ($asignaciones as $asignacion) {
+                    $this->db->query("INSERT INTO table_facturas_detalle
+                                      (factura_id, producto_id, proveedor_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item)
+                                      VALUES
+                                      (:fid, :pid, :prov, :desc, :cant, :pre, :costo, :cond)");
+
+                    $this->db->bind(':fid', $ventaId);
+                    $this->db->bind(':pid', $producto ? $item->producto_id : null);
+                    $this->db->bind(':prov', $asignacion['proveedor_id']);
+                    $this->db->bind(':desc', mb_strtoupper($item->descripcion, 'UTF-8'));
+                    $this->db->bind(':cant', $asignacion['cantidad']);
+                    $this->db->bind(':pre', $item->precio_unitario);
+                    $this->db->bind(':costo', $producto ? ($item->costo_promedio ?? 0) : 0);
+                    $this->db->bind(':cond', $condicionItem);
+                    $this->db->execute();
+                }
             }
 
             // 3. Registrar ingreso en el libro mayor

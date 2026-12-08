@@ -276,6 +276,13 @@ document.addEventListener('DOMContentLoaded', function() {
     let lastClientResults = [];
     let lastSearchResults = [];
     let searchTimeoutVenta = null;
+    const escaparHtmlVenta = (valor) => String(valor ?? '').replace(/[&<>"']/g, (caracter) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[caracter]);
     const inputCliSearch = document.getElementById('clienteSearch');
     const divCliResultados = document.getElementById('clienteResultados');
     const hiddenCliId = document.getElementById('clienteId');
@@ -424,6 +431,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const precioFinal = parseFloat(item.precio_final || item.precio);
             const stock = parseInt(item.stock_disponible || 0);
             const condicion = (item.condicion || 'NUEVO').toUpperCase();
+            const proveedorNombre = escaparHtmlVenta(item.proveedor_nombre || 'Origen no especificado');
             const condClass = condicion === 'USADO' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700';
 
             let stockColor = 'text-slate-400';
@@ -446,12 +454,13 @@ document.addEventListener('DOMContentLoaded', function() {
                          onclick="seleccionarItemDesdeDropdownVenta(${index})">
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center flex-wrap">
-                                <span class="font-bold text-xs text-slate-800 uppercase truncate">${item.nombre}</span>
+                                <span class="font-bold text-xs text-slate-800 uppercase truncate">${escaparHtmlVenta(item.nombre)}</span>
                                 ${ofertaBadge}
                                 ${condBadge}
                             </div>
                             <div class="text-[10px] text-slate-400 font-mono mt-0.5">
-                                ${item.categoria || ''} ${item.marca ? '· ' + item.marca : ''} · <span class="${stockColor}">Stock: ${stock}</span>
+                                ${escaparHtmlVenta(item.categoria || '')} ${item.marca ? '· ' + escaparHtmlVenta(item.marca) : ''} · <span class="${stockColor}">Stock: ${stock}</span>
+                                · <span class="font-bold text-indigo-600">Origen: ${proveedorNombre}</span>
                             </div>
                         </div>
                         <div class="ml-3 flex-shrink-0">${precioHtml}</div>
@@ -910,7 +919,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const ofertaPct = enOferta ? parseFloat(item.oferta_porcentaje || 0) : 0;
         const condicionItem = (item.condicion || 'NUEVO').toUpperCase(); // v3.1
 
-        const existe = carrito.find(i => i.id === item.id);
+        const proveedorId = item.proveedor_id ?? null;
+        const existe = carrito.find(i =>
+            String(i.id) === String(item.id)
+            && String(i.proveedor_id ?? '') === String(proveedorId ?? '')
+        );
         if (existe) {
             if (existe.cantidad < item.stock_disponible) existe.cantidad++;
         } else {
@@ -924,6 +937,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 condicion_item: condicionItem, // v3.1
                 costo_promedio: parseFloat(item.costo_promedio || 0),
                 stock_disponible: item.stock_disponible,
+                proveedor_id: proveedorId,
+                proveedor_nombre: item.proveedor_nombre || '',
                 cantidad: 1,
                 tipo: 'PRODUCTO',
                 categoria: item.categoria || ''
@@ -958,6 +973,9 @@ document.addEventListener('DOMContentLoaded', function() {
             const condicion = (item.condicion_item || 'NUEVO').toUpperCase();
             const condClass = condicion === 'USADO' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700';
             const condBadge = `<span class="ml-1 text-[9px] ${condClass} px-1.5 py-0.5 rounded font-black uppercase">${condicion}</span>`;
+            const proveedorNombre = item.proveedor_nombre
+                ? escaparHtmlVenta(item.proveedor_nombre)
+                : 'Origen por asignar';
 
             const precioDetalle = tieneOferta
                 ? `<div class="flex flex-col items-end">
@@ -970,11 +988,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 <tr class="hover:bg-slate-50/50 transition-colors">
                     <td class="px-4 py-5">
                         <div class="text-base font-bold text-slate-700 uppercase flex items-center flex-wrap">
-                            ${item.nombre}
+                            ${escaparHtmlVenta(item.nombre)}
                             ${ofertaBadge}
                             ${condBadge}
                         </div>
-                        <div class="text-[10px] text-slate-400 font-bold uppercase tracking-tighter">${item.categoria || ''}</div>
+                        <div class="text-[10px] text-slate-400 font-bold uppercase tracking-tighter">
+                            ${escaparHtmlVenta(item.categoria || '')} · Origen: ${proveedorNombre}
+                        </div>
                     </td>
                     <td class="px-4 py-5 text-center">
                         <input type="number" class="w-16 text-center py-1 bg-white border border-slate-200 rounded text-base font-bold focus:border-blue-500 focus:outline-none" value="${item.cantidad}" 

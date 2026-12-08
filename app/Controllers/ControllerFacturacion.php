@@ -43,7 +43,8 @@ class ControllerFacturacion extends Controller {
 
     public function buscarItems() {
         $term = $_GET['term'] ?? '';
-        $items = $this->facturaModel->buscarItems($term);
+        $facturaActualId = isset($_GET['factura_id']) ? (int)$_GET['factura_id'] : null;
+        $items = $this->facturaModel->buscarItems($term, $facturaActualId);
         return $this->jsonResponse($items);
     }
 
@@ -269,6 +270,19 @@ class ControllerFacturacion extends Controller {
                     }
                 }
 
+                foreach ($datos['items'] ?? [] as $item) {
+                    if (strtoupper($item['tipo'] ?? '') !== 'PRODUCTO' || empty($item['id']) || empty($item['proveedor_id'])) {
+                        continue;
+                    }
+                    $db->query("SELECT id FROM table_stock_proveedor
+                                WHERE producto_id = :producto_id AND proveedor_id = :proveedor_id");
+                    $db->bind(':producto_id', (int)$item['id']);
+                    $db->bind(':proveedor_id', $item['proveedor_id']);
+                    if (!$db->single()) {
+                        throw new Exception('El origen seleccionado ya no está asociado a este artículo.');
+                    }
+                }
+
                 // ─── Limpiar detalles previos ───
                 $db->query("DELETE FROM table_facturas_detalle WHERE factura_id = :fid");
                 $db->bind(':fid', $ventaId);
@@ -281,15 +295,17 @@ class ControllerFacturacion extends Controller {
 
                         $productoIdRaw = ($esProducto && !empty($item['id'])) ? (int)$item['id'] : null;
                         $productoId = ($productoIdRaw !== null && isset($validProductIds[$productoIdRaw])) ? $productoIdRaw : null;
+                        $proveedorId = $productoId ? trim((string)($item['proveedor_id'] ?? '')) : '';
 
                         $mecanicoIdRaw = !empty($datos['mecanico_id']) ? $datos['mecanico_id'] : null;
                         $mecanicoId = ($mecanicoIdRaw !== null && isset($validMecanicoIds[$mecanicoIdRaw])) ? $mecanicoIdRaw : null;
 
                         $db->query("INSERT INTO table_facturas_detalle 
-                                    (factura_id, producto_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario) 
-                                    VALUES (:fid, :pid, :mid, :desc, :cant, :pre, :costo)");
+                                    (factura_id, producto_id, proveedor_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario)
+                                    VALUES (:fid, :pid, :prov, :mid, :desc, :cant, :pre, :costo)");
                         $db->bind(':fid', $ventaId);
                         $db->bind(':pid', $productoId);
+                        $db->bind(':prov', $proveedorId !== '' ? $proveedorId : null);
                         $db->bind(':mid', $mecanicoId);
                         $db->bind(':desc', mb_strtoupper($item['nombre'] ?? 'ITEM', 'UTF-8'));
                         $db->bind(':cant', (int)($item['cantidad'] ?? 0));

@@ -78,6 +78,7 @@
                         <th class="px-6 py-4 text-left">ID</th>
                         <th class="px-6 py-4 text-left">Fecha</th>
                         <th class="px-6 py-4 text-left">Tipo</th>
+                        <th class="px-6 py-4 text-left">Proveedor / Origen</th>
                         <th class="px-6 py-4 text-left">Cantidad</th>
                         <th class="px-6 py-4 text-left">Flujo Stock</th>
                         <th class="px-6 py-4 text-center">Referencia</th>
@@ -167,9 +168,17 @@
         limitSelectorId: 'limitSelector',
         searchInputId: 'searchKardex',
         paginationId: 'paginationControls',
-            totalId: 'paginationInfo',
+        totalId: 'paginationInfo',
         renderRow: (m) => {
-                const esEntrada = m.tipo_movimiento.includes('ENTRADA') || m.tipo_movimiento.includes('DEVOLUCION');
+            const esEntrada = Number(m.stock_actual) > Number(m.stock_anterior);
+            const proveedorNombre = String(m.proveedor_nombre || 'ORIGEN NO REGISTRADO')
+                .replace(/[&<>"']/g, (caracter) => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#39;'
+                })[caracter]);
             return `
                     <tr class="hover:bg-slate-50 transition-colors">
                         <td class="px-6 py-4 font-mono font-bold text-slate-400">#${m.id}</td>
@@ -178,6 +187,9 @@
                             <span class="px-2 py-1 rounded text-[10px] font-black ${esEntrada ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">
                                 ${m.tipo_movimiento.replace('_', ' ')}
                             </span>
+                        </td>
+                        <td class="px-6 py-4 text-xs font-bold ${m.proveedor_id === 'LOCAL' ? 'text-emerald-700' : 'text-slate-600'}">
+                            ${proveedorNombre}
                         </td>
                         <td class="px-6 py-4 font-black text-slate-800">${m.cantidad}</td>
                         <td class="px-6 py-4 text-xs text-slate-500">${m.stock_anterior} → <b class="text-navy-blue">${m.stock_actual}</b></td>

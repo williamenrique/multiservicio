@@ -121,10 +121,14 @@ document.addEventListener('DOMContentLoaded', () => {
         paginationId: 'paginationControls',
         totalId: 'totalCount',
         renderRow: (item) => {
+            const esPropio = Number(item.es_propio) === 1;
             return `
                 <tr class="hover:bg-slate-50 transition-colors group border-b border-slate-100 animate-in fade-in duration-300">
                     <td class="px-8 py-5 font-mono text-sm font-black text-slate-400 align-middle">${item.id}</td>
-                    <td class="px-8 py-5 font-black text-base text-slate-700 uppercase tracking-tight align-middle">${item.nombre}</td>
+                    <td class="px-8 py-5 font-black text-base text-slate-700 uppercase tracking-tight align-middle">
+                        ${item.nombre}
+                        ${esPropio ? '<span class="ml-2 text-[9px] bg-emerald-100 text-emerald-700 px-2 py-1 rounded-full">STOCK PROPIO</span>' : ''}
+                    </td>
                     <td class="px-8 py-5 align-middle">
                         <div class="flex flex-col">
                             <span class="text-sm font-bold text-slate-600">${item.telefono || '---'}</span>
@@ -136,18 +140,22 @@ document.addEventListener('DOMContentLoaded', () => {
                             <button onclick="window.cargarArticulosProveedor('${item.id}', '${item.nombre}')" class="flex items-center justify-center w-10 h-10 bg-slate-100 hover:bg-purple-500 text-slate-500 hover:text-white rounded-2xl transition-all shadow-sm" title="Ver Artículos">
                                 <i data-lucide="package" class="w-4 h-4"></i>
                             </button>
-                            <button onclick="window.registrarCompra('${item.id}', '${item.nombre}')" class="flex items-center justify-center w-10 h-10 bg-slate-100 hover:bg-blue-500 text-slate-500 hover:text-white rounded-2xl transition-all shadow-sm" title="Ingresar Mercancía">
-                                <i data-lucide="shopping-bag" class="w-4 h-4"></i>
-                            </button>
-                            <button onclick="window.imprimirReporteProveedorIndividual('${item.id}')" class="flex items-center justify-center w-10 h-10 bg-slate-100 hover:bg-navy-blue text-slate-500 hover:text-neon-green rounded-2xl transition-all shadow-sm" title="Imprimir Estado de Cuenta">
-                                <i data-lucide="printer" class="w-4 h-4"></i>
-                            </button>
-                            <button onclick="editItem('${item.id}')" class="flex items-center justify-center w-10 h-10 bg-slate-100 hover:bg-neon-green text-slate-500 hover:text-black rounded-2xl transition-all shadow-sm">
+                            ${esPropio ? '' : `
+                                <button onclick="window.registrarCompra('${item.id}', '${item.nombre}')" class="flex items-center justify-center w-10 h-10 bg-slate-100 hover:bg-blue-500 text-slate-500 hover:text-white rounded-2xl transition-all shadow-sm" title="Ingresar Mercancía">
+                                    <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="window.imprimirReporteProveedorIndividual('${item.id}')" class="flex items-center justify-center w-10 h-10 bg-slate-100 hover:bg-navy-blue text-slate-500 hover:text-neon-green rounded-2xl transition-all shadow-sm" title="Imprimir Estado de Cuenta">
+                                    <i data-lucide="printer" class="w-4 h-4"></i>
+                                </button>
+                            `}
+                            <button onclick="editItem('${item.id}')" class="flex items-center justify-center w-10 h-10 bg-slate-100 hover:bg-neon-green text-slate-500 hover:text-black rounded-2xl transition-all shadow-sm" title="Editar datos">
                                 <i data-lucide="edit-3" class="w-4 h-4"></i>
                             </button>
-                            <button onclick="deleteItem('${item.id}')" class="flex items-center justify-center w-10 h-10 bg-slate-100 hover:bg-red-500 text-slate-500 hover:text-white rounded-2xl transition-all shadow-sm">
-                                <i data-lucide="trash-2" class="w-4 h-4"></i>
-                            </button>
+                            ${esPropio ? '' : `
+                                <button onclick="deleteItem('${item.id}')" class="flex items-center justify-center w-10 h-10 bg-slate-100 hover:bg-red-500 text-slate-500 hover:text-white rounded-2xl transition-all shadow-sm">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            `}
                         </div>
                     </td>
                 </tr>`;
@@ -236,7 +244,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (window.handler_proveedores) window.handler_proveedores.reload();
                 AppUtils.showToast('Proveedor guardado correctamente');
             } else {
-                AppUtils.showToast(result.error || 'Error al guardar', 'error');
+                AppUtils.showToast(result.mensaje || result.error || 'Error al guardar', 'error');
             }
         } catch (error) {
             AppUtils.showToast('Error de conexión', 'error');
@@ -425,7 +433,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                         <div>
                             <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Cantidad</label>
-                            <input id="compra-cantidad" type="number" class="w-full p-2 bg-slate-50 border rounded-lg text-sm" value="1" min="1">
+                            <input id="compra-cantidad" type="number" class="w-full p-2 bg-slate-50 border rounded-lg text-sm" value="1" min="0" step="1">
+                            <p class="mt-1 text-[9px] text-slate-400">Vacío o 0 solo vincula el artículo; para atribuir unidades ingrese la cantidad recibida.</p>
                         </div>
                     </div>
 
@@ -490,7 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
 
                     results.innerHTML = items.map(i => {
-                        const stock = parseFloat(i.stock_disponible ?? i.stock ?? 0);
+                        const stock = parseFloat(i.stock_total ?? i.stock_disponible ?? i.stock ?? 0);
                         const stockColor = stock <= 0
                             ? 'text-rose-500'
                             : (stock <= 5 ? 'text-amber-500' : 'text-emerald-600');
@@ -522,7 +531,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         const res = await fetch(url);
                         if (!res.ok) return;
                         const items = await res.json();
-                        renderResultados(items);
+                        const productosUnicos = Array.from(new Map(items.map(item => [String(item.id), item])).values());
+                        renderResultados(productosUnicos);
                     } catch (e) {
                         console.error('Error buscando productos:', e);
                     }
@@ -570,19 +580,31 @@ document.addEventListener('DOMContentLoaded', () => {
             },
             preConfirm: () => {
                 const nombre = document.getElementById('compra-producto-nombre').value.trim();
-                const cantidad = parseFloat(document.getElementById('compra-cantidad').value);
-                const costo = parseFloat(document.getElementById('compra-costo').value);
+                const cantidadInput = document.getElementById('compra-cantidad').value.trim();
+                const cantidad = cantidadInput === '' ? 0 : parseFloat(cantidadInput);
+                const costoInput = document.getElementById('compra-costo').value.trim();
+                const costo = costoInput === '' ? 0 : parseFloat(costoInput);
+                const pagado = parseFloat(document.getElementById('compra-pagado').value) || 0;
 
                 if (!nombre) {
                     AppAlert.showValidationMessage('Debe indicar el nombre del artículo');
                     return false;
                 }
-                if (isNaN(cantidad) || cantidad <= 0) {
-                    AppAlert.showValidationMessage('La cantidad debe ser mayor a cero');
+                // Permitir cantidad >= 0 (0 o vacío = asignar producto sin agregar stock nuevo)
+                if (isNaN(cantidad) || cantidad < 0) {
+                    AppAlert.showValidationMessage('La cantidad no puede ser negativa');
                     return false;
                 }
-                if (isNaN(costo) || costo < 0) {
+                if (!Number.isInteger(cantidad)) {
+                    AppAlert.showValidationMessage('La cantidad debe ser un número entero');
+                    return false;
+                }
+                if (!Number.isFinite(costo) || costo < 0) {
                     AppAlert.showValidationMessage('El costo no puede ser negativo');
+                    return false;
+                }
+                if (cantidad === 0 && pagado > 0) {
+                    AppAlert.showValidationMessage('No registre un abono si solo va a vincular el artículo sin ingresar stock');
                     return false;
                 }
 
@@ -596,7 +618,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     cantidad: cantidad,
                     costo: costo,
                     precio_venta: parseFloat(document.getElementById('compra-precio-venta').value) || 0,
-                    pagado: parseFloat(document.getElementById('compra-pagado').value) || 0,
+                    pagado,
                     fecha_cobro: document.getElementById('compra-fecha-cobro').value
                 };
             }
@@ -700,6 +722,9 @@ document.addEventListener('DOMContentLoaded', () => {
         renderRow: (item) => {
             const estadoClass = item.estado === 'ACTIVO' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700';
             const costoProveedor = item.costo_unitario_proveedor ?? item.costo_promedio ?? 0;
+            // Usar stock_proveedor (stock de ESTE proveedor) en lugar de stock_total
+            const stockProveedor = item.stock_proveedor ?? item.stock_actual ?? 0;
+            const stockTotal = item.stock_total ?? item.stock_actual ?? 0;
             return `
                 <tr class="hover:bg-slate-50 transition-colors group border-b border-slate-100 animate-in fade-in duration-300">
                     <td class="px-4 py-3 font-mono text-xs font-black text-slate-400 align-middle">${item.codigo || '---'}</td>
@@ -710,11 +735,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td class="px-4 py-3 align-middle">
                         <span class="text-xs font-bold bg-blue-50 text-blue-600 px-2 py-1 rounded-lg uppercase tracking-wider">${item.categoria || '---'}</span>
                     </td>
-                    <td class="px-4 py-3 text-center align-middle font-mono text-sm font-bold ${item.stock_actual <= 5 ? 'text-rose-600' : 'text-slate-700'}">${item.stock_actual}</td>
+                    <td class="px-4 py-3 text-center align-middle font-mono text-sm font-bold ${stockProveedor <= 5 ? 'text-rose-600' : 'text-slate-700'}">
+                        ${Number(stockProveedor) || 0}
+                        <span class="text-[9px] text-slate-400 ml-1" title="Stock total en inventario: ${stockTotal}">(/ ${stockTotal})</span>
+                    </td>
                     <td class="px-4 py-3 text-right align-middle font-mono text-sm font-bold text-amber-600">${AppUtils.formatCurrency(costoProveedor)}</td>
                     <td class="px-4 py-3 text-right align-middle font-mono text-sm font-bold text-navy-blue">${AppUtils.formatCurrency(item.precio_venta)}</td>
-                    <td class="px-4 py-3 text-right align-middle font-mono text-sm font-bold text-slate-600">${item.total_comprado}</td>
-                    <td class="px-4 py-3 text-right align-middle font-mono text-sm font-bold text-slate-600">${item.num_facturas}</td>
+                    <td class="px-4 py-3 text-right align-middle font-mono text-sm font-bold text-slate-600">${Number(item.total_comprado_historico ?? item.total_comprado) || 0}</td>
+                    <td class="px-4 py-3 text-right align-middle font-mono text-sm font-bold text-slate-600">${Number(item.num_facturas) || 0}</td>
                     <td class="px-4 py-3 text-center align-middle text-xs font-bold text-slate-500">${item.ultima_compra ? new Date(item.ultima_compra).toLocaleDateString() : '---'}</td>
                     <td class="px-4 py-3 text-center align-middle">
                         <span class="text-[10px] font-black ${estadoClass} px-2 py-1 rounded uppercase tracking-wider">${item.estado}</span>

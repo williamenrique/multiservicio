@@ -107,7 +107,7 @@ class ModelPersonal {
         $this->db->bind(':telefono', $datos['telefono'] ?? '');
         $this->db->bind(':email', mb_strtolower($datos['email'] ?? '', 'UTF-8'));
         $this->db->bind(':direccion', mb_strtoupper($datos['direccion'] ?? '', 'UTF-8'));
-        $this->db->bind(':foto', 'img/default.png');
+        $this->db->bind(':foto', 'assets/img/default.png');
 
         $result = $this->db->execute();
         if ($result) {

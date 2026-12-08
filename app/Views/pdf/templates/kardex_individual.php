@@ -63,7 +63,7 @@
                     <td style="width: 50%;">
                         <div class="label-min">Tipo de Operacion</div>
                         <div class="value-text">
-                            <span class="badge <?php echo strpos($mov->tipo_movimiento, 'ENTRADA') !== false ? 'badge-entrada' : 'badge-salida'; ?>">
+                                <span class="badge <?php echo (int)$mov->stock_actual > (int)$mov->stock_anterior ? 'badge-entrada' : 'badge-salida'; ?>">
                                 <?php echo str_replace('_', ' ', $mov->tipo_movimiento); ?>
                             </span>
                         </div>
@@ -91,6 +91,12 @@
                     <td>
                         <div class="label-min">Responsable</div>
                         <div class="value-text" style="text-transform: uppercase;"><?php echo s($mov->usuario_nombre ?: $mov->username ?: 'Sistema'); ?></div>
+                    </td>
+                </tr>
+                <tr>
+                    <td colspan="2">
+                        <div class="label-min">Proveedor / Origen del Stock</div>
+                        <div class="value-text"><?php echo s($mov->proveedor_nombre ?? 'ORIGEN NO REGISTRADO'); ?></div>
                     </td>
                 </tr>
                 <tr>

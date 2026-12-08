@@ -44,6 +44,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const IVA_PERCENT = (typeof IVA_RATE !== 'undefined') ? (IVA_RATE * 100) : 0;
     const CSRF = (typeof CSRF_TOKEN !== 'undefined' && CSRF_TOKEN) ? CSRF_TOKEN : '';
+    const escaparHtml = (valor) => String(valor ?? '').replace(/[&<>"']/g, caracter => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[caracter]);
 
     let syncTimeout = null;
     let openInvoices = [];
@@ -1138,7 +1145,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!activeInvoiceId) return AppUtils.showToast('Cree una factura primero', 'warning');
         if (!selectedItemFromSearch) return AppUtils.showToast('Busque un artículo primero', 'warning');
         const qty = parseInt(inputQty.value);
-        if (qty <= 0 || qty > selectedItemFromSearch.stock_disponible) return AppUtils.showToast('Stock insuficiente', 'error');
+        const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
+        const yaAgregado = activeInvoice.items
+            .filter(item => String(item.id) === String(selectedItemFromSearch.id)
+                && String(item.proveedor_id || '') === String(selectedItemFromSearch.proveedor_id || ''))
+            .reduce((total, item) => total + parseInt(item.cantidad || 0), 0);
+        const stockDisponible = parseInt(selectedItemFromSearch.stock_disponible || 0) - yaAgregado;
+        if (qty <= 0 || qty > stockDisponible) return AppUtils.showToast('Stock insuficiente para ese proveedor', 'error');
 
         const enOferta = parseInt(selectedItemFromSearch.en_oferta_vigente) === 1;
         const precioBase = parseFloat(selectedItemFromSearch.precio);
@@ -1147,9 +1160,10 @@ document.addEventListener('DOMContentLoaded', () => {
             : precioBase;
         const condicionItem = (selectedItemFromSearch.condicion || 'NUEVO').toUpperCase(); // v3.10
 
-        const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
         activeInvoice.items.push({
             id: selectedItemFromSearch.id,
+            proveedor_id: selectedItemFromSearch.proveedor_id,
+            proveedor_nombre: selectedItemFromSearch.proveedor_nombre,
             nombre: selectedItemFromSearch.nombre,
             precio: precioFinal,
             precio_base: precioBase,
@@ -1324,6 +1338,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     ${condBadge}
                                 </div>
                                 <span class="text-[10px] text-slate-400 font-bold">${item.cantidad} x ${precioDetalle}</span>
+                                ${item.proveedor_nombre ? `<span class="text-[9px] text-indigo-600 font-bold uppercase">Origen interno: ${escaparHtml(item.proveedor_nombre)}</span>` : ''}
                             </div>
                             <div class="flex items-center gap-6">
                                 <span class="text-sm font-black text-navy-blue">${AppUtils.formatCurrency(item.precio * item.cantidad)}</span>
@@ -1557,7 +1572,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function ejecutarBusquedaFacturacion(term) {
         try {
-            const url = `${URLROOT}/facturacion/buscarItems?term=${encodeURIComponent(term)}`;
+            const facturaActual = openInvoices.find(i => i.id === activeInvoiceId);
+            const facturaId = facturaActual && facturaActual.id_db ? `&factura_id=${encodeURIComponent(facturaActual.id_db)}` : '';
+            const url = `${URLROOT}/facturacion/buscarItems?term=${encodeURIComponent(term)}${facturaId}`;
             const res = await fetch(url);
 
             if (!res.ok) {
@@ -1625,6 +1642,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const precioBase = parseFloat(item.precio);
             const precioFinal = parseFloat(item.precio_final || item.precio);
             const stock = parseInt(item.stock_disponible || 0);
+            const proveedor = escaparHtml(item.proveedor_nombre || 'Origen no especificado');
             const condicion = (item.condicion || 'NUEVO').toUpperCase();
             const condClass = condicion === 'USADO' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700';
 
@@ -1648,12 +1666,13 @@ document.addEventListener('DOMContentLoaded', () => {
                          onclick="seleccionarItemDesdeDropdownFacturacion(${index})">
                         <div class="flex-1 min-w-0">
                             <div class="flex items-center flex-wrap">
-                                <span class="font-bold text-xs text-slate-800 uppercase truncate">${item.nombre}</span>
+                                <span class="font-bold text-xs text-slate-800 uppercase truncate">${escaparHtml(item.nombre)}</span>
                                 ${ofertaBadge}
                                 ${condBadge}
                             </div>
                             <div class="text-[10px] text-slate-400 font-mono mt-0.5">
-                                ${item.categoria || ''} ${item.marca ? '· ' + item.marca : ''} · <span class="${stockColor}">Stock: ${stock}</span>
+                                ${escaparHtml(item.categoria || '')} ${item.marca ? '· ' + escaparHtml(item.marca) : ''} · <span class="${stockColor}">Stock: ${stock}</span>
+                                · <span class="font-bold text-indigo-600">Origen: ${proveedor}</span>
                             </div>
                         </div>
                         <div class="ml-3 flex-shrink-0">${precioHtml}</div>

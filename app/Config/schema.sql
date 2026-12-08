@@ -123,8 +123,16 @@ CREATE TABLE IF NOT EXISTS `table_proveedores` (
   `telefono` varchar(20) DEFAULT NULL,
   `email` varchar(100) DEFAULT NULL,
   `direccion` text DEFAULT NULL,
+  `es_propio` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Proveedor local/propio del negocio (stock propio)',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+ALTER TABLE `table_proveedores` ADD COLUMN IF NOT EXISTS `es_propio` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Proveedor local/propio del negocio (stock propio)';
+
+-- Insertar proveedor local/propio por defecto
+INSERT INTO `table_proveedores` (`id`, `nombre`, `es_propio`) VALUES
+('LOCAL', 'STOCK PROPIO (Negocio)', 1)
+ON DUPLICATE KEY UPDATE `es_propio` = 1;
 
 CREATE TABLE IF NOT EXISTS `table_inventario` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -156,9 +164,32 @@ CREATE TABLE IF NOT EXISTS `table_inventario` (
   KEY `idx_visible_catalogo` (`visible_catalogo`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE IF NOT EXISTS `table_stock_proveedor` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `producto_id` int(11) NOT NULL,
+  `proveedor_id` varchar(50) NOT NULL,
+  `cantidad` int(11) NOT NULL DEFAULT 0,
+  `fecha_creacion` timestamp NOT NULL DEFAULT current_timestamp(),
+  `fecha_actualizacion` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_producto_proveedor` (`producto_id`, `proveedor_id`),
+  KEY `producto_id` (`producto_id`),
+  KEY `proveedor_id` (`proveedor_id`),
+  CONSTRAINT `table_stock_proveedor_ibfk_1` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `table_stock_proveedor_ibfk_2` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Existencias anteriores a este esquema no tienen proveedor trazable: se conservan como stock propio.
+INSERT IGNORE INTO `table_stock_proveedor` (`producto_id`, `proveedor_id`, `cantidad`)
+SELECT i.`id`, 'LOCAL', i.`stock`
+FROM `table_inventario` i
+LEFT JOIN `table_stock_proveedor` sp ON sp.`producto_id` = i.`id`
+WHERE i.`stock` > 0 AND sp.`id` IS NULL;
+
 CREATE TABLE IF NOT EXISTS `table_kardex` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `producto_id` int(11) DEFAULT NULL,
+  `proveedor_id` varchar(50) DEFAULT NULL,
   `tipo_movimiento` enum('ENTRADA_COMPRA','SALIDA_VENTA','AJUSTE_MANUAL','DEVOLUCION','GARANTIA') DEFAULT NULL,
   `cantidad` int(11) NOT NULL,
   `stock_anterior` int(11) NOT NULL,
@@ -169,11 +200,16 @@ CREATE TABLE IF NOT EXISTS `table_kardex` (
   `fecha` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   KEY `producto_id` (`producto_id`),
+  KEY `proveedor_id` (`proveedor_id`),
   KEY `usuario_id` (`usuario_id`),
   KEY `idx_kardex_fecha` (`fecha`),
   CONSTRAINT `table_kardex_ibfk_1` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `table_kardex_ibfk_2` FOREIGN KEY (`usuario_id`) REFERENCES `table_usuarios` (`id`)
+  CONSTRAINT `table_kardex_ibfk_2` FOREIGN KEY (`usuario_id`) REFERENCES `table_usuarios` (`id`),
+  CONSTRAINT `table_kardex_ibfk_3` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+ALTER TABLE `table_kardex` ADD COLUMN IF NOT EXISTS `proveedor_id` varchar(50) DEFAULT NULL AFTER `producto_id`;
+ALTER TABLE `table_kardex` ADD KEY IF NOT EXISTS `proveedor_id` (`proveedor_id`);
 
 CREATE TABLE IF NOT EXISTS `table_compras` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -371,6 +407,21 @@ CREATE TABLE IF NOT EXISTS `table_presupuestos_reservas` (
   CONSTRAINT `table_presupuestos_reservas_ibfk_3` FOREIGN KEY (`usuario_liberacion_id`) REFERENCES `table_usuarios` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE IF NOT EXISTS `table_presupuesto_stock_origen` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `presupuesto_id` int(11) NOT NULL,
+  `producto_id` int(11) NOT NULL,
+  `proveedor_id` varchar(50) NOT NULL,
+  `cantidad` int(11) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `presupuesto_id` (`presupuesto_id`),
+  KEY `producto_id` (`producto_id`),
+  KEY `proveedor_id` (`proveedor_id`),
+  CONSTRAINT `table_presupuesto_stock_origen_ibfk_1` FOREIGN KEY (`presupuesto_id`) REFERENCES `table_presupuestos` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `table_presupuesto_stock_origen_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`),
+  CONSTRAINT `table_presupuesto_stock_origen_ibfk_3` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 CREATE TABLE IF NOT EXISTS `table_facturas` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `orden_id` int(11) DEFAULT NULL,
@@ -407,6 +458,7 @@ CREATE TABLE IF NOT EXISTS `table_facturas_detalle` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `factura_id` int(11) DEFAULT NULL,
   `producto_id` int(11) DEFAULT NULL,
+  `proveedor_id` varchar(50) DEFAULT NULL,
   `mecanico_id` varchar(50) DEFAULT NULL,
   `descripcion` varchar(255) NOT NULL,
   `cantidad` int(11) NOT NULL,
@@ -417,11 +469,21 @@ CREATE TABLE IF NOT EXISTS `table_facturas_detalle` (
   PRIMARY KEY (`id`),
   KEY `factura_id` (`factura_id`),
   KEY `producto_id` (`producto_id`),
+  KEY `proveedor_id` (`proveedor_id`),
   KEY `mecanico_id` (`mecanico_id`),
   CONSTRAINT `table_facturas_detalle_ibfk_1` FOREIGN KEY (`factura_id`) REFERENCES `table_facturas` (`id`) ON DELETE CASCADE,
   CONSTRAINT `table_facturas_detalle_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`),
   CONSTRAINT `table_facturas_detalle_ibfk_3` FOREIGN KEY (`mecanico_id`) REFERENCES `table_staff` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Compatibilidad con instalaciones que ya tenían la tabla de detalles creada.
+ALTER TABLE `table_facturas_detalle` ADD COLUMN IF NOT EXISTS `proveedor_id` varchar(50) DEFAULT NULL AFTER `producto_id`;
+ALTER TABLE `table_facturas_detalle` ADD KEY IF NOT EXISTS `proveedor_id` (`proveedor_id`);
+
+UPDATE `table_facturas_detalle` d
+INNER JOIN `table_facturas` f ON f.`id` = d.`factura_id`
+SET d.`proveedor_id` = 'LOCAL'
+WHERE f.`status` = 'PENDIENTE' AND d.`producto_id` IS NOT NULL AND d.`proveedor_id` IS NULL;
 
 CREATE TABLE IF NOT EXISTS `table_abonos_clientes` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -727,5 +789,24 @@ INSERT IGNORE INTO `table_mantenimiento_plantillas` (`id`, `tipo`, `titulo`, `me
 (1, 'mantenimiento', 'Mantenimiento programado', 'Estamos realizando tareas de mantenimiento programado y optimización del sistema. Volveremos en breve.'),
 (2, 'mantenimiento', 'Actualización de módulos', 'Actualizando módulos y catálogos. Por favor aguarde unos minutos antes de reintentar.'),
 (3, 'suspendido', 'Vencimiento de cuota', 'El servicio se encuentra temporalmente suspendido por vencimiento de cuota. Comuníquese con administración para regularizar.');
+
+UPDATE `table_kardex` k
+INNER JOIN `table_compras` c ON c.`id` = k.`referencia_id`
+SET k.`proveedor_id` = c.`proveedor_id`
+WHERE k.`proveedor_id` IS NULL
+  AND k.`tipo_movimiento` = 'ENTRADA_COMPRA'
+  AND c.`proveedor_id` IS NOT NULL;
+
+UPDATE `table_kardex` k
+INNER JOIN (
+  SELECT `factura_id`, `producto_id`, MIN(`proveedor_id`) AS `proveedor_id`
+  FROM `table_facturas_detalle`
+  GROUP BY `factura_id`, `producto_id`
+  HAVING COUNT(DISTINCT `proveedor_id`) = 1
+     AND SUM(`proveedor_id` IS NULL) = 0
+) fd ON fd.`factura_id` = k.`referencia_id` AND fd.`producto_id` = k.`producto_id`
+SET k.`proveedor_id` = fd.`proveedor_id`
+WHERE k.`proveedor_id` IS NULL
+  AND k.`tipo_movimiento` IN ('SALIDA_VENTA', 'DEVOLUCION', 'GARANTIA');
 
 SET FOREIGN_KEY_CHECKS = 1;

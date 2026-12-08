@@ -1,7 +1,7 @@
 <?php
 /**
  * Modelo de Inventario
- * 
+ *
  * Gestiona productos, stock físico, reservas de presupuestos/facturas y kardex.
  * 
  * CONCEPTO DE STOCK:
@@ -288,7 +288,10 @@ class ModelInventario {
         if ($visibleCatalogo !== 0 && $visibleCatalogo !== 1) {
             $visibleCatalogo = 0;
         }
+        $stockInicial = $this->normalizarStock($datos['stock'] ?? 0);
 
+        $this->db->beginTransaction();
+        try {
         $this->db->query("INSERT INTO table_inventario (codigo, nombre, marca, categoria, condicion, visible_catalogo, descripcion, stock, stock_minimo, ultimo_costo, costo_promedio, precio, imagen, dias_garantia, oferta_activa, oferta_porcentaje, oferta_fecha_inicio, oferta_fecha_fin) 
                           VALUES (:codigo, :nombre, :marca, :categoria, :condicion, :visible_catalogo, :descripcion, :stock, :smin, :costo, :cprom, :precio, :imagen, :diasGarantia, :ofertaActiva, :ofertaPorcentaje, :ofertaFechaInicio, :ofertaFechaFin)");
         
@@ -299,7 +302,7 @@ class ModelInventario {
         $this->db->bind(':condicion', $condicion);
         $this->db->bind(':visible_catalogo', $visibleCatalogo);
         $this->db->bind(':descripcion', !empty($datos['descripcion']) ? mb_strtoupper($datos['descripcion'], 'UTF-8') : null);
-        $this->db->bind(':stock', $datos['stock']);
+        $this->db->bind(':stock', $stockInicial);
         $this->db->bind(':smin', $datos['stock_minimo'] ?? 5);
         $this->db->bind(':costo', $datos['ultimo_costo'] ?? 0);
         $this->db->bind(':cprom', $datos['costo_promedio'] ?? $datos['ultimo_costo'] ?? 0);
@@ -314,12 +317,43 @@ class ModelInventario {
         if (!$this->db->execute()) {
             throw new Exception("Error al insertar el producto en la base de datos.");
         }
+
+        $productoId = $this->db->lastInsertId();
+
+        // Si se ingresa stock inicial, registrarlo como stock propio (proveedor LOCAL)
+        if ($stockInicial > 0) {
+            $this->db->query("INSERT INTO table_stock_proveedor (producto_id, proveedor_id, cantidad)
+                              VALUES (:pid, 'LOCAL', :cant)
+                              ON DUPLICATE KEY UPDATE cantidad = cantidad + :cant2, fecha_actualizacion = CURRENT_TIMESTAMP");
+            $this->db->bind(':pid', $productoId);
+            $this->db->bind(':cant', $stockInicial);
+            $this->db->bind(':cant2', $stockInicial);
+            if (!$this->db->execute()) {
+                throw new Exception('No se pudo asignar el stock inicial al origen propio.');
+            }
+            $this->registrarMovimiento(
+                $productoId,
+                'AJUSTE_MANUAL',
+                $stockInicial,
+                null,
+                'STOCK INICIAL REGISTRADO DESDE INVENTARIO',
+                'LOCAL',
+                0,
+                $stockInicial
+            );
+        }
+
+        $this->db->commit();
         return true;
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
     }
 
     /**
      * Actualiza un producto.
-     * 
+     *
      * v3.0: acepta y persiste condicion y visible_catalogo.
      *   Si no se envían, conserva los valores actuales del producto.
      */
@@ -360,7 +394,12 @@ class ModelInventario {
         if ($visibleCatalogo !== 0 && $visibleCatalogo !== 1) {
             $visibleCatalogo = 0;
         }
+        $stockNuevo = array_key_exists('stock', $datos)
+            ? $this->normalizarStock($datos['stock'])
+            : (int)($productoActual->stock ?? 0);
 
+        $this->db->beginTransaction();
+        try {
         $this->db->query("UPDATE table_inventario 
                           SET codigo = :codigo,
                               nombre = :nombre,
@@ -390,7 +429,7 @@ class ModelInventario {
         $this->db->bind(':condicion', $condicion);
         $this->db->bind(':visible_catalogo', $visibleCatalogo);
         $this->db->bind(':descripcion', !empty($datos['descripcion']) ? mb_strtoupper($datos['descripcion'], 'UTF-8') : null);
-        $this->db->bind(':stock', $datos['stock'] ?? 0);
+        $this->db->bind(':stock', $stockNuevo);
         $this->db->bind(':smin', $datos['stock_minimo'] ?? 5);
         $this->db->bind(':costo', $datos['ultimo_costo'] ?? 0);
         $this->db->bind(':cprom', $datos['costo_promedio'] ?? 0);
@@ -405,7 +444,40 @@ class ModelInventario {
         if (!$this->db->execute()) {
             throw new Exception("Error al actualizar los datos del producto.");
         }
+
+        // Mantener la suma de existencias por origen igual al stock general.
+        if ($productoActual) {
+            $stockAnterior = (int)($productoActual->stock ?? 0);
+            $diferencia = $stockNuevo - $stockAnterior;
+
+            if ($diferencia !== 0) {
+                $asignaciones = $this->ajustarAtribucionStock((int)$datos['id'], $diferencia);
+                $stockMovimiento = $stockAnterior;
+                foreach ($asignaciones as $asignacion) {
+                    $stockSiguiente = $stockMovimiento + ($diferencia > 0
+                        ? (int)$asignacion['cantidad']
+                        : -(int)$asignacion['cantidad']);
+                    $this->registrarMovimiento(
+                        (int)$datos['id'],
+                        'AJUSTE_MANUAL',
+                        (int)$asignacion['cantidad'],
+                        null,
+                        'AJUSTE MANUAL DE EXISTENCIAS DESDE INVENTARIO',
+                        $asignacion['proveedor_id'],
+                        $stockMovimiento,
+                        $stockSiguiente
+                    );
+                    $stockMovimiento = $stockSiguiente;
+                }
+            }
+        }
+
+        $this->db->commit();
         return true;
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
     }
 
     /**
@@ -433,7 +505,7 @@ class ModelInventario {
 
     /**
      * v3.0: Actualiza SOLO el flag visible_catalogo (toggle inline desde la tabla).
-     * 
+     *
      * @param int $id
      * @param int $visible 0|1
      * @return bool
@@ -512,23 +584,29 @@ class ModelInventario {
      * 
      * ⚠️ NO modifica el stock físico. Solo registra la bitácora.
      */
-    public function registrarMovimiento($producto_id, $tipo, $cantidad, $referencia = null, $obs = null) {
+    public function registrarMovimiento($producto_id, $tipo, $cantidad, $referencia = null, $obs = null, $proveedorId = null, $stockAnteriorOverride = null, $stockActualOverride = null) {
         $this->db->query("SELECT stock FROM table_inventario WHERE id = :id");
         $this->db->bind(':id', $producto_id);
         $prod = $this->db->single();
         
         if (!$prod) {
-            error_log("registrarMovimiento: producto $producto_id no encontrado");
-            return false;
+            throw new Exception("No se encontró el producto #$producto_id para registrar el Kardex.");
         }
 
         $stock_actual = (int)$prod->stock;
         $es_entrada = in_array($tipo, ['ENTRADA_COMPRA', 'DEVOLUCION', 'GARANTIA'], true);
-        $stock_anterior = $es_entrada ? ($stock_actual - $cantidad) : ($stock_actual + $cantidad);
+        $stock_anterior = $stockAnteriorOverride !== null
+            ? (int)$stockAnteriorOverride
+            : ($es_entrada ? ($stock_actual - $cantidad) : ($stock_actual + $cantidad));
+        if ($stockActualOverride !== null) {
+            $stock_actual = (int)$stockActualOverride;
+        }
 
-        $this->db->query("INSERT INTO table_kardex (producto_id, tipo_movimiento, cantidad, stock_anterior, stock_actual, referencia_id, usuario_id, observacion) 
-                          VALUES (:pid, :tipo, :cant, :ant, :act, :ref, :uid, :obs)");
+        $this->db->query("INSERT INTO table_kardex
+                          (producto_id, proveedor_id, tipo_movimiento, cantidad, stock_anterior, stock_actual, referencia_id, usuario_id, observacion)
+                          VALUES (:pid, :proveedor_id, :tipo, :cant, :ant, :act, :ref, :uid, :obs)");
         $this->db->bind(':pid', $producto_id);
+        $this->db->bind(':proveedor_id', $proveedorId);
         $this->db->bind(':tipo', $tipo);
         $this->db->bind(':cant', $cantidad);
         $this->db->bind(':ant', $stock_anterior);
@@ -537,7 +615,10 @@ class ModelInventario {
         $this->db->bind(':uid', $_SESSION['user_id'] ?? null);
         $this->db->bind(':obs', $obs);
         
-        return $this->db->execute();
+        if (!$this->db->execute()) {
+            throw new Exception('No se pudo registrar el movimiento en el Kardex.');
+        }
+        return true;
     }
 
     /**
@@ -546,21 +627,38 @@ class ModelInventario {
     public function obtenerKardexPaginado($producto_id, $limit = 10, $offset = 0, $search = null) {
         $where = "WHERE k.producto_id = :pid";
         if ($search) {
-            $where .= " AND (k.tipo_movimiento LIKE :search OR k.observacion LIKE :search OR k.referencia_id LIKE :search)";
+            $where .= " AND (k.tipo_movimiento LIKE :search
+                            OR k.observacion LIKE :search
+                            OR k.referencia_id LIKE :search
+                            OR k.proveedor_id LIKE :search
+                            OR p.nombre LIKE :search)";
         }
 
-        $this->db->query("SELECT COUNT(*) as total FROM table_kardex k $where");
+        $this->db->query("SELECT COUNT(*) as total
+                          FROM table_kardex k
+                          LEFT JOIN table_proveedores p ON p.id = k.proveedor_id
+                          $where");
         $this->db->bind(':pid', $producto_id);
         if ($search) $this->db->bind(':search', "%$search%");
         $total = (int)$this->db->single()->total;
 
-        $this->db->query("SELECT k.*, u.username, s.nombre as usuario_nombre, i.nombre as producto_nombre
+        $this->db->query("SELECT k.*, u.username, s.nombre as usuario_nombre, i.nombre as producto_nombre,
+                                 COALESCE(
+                                     p.nombre,
+                                     (SELECT GROUP_CONCAT(DISTINCT fp.nombre ORDER BY fp.nombre SEPARATOR ', ')
+                                      FROM table_facturas_detalle fd
+                                      INNER JOIN table_proveedores fp ON fp.id = fd.proveedor_id
+                                      WHERE fd.factura_id = k.referencia_id
+                                        AND fd.producto_id = k.producto_id),
+                                     'ORIGEN NO REGISTRADO'
+                                 ) as proveedor_nombre
                           FROM table_kardex k
                           LEFT JOIN table_usuarios u ON k.usuario_id = u.id
                           LEFT JOIN table_staff s ON u.staff_id = s.id
                           LEFT JOIN table_inventario i ON k.producto_id = i.id
+                          LEFT JOIN table_proveedores p ON p.id = k.proveedor_id
                           $where
-                          ORDER BY k.fecha DESC 
+                          ORDER BY k.fecha DESC, k.id DESC
                           LIMIT :limit OFFSET :offset");
         $this->db->bind(':pid', $producto_id);
         if ($search) $this->db->bind(':search', "%$search%");
@@ -589,5 +687,141 @@ class ModelInventario {
     public function obtenerBajoStock() {
         $this->db->query("SELECT id, nombre, stock, stock_minimo FROM table_inventario WHERE stock <= stock_minimo ORDER BY stock ASC");
         return $this->db->resultSet();
+    }
+
+    /**
+     * Obtiene el desglose de stock por proveedor para un producto.
+     * Desglosa las unidades atribuidas a cada proveedor (incluyendo LOCAL).
+     * @param int $productoId
+     * @return array Array de objetos con proveedor_id, proveedor_nombre, cantidad, es_propio
+     */
+    public function obtenerStockPorProveedor($productoId) {
+        $this->db->query("SELECT sp.proveedor_id, sp.cantidad, p.nombre as proveedor_nombre, p.es_propio
+                          FROM table_stock_proveedor sp
+                          INNER JOIN table_proveedores p ON sp.proveedor_id = p.id
+                          WHERE sp.producto_id = :pid
+                          ORDER BY p.es_propio DESC, p.nombre ASC");
+        $this->db->bind(':pid', $productoId);
+        return $this->db->resultSet();
+    }
+
+    public function descontarStockProveedor($productoId, $proveedorId, $cantidad) {
+        $this->db->query("UPDATE table_stock_proveedor
+                          SET cantidad = cantidad - :cantidad,
+                              fecha_actualizacion = CURRENT_TIMESTAMP
+                          WHERE producto_id = :producto_id
+                            AND proveedor_id = :proveedor_id
+                            AND cantidad >= :cantidad_disponible");
+        $this->db->bind(':cantidad', (int)$cantidad);
+        $this->db->bind(':producto_id', (int)$productoId);
+        $this->db->bind(':proveedor_id', $proveedorId);
+        $this->db->bind(':cantidad_disponible', (int)$cantidad);
+        $this->db->execute();
+        return $this->db->rowCount() > 0;
+    }
+
+    public function descontarStockPorOrigenes($productoId, $cantidad) {
+        $porDescontar = (int)$cantidad;
+        if ($porDescontar <= 0) {
+            throw new Exception('La cantidad debe ser mayor a cero.');
+        }
+
+        $this->db->query("SELECT sp.proveedor_id, sp.cantidad
+                          FROM table_stock_proveedor sp
+                          INNER JOIN table_proveedores p ON p.id = sp.proveedor_id
+                          WHERE sp.producto_id = :producto_id AND sp.cantidad > 0
+                          ORDER BY p.es_propio DESC, sp.fecha_creacion ASC, sp.proveedor_id ASC");
+        $this->db->bind(':producto_id', (int)$productoId);
+        $origenes = $this->db->resultSet();
+        $asignaciones = [];
+
+        foreach ($origenes as $origen) {
+            if ($porDescontar <= 0) {
+                break;
+            }
+            $cantidadOrigen = min($porDescontar, (int)$origen->cantidad);
+            if (!$this->descontarStockProveedor($productoId, $origen->proveedor_id, $cantidadOrigen)) {
+                throw new Exception('El stock por proveedor cambió. Actualice la operación e intente de nuevo.');
+            }
+            $asignaciones[] = [
+                'proveedor_id' => $origen->proveedor_id,
+                'cantidad' => $cantidadOrigen
+            ];
+            $porDescontar -= $cantidadOrigen;
+        }
+
+        if ($porDescontar > 0) {
+            throw new Exception('El stock por proveedor no alcanza para completar la operación.');
+        }
+        return $asignaciones;
+    }
+
+    public function incrementarStockProveedor($productoId, $proveedorId, $cantidad) {
+        $this->db->query("INSERT INTO table_stock_proveedor (producto_id, proveedor_id, cantidad)
+                          VALUES (:producto_id, :proveedor_id, :cantidad)
+                          ON DUPLICATE KEY UPDATE cantidad = cantidad + :cantidad_actualizar,
+                                                  fecha_actualizacion = CURRENT_TIMESTAMP");
+        $this->db->bind(':producto_id', (int)$productoId);
+        $this->db->bind(':proveedor_id', $proveedorId);
+        $this->db->bind(':cantidad', (int)$cantidad);
+        $this->db->bind(':cantidad_actualizar', (int)$cantidad);
+        return $this->db->execute();
+    }
+
+    private function ajustarAtribucionStock($productoId, $diferencia) {
+        $asignaciones = [];
+        if ($diferencia > 0) {
+            if (!$this->incrementarStockProveedor($productoId, 'LOCAL', $diferencia)) {
+                throw new Exception('No se pudo ajustar el stock del negocio.');
+            }
+            return [['proveedor_id' => 'LOCAL', 'cantidad' => (int)$diferencia]];
+        }
+
+        $porDescontar = abs((int)$diferencia);
+        $this->db->query("SELECT sp.proveedor_id, sp.cantidad
+                          FROM table_stock_proveedor sp
+                          INNER JOIN table_proveedores p ON p.id = sp.proveedor_id
+                          WHERE sp.producto_id = :producto_id AND sp.cantidad > 0
+                          ORDER BY p.es_propio DESC, sp.fecha_creacion ASC, sp.proveedor_id ASC");
+        $this->db->bind(':producto_id', $productoId);
+        foreach ($this->db->resultSet() as $origen) {
+            if ($porDescontar <= 0) {
+                break;
+            }
+            $cantidad = min($porDescontar, (int)$origen->cantidad);
+            $this->db->query("UPDATE table_stock_proveedor
+                              SET cantidad = cantidad - :cantidad,
+                                  fecha_actualizacion = CURRENT_TIMESTAMP
+                              WHERE producto_id = :producto_id
+                                AND proveedor_id = :proveedor_id
+                                AND cantidad >= :cantidad_actual");
+            $this->db->bind(':cantidad', $cantidad);
+            $this->db->bind(':producto_id', $productoId);
+            $this->db->bind(':proveedor_id', $origen->proveedor_id);
+            $this->db->bind(':cantidad_actual', $cantidad);
+            if (!$this->db->execute()) {
+                throw new Exception('No se pudo ajustar el stock asignado al origen.');
+            }
+            $asignaciones[] = [
+                'proveedor_id' => $origen->proveedor_id,
+                'cantidad' => $cantidad
+            ];
+            $porDescontar -= $cantidad;
+        }
+
+        if ($porDescontar > 0) {
+            throw new Exception('El stock asignado por proveedor no coincide con el inventario.');
+        }
+        return $asignaciones;
+    }
+
+    private function normalizarStock($stock) {
+        if ($stock === null || trim((string)$stock) === '') {
+            return 0;
+        }
+        if (!is_numeric($stock) || (float)$stock < 0 || floor((float)$stock) !== (float)$stock) {
+            throw new Exception('El stock debe ser un número entero igual o mayor a cero.');
+        }
+        return (int)$stock;
     }
 }

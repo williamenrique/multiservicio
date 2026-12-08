@@ -453,6 +453,8 @@ class ModelCatalogo {
         $this->db->query("START TRANSACTION");
 
         try {
+            require_once APPROOT . '/Models/ModelInventario.php';
+            $inventarioModel = new ModelInventario($this->db);
             foreach ($detalles as $detalle) {
                 $this->db->query("SELECT stock FROM table_inventario WHERE id = :id");
                 $this->db->bind(':id', $detalle->producto_id);
@@ -462,6 +464,7 @@ class ModelCatalogo {
                 }
                 $stockAnterior = (int)$producto->stock;
 
+                $asignaciones = $inventarioModel->descontarStockPorOrigenes($detalle->producto_id, $detalle->cantidad);
                 $this->db->query("UPDATE table_inventario SET stock = stock - :cantidad WHERE id = :id AND stock >= :cantidad");
                 $this->db->bind(':cantidad', $detalle->cantidad);
                 $this->db->bind(':id', $detalle->producto_id);
@@ -471,19 +474,21 @@ class ModelCatalogo {
                     throw new Exception("Stock insuficiente para: {$detalle->nombre}");
                 }
 
-                $stockActual = $stockAnterior - (int)$detalle->cantidad;
-
-                $this->db->query("INSERT INTO table_kardex 
-                    (producto_id, tipo_movimiento, cantidad, stock_anterior, stock_actual, referencia_id, usuario_id, observacion) 
-                    VALUES (:producto_id, 'SALIDA_VENTA', :cantidad, :stock_anterior, :stock_actual, :referencia, :usuario_id, :observacion)");
-                $this->db->bind(':producto_id', $detalle->producto_id);
-                $this->db->bind(':cantidad', $detalle->cantidad);
-                $this->db->bind(':stock_anterior', $stockAnterior);
-                $this->db->bind(':stock_actual', $stockActual);
-                $this->db->bind(':referencia', 'PEDIDO-CATALOGO-' . $pedidoId);
-                $this->db->bind(':usuario_id', $usuarioId);
-                $this->db->bind(':observacion', mb_strtoupper('Venta por catálogo - Pedido #' . $pedidoId . ' - Cliente: ' . ($pedido->nombre_cliente ?? 'N/A'), 'UTF-8'));
-                $this->db->execute();
+                $stockMovimiento = $stockAnterior;
+                foreach ($asignaciones as $asignacion) {
+                    $stockSiguiente = $stockMovimiento - (int)$asignacion['cantidad'];
+                    $inventarioModel->registrarMovimiento(
+                        $detalle->producto_id,
+                        'SALIDA_VENTA',
+                        $asignacion['cantidad'],
+                        'PEDIDO-CATALOGO-' . $pedidoId,
+                        mb_strtoupper('Venta por catálogo - Pedido #' . $pedidoId . ' - Cliente: ' . ($pedido->nombre_cliente ?? 'N/A'), 'UTF-8'),
+                        $asignacion['proveedor_id'],
+                        $stockMovimiento,
+                        $stockSiguiente
+                    );
+                    $stockMovimiento = $stockSiguiente;
+                }
             }
 
             $this->db->query("UPDATE pedidos_clientes SET estado = 'PROCESADO', usuario_procesa = :usuario, fecha_procesado = NOW() WHERE id = :id");

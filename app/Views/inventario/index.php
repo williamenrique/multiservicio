@@ -181,7 +181,8 @@
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Existencia</label>
-                    <input type="number" name="stock" id="prodStock" required class="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 outline-none focus:border-neon-green transition-all">
+                    <input type="number" name="stock" id="prodStock" min="0" placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 outline-none focus:border-neon-green transition-all">
+                    <p class="text-[10px] text-slate-400 mt-1">Déjelo vacío para registrar el producto sin existencias.</p>
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Mínimo (Alerta)</label>

@@ -1286,33 +1286,33 @@ window.verDetalleOrdenTaller = async (id) => {
         let mecanicoSeleccionadoNombre = '';
 
         const statusColors = {
-            'RECIBIDO': 'bg-slate-500/10 text-slate-400 border-slate-500/20',
-            'DIAGNOSTICANDO': 'bg-amber-500/10 text-amber-500 border-amber-500/20',
-            'EN_REPARACION': 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-            'LISTO': 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-            'ENTREGADO': 'bg-navy-blue/10 text-navy-blue border-navy-blue/20'
+            'RECIBIDO': 'bg-slate-200 text-slate-800 border-slate-300',
+            'DIAGNOSTICANDO': 'bg-amber-100 text-amber-900 border-amber-300',
+            'EN_REPARACION': 'bg-blue-100 text-blue-900 border-blue-200',
+            'LISTO': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+            'ENTREGADO': 'bg-indigo-100 text-indigo-800 border-indigo-200'
         };
-        const statusClass = statusColors[orden.estado] || 'bg-slate-500/10 text-slate-400 border-slate-500/20';
+        const statusClass = statusColors[orden.estado] || 'bg-slate-200 text-slate-800 border-slate-300';
 
         const servicioStatusColors = {
-            'PENDIENTE': 'bg-amber-500/10 text-amber-500 border-amber-500/20',
-            'EN_PROCESO': 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-            'COMPLETADO': 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-            'CANCELADO': 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+            'PENDIENTE': 'bg-amber-100 text-amber-900 border-amber-300',
+            'EN_PROCESO': 'bg-blue-100 text-blue-900 border-blue-200',
+            'COMPLETADO': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+            'CANCELADO': 'bg-rose-100 text-rose-900 border-rose-200'
         };
 
         const serviciosHtml = servicios.length > 0 ? `
             <div class="space-y-2">
                 <div class="flex justify-between items-center">
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Servicios / Revisiones Programados</p>
-                    <button onclick="agregarServicioModal(${orden.id})" class="text-[9px] bg-blue-600 text-white px-2 py-1 rounded font-black uppercase hover:bg-blue-500 transition-all">
+                    <p class="text-[10px] font-black text-slate-700 uppercase tracking-widest ml-1">Servicios / Revisiones Programados</p>
+                    <button onclick="agregarServicioModal(${orden.id})" class="text-[9px] bg-blue-700 text-slate-200 px-2 py-1 rounded font-black uppercase hover:bg-blue-600 transition-all">
                         + Agregar
                     </button>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-xs border-collapse" id="servicios-modal-table">
                         <thead>
-                            <tr class="bg-slate-900/50 text-slate-400 uppercase tracking-widest">
+                            <tr class="bg-slate-800 text-slate-200 uppercase tracking-widest">
                                 <th class="p-2 text-center w-8">#</th>
                                 <th class="p-2 text-left">Descripción</th>
                                 <th class="p-2 text-center w-28">Estado</th>
@@ -1321,11 +1321,11 @@ window.verDetalleOrdenTaller = async (id) => {
                         </thead>
                         <tbody id="servicios-modal-body">
                             ${servicios.map((s, index) => `
-                                <tr class="border-t border-slate-800 hover:bg-slate-900/30" data-servicio-id="${s.id}">
-                                    <td class="p-2 text-center font-mono text-neon-green">${index + 1}</td>
-                                    <td class="p-2 font-medium text-white">${s.descripcion}</td>
+                                <tr class="border-t border-slate-700 hover:bg-slate-800" data-servicio-id="${s.id}">
+                                    <td class="p-2 text-center font-mono text-green-700">${index + 1}</td>
+                                    <td class="p-2 font-medium text-slate-700">${s.descripcion}</td>
                                     <td class="p-2 text-center">
-                                        <select class="servicio-estado-select px-2 py-1 rounded text-[9px] font-black border uppercase bg-slate-800 text-white focus:ring-2 focus:ring-neon-green outline-none ${servicioStatusColors[s.estado] || ''}" 
+                                        <select class="servicio-estado-select px-2 py-1 rounded text-[9px] font-black border uppercase focus:ring-2 focus:ring-neon-green outline-none ${servicioStatusColors[s.estado] || 'bg-slate-200 text-slate-800 border-slate-300'}"
                                                 onchange="actualizarEstadoServicioModal(${s.id}, this.value)" 
                                                 ${orden.estado === 'ENTREGADO' ? 'disabled' : ''}>
                                             <option value="PENDIENTE" ${s.estado === 'PENDIENTE' ? 'selected' : ''}>Pendiente</option>
@@ -1336,7 +1336,7 @@ window.verDetalleOrdenTaller = async (id) => {
                                     </td>
                                     <td class="p-2 text-center">
                                         ${orden.estado !== 'ENTREGADO' ? `
-                                            <button onclick="eliminarServicioModal(${s.id})" class="text-rose-400 hover:text-rose-600" title="Eliminar servicio">
+                                            <button onclick="eliminarServicioModal(${s.id})" class="text-rose-700 hover:text-rose-900" title="Eliminar servicio">
                                                 <i data-lucide="trash-2" class="w-4 h-4"></i>
                                             </button>
                                         ` : ''}
@@ -1350,62 +1350,62 @@ window.verDetalleOrdenTaller = async (id) => {
         ` : `
             <div class="space-y-2">
                 <div class="flex justify-between items-center">
-                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Servicios / Revisiones Programados</p>
-                    <button onclick="agregarServicioModal(${orden.id})" class="text-[9px] bg-blue-600 text-white px-2 py-1 rounded font-black uppercase hover:bg-blue-500 transition-all">
+                    <p class="text-[10px] font-black text-slate-700 uppercase tracking-widest ml-1">Servicios / Revisiones Programados</p>
+                    <button onclick="agregarServicioModal(${orden.id})" class="text-[9px] bg-blue-700 text-slate-200 px-2 py-1 rounded font-black uppercase hover:bg-blue-600 transition-all">
                         + Agregar
                     </button>
                 </div>
-                <div class="p-4 bg-slate-900/50 rounded-xl border border-slate-800 text-center text-slate-500 text-xs italic">
+                <div class="p-4 bg-slate-800 rounded-xl border border-slate-600 text-center text-slate-200 text-xs italic">
                     No hay servicios agregados a esta orden.
                 </div>
             </div>
         `;
 
         const { value: formValues } = await AppAlert.fire({
-            title: `<span class="text-[10px] uppercase text-slate-400 font-black tracking-widest">Gestión Operativa</span><br><span class="text-white">ORDEN #${orden.id}</span>`,
+            title: `<span class="text-[10px] uppercase text-slate-700 font-black tracking-widest">Gestión Operativa</span><br><span class="text-navy-blue">ORDEN #${orden.id}</span>`,
             html: `
                 <div class="text-left space-y-5 pt-4 max-h-[70vh] overflow-y-auto">
-                    <div class="grid grid-cols-2 gap-4 bg-slate-900/50 p-4 rounded-2xl border border-slate-800">
+                    <div class="grid grid-cols-2 gap-4 bg-slate-800 p-4 rounded-2xl border border-slate-600">
                         <div class="space-y-1">
-                            <p class="text-[9px] font-black text-slate-500 uppercase">Vehículo / Placa</p>
-                            <p class="text-sm font-bold text-white uppercase">${orden.marca || ''} ${orden.modelo || ''} <span class="text-neon-green font-mono">[${orden.placa}]</span></p>
+                            <p class="text-[9px] font-black text-slate-300 uppercase">Vehículo / Placa</p>
+                            <p class="text-sm font-bold text-slate-200 uppercase">${orden.marca || ''} ${orden.modelo || ''} <span class="text-neon-green font-mono">[${orden.placa}]</span></p>
                         </div>
                         <div class="space-y-1 text-right">
-                            <p class="text-[9px] font-black text-slate-500 uppercase">Estado</p>
+                            <p class="text-[9px] font-black text-slate-300 uppercase">Estado</p>
                             <span class="px-2 py-1 rounded text-[10px] font-black border uppercase ${statusClass}">${orden.estado}</span>
                         </div>
                         <div class="col-span-2 space-y-1">
-                            <p class="text-[9px] font-black text-slate-500 uppercase">Cliente / Propietario</p>
+                            <p class="text-[9px] font-black text-slate-300 uppercase">Cliente / Propietario</p>
                             <p class="text-sm font-bold text-slate-200 uppercase">${orden.cliente_nombre}</p>
                         </div>
                     </div>
 
                     <div class="space-y-2">
-                        <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Asignar Mecánico Responsable</label>
-                        <select id="app-alert-mecanico-id" class="w-full p-3 bg-black border border-slate-800 rounded-xl text-white font-bold text-sm focus:ring-2 focus:ring-neon-green outline-none transition-all ${!isAdmin ? 'opacity-50 pointer-events-none' : ''}">
+                        <label class="block text-[10px] font-black text-slate-700 uppercase tracking-widest ml-1">Asignar Mecánico Responsable</label>
+                        <select id="app-alert-mecanico-id" class="w-full p-3 bg-slate-800 border border-slate-600 rounded-xl text-slate-200 font-bold text-sm focus:ring-2 focus:ring-neon-green outline-none transition-all ${!isAdmin ? 'opacity-50 pointer-events-none' : ''}">
                             <option value="">-- SIN ASIGNAR --</option>
                             ${staff.map(s => `<option value="${s.id}" ${orden.mecanico_id === s.id ? 'selected' : ''}>${s.nombre} (${s.cargo})</option>`).join('')}
                         </select>
-                        ${!isAdmin ? '<p class="text-[9px] text-amber-500 font-bold italic ml-1">* Solo el administrador puede reasignar mecánicos</p>' : ''}
+                        ${!isAdmin ? '<p class="text-[9px] text-amber-700 font-bold italic ml-1">* Solo el administrador puede reasignar mecánicos</p>' : ''}
                     </div>
 
                     <div class="space-y-2">
-                        <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1 flex items-center justify-between">
+                        <label class="block text-[10px] font-black text-slate-700 uppercase tracking-widest ml-1 flex items-center justify-between">
                             <span>Fecha y Hora de Entrega Estimada</span>
-                            ${orden.fecha_entrega_estimada ? `<span class="text-[9px] text-slate-500 normal-case font-mono">Actual: ${orden.fecha_entrega_estimada}</span>` : ''}
+                            ${orden.fecha_entrega_estimada ? `<span class="text-[9px] text-slate-600 normal-case font-mono">Actual: ${orden.fecha_entrega_estimada}</span>` : ''}
                         </label>
                         <input type="datetime-local" id="app-alert-fecha-entrega"
                                value="${fechaInputValue}"
-                               class="w-full p-3 bg-black border border-slate-800 rounded-xl text-white font-bold text-sm focus:ring-2 focus:ring-neon-green outline-none transition-all ${!isAdmin ? 'opacity-50 pointer-events-none' : ''}"
+                               class="w-full p-3 bg-slate-800 border border-slate-600 rounded-xl text-slate-200 font-bold text-sm focus:ring-2 focus:ring-neon-green outline-none transition-all ${!isAdmin ? 'opacity-50 pointer-events-none' : ''}"
                                ${!isAdmin ? 'disabled' : ''}>
-                        <p class="text-[9px] text-slate-400 font-medium italic ml-1">Debe ser mayor a la fecha y hora actual. Formato: YYYY-MM-DD HH:MM.</p>
+                        <p class="text-[9px] text-slate-600 font-medium italic ml-1">Debe ser mayor a la fecha y hora actual. Formato: YYYY-MM-DD HH:MM.</p>
                     </div>
 
                     ${serviciosHtml}
 
                     <div class="space-y-2">
-                        <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Diagnóstico de Entrada</p>
-                        <div class="p-4 bg-slate-900/80 rounded-2xl border border-slate-800 text-xs text-slate-400 leading-relaxed italic">
+                        <p class="text-[10px] font-black text-slate-700 uppercase tracking-widest ml-1">Diagnóstico de Entrada</p>
+                        <div class="p-4 bg-slate-800 rounded-2xl border border-slate-600 text-xs text-slate-200 leading-relaxed italic">
                             "${orden.diagnostico_entrada || 'No se registró un diagnóstico detallado al ingresar el vehículo.'}"
                         </div>
                     </div>
@@ -1702,12 +1702,12 @@ window.actualizarEstadoServicioModal = async (servicioId, estado) => {
             const select = document.querySelector(`tr[data-servicio-id="${servicioId}"] .servicio-estado-select`);
             if (select) {
                 const servicioStatusColors = {
-                    'PENDIENTE': 'bg-amber-500/10 text-amber-500 border-amber-500/20',
-                    'EN_PROCESO': 'bg-blue-500/10 text-blue-400 border-blue-500/20',
-                    'COMPLETADO': 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
-                    'CANCELADO': 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                    'PENDIENTE': 'bg-amber-100 text-amber-900 border-amber-300',
+                    'EN_PROCESO': 'bg-blue-100 text-blue-900 border-blue-200',
+                    'COMPLETADO': 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                    'CANCELADO': 'bg-rose-100 text-rose-900 border-rose-200'
                 };
-                select.className = `servicio-estado-select px-2 py-1 rounded text-[9px] font-black border uppercase bg-slate-800 text-white focus:ring-2 focus:ring-neon-green outline-none ${servicioStatusColors[estado] || ''}`;
+                select.className = `servicio-estado-select px-2 py-1 rounded text-[9px] font-black border uppercase focus:ring-2 focus:ring-neon-green outline-none ${servicioStatusColors[estado] || 'bg-slate-200 text-slate-800 border-slate-300'}`;
             }
             AppUtils.showToast('Estado actualizado');
         } else {

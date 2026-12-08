@@ -77,12 +77,14 @@ class ControllerProveedores extends Controller {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos inválidos'], 400);
             }
 
-            $resultado = $this->proveedorModel->registrarCompra($data);
-
-            if ($resultado) {
-                return $this->jsonResponse(['success' => true, 'mensaje' => 'Mercancía registrada y stock actualizado']);
-            } else {
-                return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al procesar la operación'], 500);
+            try {
+                $this->proveedorModel->registrarCompra($data);
+                $mensaje = ((int)($data['cantidad'] ?? 0) === 0)
+                    ? 'Artículo vinculado al proveedor sin modificar las existencias ni generar deuda.'
+                    : 'Mercancía registrada y stock actualizado.';
+                return $this->jsonResponse(['success' => true, 'mensaje' => $mensaje]);
+            } catch (Exception $e) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 400);
             }
         }
     }
@@ -150,8 +152,12 @@ class ControllerProveedores extends Controller {
 
     public function eliminar($id = null) {
         if ($_SERVER['REQUEST_METHOD'] == 'DELETE' || $_SERVER['REQUEST_METHOD'] == 'POST') {
-            $res = $this->proveedorModel->eliminar($id);
-            return $this->jsonResponse(['success' => $res, 'mensaje' => $res ? 'Eliminado' : 'Error']);
+            try {
+                $res = $this->proveedorModel->eliminar($id);
+                return $this->jsonResponse(['success' => $res, 'mensaje' => $res ? 'Eliminado' : 'Error']);
+            } catch (Exception $e) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 400);
+            }
         }
     }
 
@@ -202,7 +208,6 @@ class ControllerProveedores extends Controller {
                 ], 400);
             }
 
-            $this->db->query = null;
             $db = new Database();
             $db->query("SELECT cd.costo_unitario, c.fecha
                         FROM table_compras_detalle cd

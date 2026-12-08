@@ -128,11 +128,21 @@ class ControllerInventario extends Controller {
     public function imprimirMovimiento($id) {
         RoleGuard::isAdmin();
         $db = new Database();
-        $db->query("SELECT k.*, i.nombre as producto_nombre, i.categoria, u.username, s.nombre as usuario_nombre
+        $db->query("SELECT k.*, i.nombre as producto_nombre, i.categoria, u.username, s.nombre as usuario_nombre,
+                           COALESCE(
+                               p.nombre,
+                               (SELECT GROUP_CONCAT(DISTINCT fp.nombre ORDER BY fp.nombre SEPARATOR ', ')
+                                FROM table_facturas_detalle fd
+                                INNER JOIN table_proveedores fp ON fp.id = fd.proveedor_id
+                                WHERE fd.factura_id = k.referencia_id
+                                  AND fd.producto_id = k.producto_id),
+                               'ORIGEN NO REGISTRADO'
+                           ) as proveedor_nombre
                           FROM table_kardex k
                           JOIN table_inventario i ON k.producto_id = i.id
                           LEFT JOIN table_usuarios u ON k.usuario_id = u.id
                           LEFT JOIN table_staff s ON u.staff_id = s.id
+                          LEFT JOIN table_proveedores p ON p.id = k.proveedor_id
                           WHERE k.id = :id");
         $db->bind(':id', $id);
         $movimiento = $db->single();
@@ -163,11 +173,21 @@ class ControllerInventario extends Controller {
         if (!$producto) die("Producto no encontrado.");
 
         $db = new Database();
-        $db->query("SELECT k.*, s.nombre as usuario_nombre 
+        $db->query("SELECT k.*, s.nombre as usuario_nombre,
+                           COALESCE(
+                               p.nombre,
+                               (SELECT GROUP_CONCAT(DISTINCT fp.nombre ORDER BY fp.nombre SEPARATOR ', ')
+                                FROM table_facturas_detalle fd
+                                INNER JOIN table_proveedores fp ON fp.id = fd.proveedor_id
+                                WHERE fd.factura_id = k.referencia_id
+                                  AND fd.producto_id = k.producto_id),
+                               'ORIGEN NO REGISTRADO'
+                           ) as proveedor_nombre
                           FROM table_kardex k
                           LEFT JOIN table_usuarios u ON k.usuario_id = u.id
                           LEFT JOIN table_staff s ON u.staff_id = s.id
-                          WHERE k.producto_id = :pid ORDER BY k.fecha DESC");
+                          LEFT JOIN table_proveedores p ON p.id = k.proveedor_id
+                          WHERE k.producto_id = :pid ORDER BY k.fecha DESC, k.id DESC");
         $db->bind(':pid', $producto_id);
         $movimientos = $db->resultSet();
 
@@ -521,5 +541,22 @@ class ControllerInventario extends Controller {
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * Obtiene el desglose de stock por proveedor para un producto.
+     * GET /inventario/stockPorProveedor/{productoId}
+     */
+    public function stockPorProveedor($productoId = null) {
+        if (!$productoId) {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de producto requerido'], 400);
+        }
+
+        $stockPorProveedor = $this->inventarioModel->obtenerStockPorProveedor((int)$productoId);
+
+        return $this->jsonResponse([
+            'success' => true,
+            'data' => $stockPorProveedor ?: []
+        ]);
     }
 }
