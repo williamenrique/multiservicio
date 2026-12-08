@@ -161,6 +161,8 @@ class ControllerEmail extends Controller {
             $v = new Validator($input);
             $v->required(['destinatario_email', 'asunto', 'cuerpo_html']);
             $v->email('destinatario_email');
+            $v->emailList('cc');
+            $v->emailList('bcc');
             
             if (!$v->success()) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => implode(' ', $v->getErrors())], 400);
@@ -229,6 +231,8 @@ class ControllerEmail extends Controller {
             $v = new Validator($input);
             $v->required(['plantilla_id', 'destinatario_email']);
             $v->email('destinatario_email');
+            $v->emailList('cc');
+            $v->emailList('bcc');
             
             if (!$v->success()) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => implode(' ', $v->getErrors())], 400);
@@ -461,12 +465,17 @@ class ControllerEmail extends Controller {
 
             $raw = file_get_contents('php://input');
             $input = json_decode($raw, true) ?: [];
-            $nuevoEmail = !empty($input['nuevo_email']) ? trim($input['nuevo_email']) : null;
+            $nuevoEmailInput = $input['nuevo_email'] ?? '';
+            if (!is_string($nuevoEmailInput)) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'El nuevo correo no es válido'], 400);
+            }
+            $nuevoEmail = trim($nuevoEmailInput);
+            $nuevoEmail = $nuevoEmail !== '' ? $nuevoEmail : null;
 
             $destinatarioEmail = $nuevoEmail ?: $email->destinatario_email;
             $destinatarioNombre = $nuevoEmail ? '' : ($email->destinatario_nombre ?? '');
 
-            if ($nuevoEmail && !filter_var($nuevoEmail, FILTER_VALIDATE_EMAIL)) {
+            if ($nuevoEmail && !Validator::isValidEmail($nuevoEmail)) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'El nuevo correo no es válido'], 400);
             }
 

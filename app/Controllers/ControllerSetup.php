@@ -304,6 +304,15 @@ class ControllerSetup extends Controller {
             return $this->jsonResponse(['ok' => false, 'message' => 'Método no permitido.'], 405);
         }
         $input = json_decode(file_get_contents('php://input'), true);
+        if (!is_array($input)) {
+            return $this->jsonResponse(['ok' => false, 'message' => 'Los datos enviados no son válidos.'], 400);
+        }
+
+        $readText = static function (string $key) use ($input): string {
+            $value = $input[$key] ?? '';
+            return is_string($value) ? trim($value) : '';
+        };
+        $emailInput = $input['email'] ?? '';
 
         $emp = $_SESSION['_setup_empresa'] ?? null;
         if (!$emp) {
@@ -311,12 +320,12 @@ class ControllerSetup extends Controller {
         }
 
         $usr = [
-            'cedula'   => strtoupper(trim($input['cedula'] ?? '')),
-            'nombre'   => strtoupper(trim($input['nombre'] ?? '')),
-            'apellido' => strtoupper(trim($input['apellido'] ?? '')),
-            'email'    => trim($input['email'] ?? ''),
-            'telefono' => trim($input['telefono'] ?? ''),
-            'username' => strtoupper(trim($input['username'] ?? '')),
+            'cedula'   => strtoupper($readText('cedula')),
+            'nombre'   => strtoupper($readText('nombre')),
+            'apellido' => strtoupper($readText('apellido')),
+            'email'    => $readText('email'),
+            'telefono' => $readText('telefono'),
+            'username' => strtoupper($readText('username')),
             'password' => $input['password'] ?? '',
             'password2'=> $input['password2'] ?? '',
         ];
@@ -326,7 +335,10 @@ class ControllerSetup extends Controller {
         if ($usr['nombre'] === '') $errores[] = 'Nombre obligatorio.';
         if ($usr['apellido'] === '') $errores[] = 'Apellido obligatorio.';
         if ($usr['username'] === '') $errores[] = 'Usuario obligatorio.';
-        if (strlen($usr['password']) < 8) $errores[] = 'Contraseña mínimo 8 caracteres.';
+        if (!is_string($emailInput) || ($usr['email'] !== '' && !Validator::isValidEmail($usr['email']))) {
+            $errores[] = 'El correo electrónico no es válido.';
+        }
+        $errores = array_merge($errores, Validator::passwordErrors($usr['password']));
         if ($usr['password'] !== $usr['password2']) $errores[] = 'Las contraseñas no coinciden.';
 
         if ($errores) {

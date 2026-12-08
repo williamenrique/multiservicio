@@ -374,7 +374,7 @@
                     <div class="form-grid cols-2" style="margin-top:1rem;">
                         <div class="form-group" style="margin-bottom:0;">
                             <label>Contraseña *</label>
-                            <input type="password" name="password" class="form-input" required>
+                            <input type="password" name="password" class="form-input" data-password-policy="required" required>
                         </div>
                         <div class="form-group" style="margin-bottom:0;">
                             <label>Repetir Contraseña *</label>
@@ -393,6 +393,7 @@
         <p class="wizard-footer">Una vez creado el primer usuario, esta pantalla queda deshabilitada permanentemente.</p>
     </div>
 
+    <script src="<?= URL_JS ?>form-validation.js"></script>
     <script>
         const URLROOT = '<?= URLROOT ?>';
         
@@ -505,6 +506,12 @@
         if (formSuper) {
             formSuper.addEventListener('submit', async (e) => {
                 e.preventDefault();
+                const password = formSuper.querySelector('[name="password"]').value;
+                const confirmation = formSuper.querySelector('[name="password2"]').value;
+                if (password !== confirmation) {
+                    AppAlert.fire({icon: 'error', title: 'Error', text: 'Las contraseñas no coinciden.'});
+                    return;
+                }
                 try {
                     const res = await fetch(`${URLROOT}/setup/guardarSuperusuario`, {
                         method: 'POST',

@@ -75,6 +75,12 @@ class ModelPersonal {
         return $this->db->single();
     }
 
+    public function tieneUsuario($staffId): bool {
+        $this->db->query("SELECT COUNT(*) AS total FROM table_usuarios WHERE staff_id = :sid");
+        $this->db->bind(':sid', mb_strtoupper(trim((string)$staffId), 'UTF-8'));
+        return (int)$this->db->single()->total > 0;
+    }
+
     public function listarRoles() {
         $this->db->query("SELECT * FROM table_roles ORDER BY id ASC");
         return $this->db->resultSet();

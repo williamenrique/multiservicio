@@ -105,14 +105,124 @@ class Validator {
         return $this;
     }
 
+    public static function isValidEmail($email): bool {
+        if (!is_string($email)) {
+            return false;
+        }
+
+        $email = trim($email);
+        return $email !== '' && strlen($email) <= 254
+            && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
     /**
      * Valida formato de correo electrónico.
      * Solo valida si el campo tiene valor; combinarlo con required()
      * si el campo es obligatorio.
      */
     public function email($field) {
-        if (!empty($this->data[$field]) && !filter_var($this->data[$field], FILTER_VALIDATE_EMAIL)) {
+        $value = $this->data[$field] ?? null;
+        if ($value !== null && !(is_string($value) && trim($value) === '')
+            && !self::isValidEmail($value)) {
             $this->addError($field, "El formato de correo no es válido.");
+        }
+        return $this;
+    }
+
+    /**
+     * Valida uno o varios correos separados por coma o punto y coma.
+     */
+    public function emailList($field) {
+        $value = $this->data[$field] ?? null;
+        if ($value === null || (is_string($value) && trim($value) === '')) {
+            return $this;
+        }
+        if (!is_string($value)) {
+            $this->addError($field, "El campo {$field} debe contener correos válidos.");
+            return $this;
+        }
+
+        $emails = array_values(array_filter(
+            array_map('trim', preg_split('/[;,]+/', $value)),
+            static function ($email) {
+                return $email !== '';
+            }
+        ));
+        if (!$emails) {
+            $this->addError($field, "El campo {$field} debe contener al menos un correo válido.");
+            return $this;
+        }
+
+        foreach ($emails as $email) {
+            if (!self::isValidEmail($email)) {
+                $this->addError($field, "Uno o más correos del campo {$field} no son válidos.");
+                break;
+            }
+        }
+        return $this;
+    }
+
+    /**
+     * Requisitos mínimos definidos para contraseñas nuevas.
+     * Las débiles siguen siendo válidas si cumplen estas reglas.
+     */
+    public static function passwordErrors($password): array {
+        if (!is_string($password)) {
+            return ['La contraseña no es válida.'];
+        }
+
+        $errors = [];
+        $length = function_exists('mb_strlen') ? mb_strlen($password, 'UTF-8') : strlen($password);
+        if ($length < 6) {
+            $errors[] = 'Debe tener al menos 6 caracteres.';
+        }
+        if (!preg_match('/\p{Lu}/u', $password)) {
+            $errors[] = 'Debe incluir al menos una letra mayúscula.';
+        }
+        if (!preg_match('/[#$@*]/', $password)) {
+            $errors[] = 'Debe incluir al menos uno de estos caracteres especiales: #, $, @ o *.';
+        }
+        return $errors;
+    }
+
+    /**
+     * Devuelve débil, media o fuerte. La clasificación no sustituye los
+     * requisitos mínimos de passwordErrors().
+     */
+    public static function passwordStrength($password): string {
+        if (!is_string($password) || self::passwordErrors($password)) {
+            return 'debil';
+        }
+
+        $length = function_exists('mb_strlen') ? mb_strlen($password, 'UTF-8') : strlen($password);
+        if ($length < 8) {
+            return 'debil';
+        }
+
+        $characterClasses = [
+            preg_match('/\p{Lu}/u', $password),
+            preg_match('/\p{Ll}/u', $password),
+            preg_match('/\p{N}/u', $password),
+            preg_match('/[#$@*]/', $password),
+        ];
+        $classCount = count(array_filter($characterClasses));
+
+        return $length >= 12 && $classCount >= 3 ? 'fuerte' : 'media';
+    }
+
+    /**
+     * Valida los requisitos mínimos de una nueva contraseña.
+     * Combinarlo con required() si el campo es obligatorio.
+     */
+    public function password($field) {
+        $value = $this->data[$field] ?? null;
+        if ($value === null || $value === '') {
+            return $this;
+        }
+
+        $errors = self::passwordErrors($value);
+        if ($errors) {
+            $this->addError($field, 'La contraseña: ' . implode(' ', $errors));
         }
         return $this;
     }

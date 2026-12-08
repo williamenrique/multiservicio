@@ -254,11 +254,19 @@ class ControllerAuth extends Controller {
         RoleGuard::isAdmin();
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $input = json_decode(file_get_contents('php://input'), true);
-            $userId = (int)$input['user_id'];
-            $newPass = trim($input['password']);
+            if (!is_array($input)) {
+                return $this->jsonResponse(['success' => false, 'error' => 'Los datos enviados no son válidos.'], 400);
+            }
+            $userId = (int)($input['user_id'] ?? 0);
+            $newPass = $input['password'] ?? null;
 
-            if (empty($newPass)) {
-                return $this->jsonResponse(['success' => false, 'error' => 'La clave no puede estar vacía.']);
+            $v = new Validator(['password' => $newPass]);
+            $v->required('password')->password('password');
+            if (!$v->success()) {
+                return $this->jsonResponse([
+                    'success' => false,
+                    'error' => implode(' ', $v->getErrors())
+                ], 400);
             }
 
             $hash = password_hash($newPass, PASSWORD_BCRYPT);

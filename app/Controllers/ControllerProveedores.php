@@ -125,6 +125,7 @@ class ControllerProveedores extends Controller {
             // Validación de campos requeridos usando el Helper Validator
             $v = new Validator($input);
             $v->required(['id', 'nombre', 'telefono']);
+            $v->email('email');
 
             if (!$v->success()) {
                 return $this->jsonResponse([

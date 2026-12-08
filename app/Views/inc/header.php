@@ -39,6 +39,7 @@
     <!-- Iconos Lucide (versión específica para estabilidad) -->
     <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.344.0/dist/umd/lucide.min.js"></script>
     <script defer src="<?php echo URL_JS; ?>app-alert.js"></script>
+    <script defer src="<?php echo URL_JS; ?>form-validation.js"></script>
 
     <!-- Motor de Tablas Dinámicas -->
         <script defer src="<?php echo URL_JS; ?>DataTableRefactor.js"></script>

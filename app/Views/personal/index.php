@@ -124,7 +124,7 @@
                     </div>
                     <div class="col-span-2">
                         <label class="block text-[10px] font-bold text-gray-400 uppercase mb-1">Contraseña (Opcional en edición)</label>
-                        <input type="password" name="password" id="staffPass" class="w-full bg-white border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-neon-green">
+                        <input type="password" name="password" id="staffPass" data-password-policy="optional" class="w-full bg-white border border-slate-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-neon-green">
                     </div>
                 </div>
             </div>

@@ -227,11 +227,11 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-gray-500 uppercase mb-2 ml-1">CC <span class="text-slate-400 normal-case font-normal">(opcional, separar con ;)</span></label>
-                    <input type="text" name="cc" id="compose-cc" placeholder="copia@ejemplo.com; otro@ejemplo.com" class="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-slate-700 outline-none focus:border-neon-green focus:ring-1 focus:ring-neon-green transition-all">
+                    <input type="text" name="cc" id="compose-cc" data-email-list placeholder="copia@ejemplo.com; otro@ejemplo.com" class="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-slate-700 outline-none focus:border-neon-green focus:ring-1 focus:ring-neon-green transition-all">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-500 uppercase mb-2 ml-1">BCC <span class="text-slate-400 normal-case font-normal">(opcional, separar con ;)</span></label>
-                    <input type="text" name="bcc" id="compose-bcc" placeholder="oculto@ejemplo.com" class="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-slate-700 outline-none focus:border-neon-green focus:ring-1 focus:ring-neon-green transition-all">
+                    <input type="text" name="bcc" id="compose-bcc" data-email-list placeholder="oculto@ejemplo.com" class="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 px-4 text-slate-700 outline-none focus:border-neon-green focus:ring-1 focus:ring-neon-green transition-all">
                 </div>
             </div>
 

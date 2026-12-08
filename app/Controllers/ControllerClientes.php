@@ -102,6 +102,18 @@ class ControllerClientes extends Controller {
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $input = json_decode(file_get_contents('php://input'), true);
 
+            $v = new Validator($input);
+            $v->email('email');
+            if (!$v->success()) {
+                return $this->jsonResponse([
+                    'success' => false,
+                    'mensaje' => implode(' ', $v->getErrors())
+                ], 400);
+            }
+            if (isset($input['email']) && is_string($input['email'])) {
+                $input['email'] = trim($input['email']);
+            }
+
             if (empty($input['id']) || empty($input['nombre'])) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Identificación y nombre son requeridos'], 400);
             }

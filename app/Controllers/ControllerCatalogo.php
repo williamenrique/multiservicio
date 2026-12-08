@@ -457,7 +457,8 @@ class ControllerCatalogo extends Controller {
         // Validar datos del cliente
         $nombre = trim($_POST['nombre'] ?? '');
         $cedula = trim($_POST['cedula'] ?? '');
-        $correo = trim($_POST['correo'] ?? '');
+        $correoInput = $_POST['correo'] ?? '';
+        $correo = is_string($correoInput) ? trim($correoInput) : '';
         $telefono = trim($_POST['telefono'] ?? '');
         $direccion = trim($_POST['direccion'] ?? '');
         $notas = trim($_POST['notas'] ?? '');
@@ -466,7 +467,9 @@ class ControllerCatalogo extends Controller {
 
         if (empty($nombre)) $errores[] = 'El nombre es obligatorio.';
         if (empty($cedula)) $errores[] = 'La cédula/NIT es obligatoria.';
-        if (empty($correo) || !filter_var($correo, FILTER_VALIDATE_EMAIL)) $errores[] = 'Correo electrónico no válido.';
+        if (!is_string($correoInput) || empty($correo) || !Validator::isValidEmail($correo)) {
+            $errores[] = 'Correo electrónico no válido.';
+        }
         if (empty($telefono)) $errores[] = 'El teléfono es obligatorio.';
 
         // Convertir a mayúsculas (excepto email que va en minúsculas)

@@ -277,10 +277,10 @@ class ControllerMantenimiento extends Controller {
         if (!in_array($encryption, ['tls', 'ssl', 'none'], true)) {
             throw new InvalidArgumentException('El cifrado debe ser TLS, SSL o ninguno.');
         }
-        if (!filter_var($fromAddress, FILTER_VALIDATE_EMAIL)) {
+        if (!Validator::isValidEmail($fromAddress)) {
             throw new InvalidArgumentException('El correo remitente no es válido.');
         }
-        if ($adminEmail !== '' && !filter_var($adminEmail, FILTER_VALIDATE_EMAIL)) {
+        if ($adminEmail !== '' && !Validator::isValidEmail($adminEmail)) {
             throw new InvalidArgumentException('El correo administrador no es válido.');
         }
 
@@ -566,7 +566,7 @@ class ControllerMantenimiento extends Controller {
                 throw new InvalidArgumentException('Indica un correo válido para recibir la prueba.');
             }
             $recipient = trim($recipientValue);
-            if (!filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+            if (!Validator::isValidEmail($recipient)) {
                 throw new InvalidArgumentException('Indica un correo válido para recibir la prueba.');
             }
 

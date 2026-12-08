@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchInput = document.getElementById('searchStaff');
 
     const invalidFields = new Set();
+    let invalidEmailFormat = false;
 
     new DataTableRefactor({
         tableId: 'personal',
@@ -61,6 +62,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const staffUserInput = document.getElementById('staffUser');
     const staffEmailInput = document.getElementById('staffEmail');
     const staffIdInput = document.getElementById('staffId');
+    const staffPassInput = document.getElementById('staffPass');
+    const accessCheckbox = document.getElementById('hasSystemAccess');
+
+    const updatePasswordPolicy = () => {
+        const staff = window.currentData?.find(item => item.id === staffIdInput.value);
+        const passwordRequired = accessCheckbox.checked && (!staffIdInput.disabled || !staff?.username);
+        staffPassInput.dataset.passwordPolicy = passwordRequired ? 'required' : 'optional';
+        staffPassInput.required = passwordRequired;
+        staffPassInput.dispatchEvent(new Event('input', { bubbles: true }));
+    };
 
     const setValidationIcon = (inputElement, status) => {
         let iconContainer = inputElement.parentElement.querySelector('.validation-icon-container');
@@ -86,7 +97,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const value = inputElement.value.trim();
         if (!value) {
             inputElement.classList.remove('border-red-500', 'ring-2', 'ring-red-500/20');
+            invalidFields.delete(inputElement.id);
             setValidationIcon(inputElement, 'none');
+            const btnSave = formStaff.querySelector('button[type="submit"]');
+            if (btnSave) btnSave.disabled = invalidFields.size > 0;
             return;
         }
         const currentId = staffIdInput.value;
@@ -117,10 +131,41 @@ document.addEventListener('DOMContentLoaded', () => {
 
     staffCedulaInput?.addEventListener('blur', () => checkUniqueness(staffCedulaInput, 'verificarCedula', 'número de identificación'));
     staffUserInput?.addEventListener('blur', () => checkUniqueness(staffUserInput, 'verificarUsername', 'nombre de usuario'));
-    staffEmailInput?.addEventListener('blur', () => checkUniqueness(staffEmailInput, 'verificarEmail', 'correo electrónico'));
+    staffEmailInput?.addEventListener('blur', () => {
+        const value = staffEmailInput.value.trim();
+        if (value && !AppValidation.isValidEmail(value)) {
+            invalidEmailFormat = true;
+            staffEmailInput.classList.add('border-red-500', 'ring-2', 'ring-red-500/20');
+            staffEmailInput.classList.remove('border-slate-200');
+            setValidationIcon(staffEmailInput, 'error');
+            const btnSave = formStaff.querySelector('button[type="submit"]');
+            if (btnSave) btnSave.disabled = true;
+            AppUtils.showToast('Ingrese un correo electrónico válido.', 'error');
+            return;
+        }
+        checkUniqueness(staffEmailInput, 'verificarEmail', 'correo electrónico');
+    });
+    staffEmailInput?.addEventListener('input', () => {
+        const value = staffEmailInput.value.trim();
+        if (value && !AppValidation.isValidEmail(value)) {
+            invalidEmailFormat = true;
+            return;
+        }
+        if (invalidEmailFormat) {
+            invalidEmailFormat = false;
+            if (!invalidFields.has(staffEmailInput.id)) {
+                staffEmailInput.classList.remove('border-red-500', 'ring-2', 'ring-red-500/20');
+                staffEmailInput.classList.add('border-slate-200');
+                setValidationIcon(staffEmailInput, 'none');
+            }
+            const btnSave = formStaff.querySelector('button[type="submit"]');
+            if (btnSave) btnSave.disabled = invalidFields.size > 0;
+        }
+    });
 
-    document.getElementById('hasSystemAccess').addEventListener('change', (e) => {
+    accessCheckbox.addEventListener('change', (e) => {
         document.getElementById('userFields').classList.toggle('hidden', !e.target.checked);
+        updatePasswordPolicy();
     });
 
     formStaff.addEventListener('submit', async (e) => {
@@ -186,6 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!show) {
             formStaff.reset();
             invalidFields.clear();
+            invalidEmailFormat = false;
             // Limpiar estilos de validación visual al cerrar
             [staffCedulaInput, staffUserInput, staffEmailInput].forEach(el => {
                 if (!el) return;
@@ -196,6 +242,9 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('staffId').disabled = false;
             document.getElementById('userFields').classList.add('hidden');
             document.getElementById('modalTitle').textContent = "Registrar Empleado";
+            staffPassInput.required = false;
+            staffPassInput.dataset.passwordPolicy = 'optional';
+            staffPassInput.dispatchEvent(new Event('input', { bubbles: true }));
         }
     };
 
@@ -213,6 +262,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('staffTelefono').value = p.telefono;
         document.getElementById('staffEmail').value = p.email;
         document.getElementById('staffDireccion').value = p.direccion || '';
+        staffPassInput.value = '';
 
         if (p.username) {
             document.getElementById('hasSystemAccess').checked = true;
@@ -224,6 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('userFields').classList.add('hidden');
         }
 
+        updatePasswordPolicy();
         document.getElementById('modalTitle').textContent = "Editar Empleado";
         toggleModal(true);
     };

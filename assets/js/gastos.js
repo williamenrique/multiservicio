@@ -76,7 +76,7 @@ window.openExpenseModal = async function () { // Hacer la función asíncrona
                 </div>
             </div>`,
         confirmButtonColor: '#ff4444',
-        confirmButtonText: '<span class="font-bold">Registrar Gasto</span>',
+        confirmButtonHtml: '<span class="font-bold">Registrar Gasto</span>',
         showCancelButton: true,
         preConfirm: () => {
             const descripcion = document.getElementById('ex-desc').value.trim().toUpperCase();

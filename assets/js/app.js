@@ -766,14 +766,19 @@ window.togglePassVisibility = function (id) {
 window.resetearClaveSolicitud = async function (userId, solicitudId) {
     const { value: newPassword } = await AppAlert.fire({
         title: 'Asignar Nueva Clave',
-        input: 'text',
+        input: 'password',
+        inputAttributes: {
+            'data-password-policy': 'required',
+            autocomplete: 'new-password'
+        },
         inputLabel: 'Escribe la nueva contraseña para el usuario',
-        inputPlaceholder: 'Ej: Taller2024*',
+        inputPlaceholder: 'Mín. 6 caracteres, mayúscula y #, $, @ o *',
         showCancelButton: true,
         confirmButtonText: 'Cambiar y Notificar',
         confirmButtonColor: '#10b981',
         inputValidator: (value) => {
-            if (!value) return 'Debes ingresar una contraseña';
+            const result = AppValidation.analyzePassword(value);
+            return result.errors[0] || undefined;
         }
     });
 

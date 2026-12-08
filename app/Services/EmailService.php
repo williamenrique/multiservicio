@@ -87,11 +87,16 @@ class EmailService
     }
 
     private function enviar(string $destinatario, string $nombreDestinatario, string $asunto, string $htmlBody): bool {
+        if (!\Validator::isValidEmail($destinatario)) {
+            error_log('EmailService: se omitió el envío porque el correo destinatario no es válido.');
+            return false;
+        }
+
         try {
             $this->mailer->clearAddresses();
             $this->mailer->clearCCs();
             $this->mailer->clearBCCs();
-            $this->mailer->addAddress($destinatario, $nombreDestinatario);
+            $this->mailer->addAddress(trim($destinatario), $nombreDestinatario);
             $this->mailer->isHTML(true);
             $this->mailer->Subject = $asunto;
             $this->mailer->Body    = $htmlBody;
@@ -518,26 +523,35 @@ class EmailService
 
     public function enviarEmailGenerico(array $datos): array {
         try {
+            if (!\Validator::isValidEmail($datos['to'] ?? null)) {
+                throw new \InvalidArgumentException('El correo destinatario no es válido.');
+            }
+            foreach (['cc', 'bcc'] as $field) {
+                if (isset($datos[$field]) && !is_string($datos[$field])) {
+                    throw new \InvalidArgumentException("El campo {$field} debe contener correos válidos.");
+                }
+            }
+            $destinatario = trim($datos['to']);
             $this->mailer->clearAddresses();
             $this->mailer->clearCCs();
             $this->mailer->clearBCCs();
-            $this->mailer->addAddress($datos['to'], $datos['to_name'] ?? '');
+            $this->mailer->addAddress($destinatario, $datos['to_name'] ?? '');
 
             // v3.0: CC y BCC (separados por ;)
             if (!empty($datos['cc'])) {
                 foreach (preg_split('/[;,]+/', $datos['cc']) as $cc) {
                     $cc = trim($cc);
-                    if ($cc !== '' && filter_var($cc, FILTER_VALIDATE_EMAIL)) {
-                        $this->mailer->addCC($cc);
-                    }
+                    if ($cc === '') continue;
+                    if (!\Validator::isValidEmail($cc)) throw new \InvalidArgumentException('Uno de los correos CC no es válido.');
+                    $this->mailer->addCC($cc);
                 }
             }
             if (!empty($datos['bcc'])) {
                 foreach (preg_split('/[;,]+/', $datos['bcc']) as $bcc) {
                     $bcc = trim($bcc);
-                    if ($bcc !== '' && filter_var($bcc, FILTER_VALIDATE_EMAIL)) {
-                        $this->mailer->addBCC($bcc);
-                    }
+                    if ($bcc === '') continue;
+                    if (!\Validator::isValidEmail($bcc)) throw new \InvalidArgumentException('Uno de los correos BCC no es válido.');
+                    $this->mailer->addBCC($bcc);
                 }
             }
 
@@ -580,6 +594,8 @@ class EmailService
             ], true);
 
             return ['success' => true, 'mensaje' => 'Email enviado correctamente'];
+        } catch (\InvalidArgumentException $e) {
+            return ['success' => false, 'mensaje' => $e->getMessage()];
         } catch (Exception $e) {
             error_log("EmailService: Error al enviar email genérico: " . $e->getMessage());
 

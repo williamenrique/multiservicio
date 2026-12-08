@@ -37,6 +37,23 @@ class ControllerPerfil extends Controller {
             $cedula = $perfilActual->cedula;
             
             $datos = $_POST;
+            $v = new Validator($datos);
+            $v->required(['nombre', 'email']);
+            $v->email('email');
+            $v->password('new_password');
+
+            $pass = $datos['new_password'] ?? '';
+            $confirm = $datos['confirm_password'] ?? '';
+            if ($pass !== $confirm) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Las contraseñas no coinciden.'], 400);
+            }
+            if (!$v->success()) {
+                return $this->jsonResponse([
+                    'success' => false,
+                    'mensaje' => implode(' ', $v->getErrors())
+                ], 400);
+            }
+            $datos['email'] = trim($datos['email']);
 
             // Procesar imágenes (Perfil y Frente)
             $imagenes = ['foto' => 'avatar', 'foto_frente' => 'identificacion'];
@@ -69,19 +86,14 @@ class ControllerPerfil extends Controller {
 
             // Actualizar datos básicos
             $success = $this->perfilModel->actualizarStaff($staffId, $datos);
-
-            // Actualizar contraseña si se envió
-            $pass = !empty($datos['new_password']) ? trim($datos['new_password']) : null;
-            $confirm = !empty($datos['confirm_password']) ? trim($datos['confirm_password']) : null;
-
-            if ($pass) {
-                if ($pass === $confirm) {
-                    if (strlen($pass) < 6) {
-                        $this->jsonResponse(['success' => false, 'mensaje' => 'La contraseña debe tener al menos 6 caracteres'], 400);
-                    }
-                    $this->jsonResponse(['success' => false, 'mensaje' => 'Las contraseñas no coinciden'], 400);
-                    return;
-                }
+            if (!$success) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al actualizar el perfil.'], 500);
+            }
+            if ($pass !== '' && !$this->perfilModel->actualizarPassword(
+                $userId,
+                password_hash($pass, PASSWORD_BCRYPT)
+            )) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'No se pudo actualizar la contraseña.'], 500);
             }
 
             if ($success) {

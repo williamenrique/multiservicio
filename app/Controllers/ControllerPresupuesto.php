@@ -253,9 +253,13 @@ class ControllerPresupuesto extends Controller {
             $v = new Validator($input);
             $v->required(['cliente_nombre', 'items']);
             $v->array('items');
+            $v->email('cliente_email');
             
             if (!$v->success()) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => implode(' ', $v->getErrors())], 400);
+            }
+            if (isset($input['cliente_email']) && is_string($input['cliente_email'])) {
+                $input['cliente_email'] = trim($input['cliente_email']);
             }
 
             $input = $this->convertirAMayusculas($input);
@@ -285,9 +289,13 @@ class ControllerPresupuesto extends Controller {
             $v = new Validator($input);
             $v->required(['cliente_nombre', 'items']);
             $v->array('items');
+            $v->email('cliente_email');
             
             if (!$v->success()) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => implode(' ', $v->getErrors())], 400);
+            }
+            if (isset($input['cliente_email']) && is_string($input['cliente_email'])) {
+                $input['cliente_email'] = trim($input['cliente_email']);
             }
 
             $input = $this->convertirAMayusculas($input);
@@ -422,6 +430,7 @@ class ControllerPresupuesto extends Controller {
             if (!$v->success()) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => implode(' ', $v->getErrors())], 400);
             }
+            $input['destinatario_email'] = trim($input['destinatario_email']);
 
             $presupuesto = $this->presupuestoModel->obtenerCompleto((int)$id);
             if (!$presupuesto) {

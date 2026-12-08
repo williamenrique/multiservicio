@@ -521,8 +521,7 @@ async function enviarPresupuestoEmail(id) {
                     AppAlert.showValidationMessage('El email es obligatorio');
                     return false;
                 }
-                const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-                if (!emailRegex.test(email)) {
+                if (!AppValidation.isValidEmail(email)) {
                     AppAlert.showValidationMessage('El email no tiene un formato válido');
                     return false;
                 }

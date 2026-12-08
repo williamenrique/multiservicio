@@ -92,7 +92,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div>
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Nueva Contraseña</label>
-                        <input type="password" name="new_password" placeholder="Dejar en blanco para no cambiar" class="w-full bg-gray-900/50 border border-gray-700 rounded-lg p-3 text-white focus:border-neon-green transition-colors">
+                        <input type="password" name="new_password" data-password-policy="optional" placeholder="Dejar en blanco para no cambiar" class="w-full bg-gray-900/50 border border-gray-700 rounded-lg p-3 text-white focus:border-neon-green transition-colors">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Confirmar Contraseña</label>

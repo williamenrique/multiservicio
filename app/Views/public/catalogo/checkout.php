@@ -142,6 +142,7 @@
         </div>
     </footer>
 
+<script src="<?php echo URL_JS; ?>form-validation.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const form = document.getElementById('checkoutForm');
@@ -161,8 +162,7 @@ document.addEventListener('DOMContentLoaded', function() {
         
         const emailInput = form.querySelector('input[name="correo"]');
         if (emailInput && emailInput.value) {
-            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-            if (!emailRegex.test(emailInput.value)) {
+            if (!AppValidation.isValidEmail(emailInput.value)) {
                 isValid = false;
             }
         }

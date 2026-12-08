@@ -51,13 +51,26 @@ class ControllerPersonal extends Controller {
 
             $v = new Validator($input);
             $v->required(['cedula', 'nombre', 'cargo']);
+            $v->email('email');
+            $v->password('password');
 
             if (!$v->success()) {
                 return $this->jsonResponse(['success' => false, 'error' => implode(' ', $v->getErrors())], 400);
             }
+            if (isset($input['email']) && is_string($input['email'])) {
+                $input['email'] = trim($input['email']);
+            }
 
             // Verificar si el ID ya existe para decidir si es UPDATE o CREATE
             $existe = $this->personalModel->obtenerPorId($idIngresado);
+            $solicitaAcceso = !empty($input['username']) && !empty($input['role_id']);
+            if ($solicitaAcceso && (!$existe || !$this->personalModel->tieneUsuario($idIngresado))
+                && empty($input['password'])) {
+                return $this->jsonResponse([
+                    'success' => false,
+                    'error' => 'Debe ingresar una contraseña para crear el acceso al sistema.'
+                ], 400);
+            }
 
             if ($this->personalModel->verificarCedulaUnica($input['cedula'], $existe ? $idIngresado : null)) {
                 return $this->jsonResponse(['success' => false, 'error' => 'La cédula ya está registrada en el sistema.'], 400);
@@ -76,7 +89,9 @@ class ControllerPersonal extends Controller {
                             $input['password'] = password_hash($input['password'], PASSWORD_BCRYPT);
                         }
                         
-                        $this->personalModel->gestionarUsuario($idIngresado, $input);
+                        if (!$this->personalModel->gestionarUsuario($idIngresado, $input)) {
+                            return $this->jsonResponse(['success' => false, 'error' => 'No se pudo guardar la cuenta de acceso.'], 500);
+                        }
                     }
                     return $this->jsonResponse(['success' => true, 'mensaje' => 'Datos del personal actualizados.']);
                 }
@@ -117,7 +132,9 @@ class ControllerPersonal extends Controller {
                             $input['password'] = password_hash($input['password'], PASSWORD_BCRYPT);
                         }
 
-                        $this->personalModel->gestionarUsuario($input['id'], $input);
+                        if (!$this->personalModel->gestionarUsuario($input['id'], $input)) {
+                            return $this->jsonResponse(['success' => false, 'error' => 'No se pudo guardar la cuenta de acceso.'], 500);
+                        }
                     }
                     return $this->jsonResponse(['success' => true, 'mensaje' => 'Registrado con éxito con ID: ' . $input['id']]);
                 }
@@ -143,6 +160,15 @@ class ControllerPersonal extends Controller {
             // Validación preventiva de campos
             if (empty($input['staff_id']) || empty($input['username'])) {
                 return $this->jsonResponse(['success' => false, 'error' => 'Faltan datos obligatorios para la cuenta.'], 400);
+            }
+
+            $v = new Validator($input);
+            $v->password('password');
+            if (!$this->personalModel->tieneUsuario($input['staff_id'])) {
+                $v->required('password');
+            }
+            if (!$v->success()) {
+                return $this->jsonResponse(['success' => false, 'error' => implode(' ', $v->getErrors())], 400);
             }
 
             if ($this->personalModel->verificarUsernameUnico($input['username'], $input['staff_id'])) {

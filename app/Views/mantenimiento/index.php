@@ -1027,6 +1027,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         </div>
     </div>
 
+    <script src="<?php echo URL_JS; ?>form-validation.js"></script>
     <script src="<?php echo URL_JS; ?>app-alert.js"></script>
     <script src="<?php echo URL_JS; ?>utils.js"></script>
     <script>
