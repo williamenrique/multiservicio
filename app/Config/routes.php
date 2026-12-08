@@ -158,4 +158,10 @@ return [
     'mantenimiento/actionDownloadLogBackup' => 'Mantenimiento@actionDownloadLogBackup',
     'mantenimiento/actionDeleteLogBackup' => 'Mantenimiento@actionDeleteLogBackup',
     'mantenimiento/actionClearAllLogs'   => 'Mantenimiento@actionClearAllLogs',
+
+    // Historial de Vehículos
+    'historial_vehiculos'         => 'Historial_vehiculos@index',
+    'historial_vehiculos/listar'  => 'Historial_vehiculos@listar',
+    'historial_vehiculos/obtener' => 'Historial_vehiculos@obtener',
+    'historial_vehiculos/buscar'  => 'Historial_vehiculos@buscar',
 ];

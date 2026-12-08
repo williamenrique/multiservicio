@@ -241,6 +241,30 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (activeInv) {
                         activeInv.cliente_id = cliente.id;
                         activeInv.cliente_nombre = cliente.nombre;
+                        
+                            // Cargar vehículos del cliente recién registrado si no hay placa/modelo ya ingresados
+                            if (!activeInv.placa || !activeInv.modelo) {
+                                try {
+                                    const res = await fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(cliente.id)}`);
+                                    if (res.ok) {
+                                        const clienteData = await res.json();
+                                        if (clienteData && clienteData.vehiculos && clienteData.vehiculos.length > 0) {
+                                            const primerVehiculo = clienteData.vehiculos[0];
+                                            if (!activeInv.placa && primerVehiculo.placa) {
+                                                activeInv.placa = primerVehiculo.placa;
+                                                inputPlaca.value = primerVehiculo.placa;
+                                            }
+                                            if (!activeInv.modelo && (primerVehiculo.marca || primerVehiculo.modelo)) {
+                                                activeInv.modelo = (primerVehiculo.marca || '') + ' ' + (primerVehiculo.modelo || '');
+                                                inputModelo.value = activeInv.modelo.trim();
+                                            }
+                                        }
+                                    }
+                                } catch (e) {
+                                    console.error('Error cargando vehículos del cliente:', e);
+                                }
+                            }
+                        
                         await syncActiveInvoice(true);
                     }
 
@@ -343,8 +367,34 @@ document.addEventListener('DOMContentLoaded', () => {
         renderInvoice();
     });
 
-    inputCliente.addEventListener('change', (e) => {
-        updateActiveData('cliente_id', e.target.value);
+    inputCliente.addEventListener('change', async (e) => {
+            const clienteId = e.target.value;
+            updateActiveData('cliente_id', clienteId);
+        
+            // Cargar vehículos del cliente si se seleccionó uno y no hay placa/modelo ya ingresados
+            const inv = openInvoices.find(i => i.id === activeInvoiceId);
+            if (inv && clienteId && (!inv.placa || !inv.modelo)) {
+                try {
+                    const res = await fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(clienteId)}`);
+                    if (res.ok) {
+                        const clienteData = await res.json();
+                        if (clienteData && clienteData.vehiculos && clienteData.vehiculos.length > 0) {
+                            const primerVehiculo = clienteData.vehiculos[0];
+                            if (!inv.placa && primerVehiculo.placa) {
+                                inv.placa = primerVehiculo.placa;
+                                inputPlaca.value = primerVehiculo.placa;
+                            }
+                            if (!inv.modelo && (primerVehiculo.marca || primerVehiculo.modelo)) {
+                                inv.modelo = (primerVehiculo.marca || '') + ' ' + (primerVehiculo.modelo || '');
+                                inputModelo.value = inv.modelo.trim();
+                            }
+                        }
+                    }
+                } catch (err) {
+                    console.error('Error cargando vehículos del cliente:', err);
+                }
+            }
+        
         renderInvoice();
     });
 
@@ -505,6 +555,30 @@ document.addEventListener('DOMContentLoaded', () => {
         if (inv) {
             inv.cliente_id = client.id;
             inv.cliente_nombre = client.nombre;
+            
+                // Cargar vehículos del cliente si no hay placa/modelo ya ingresados
+                if (!inv.placa || !inv.modelo) {
+                    try {
+                        const res = await fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(client.id)}`);
+                        if (res.ok) {
+                            const clienteData = await res.json();
+                            if (clienteData && clienteData.vehiculos && clienteData.vehiculos.length > 0) {
+                                const primerVehiculo = clienteData.vehiculos[0];
+                                if (!inv.placa && primerVehiculo.placa) {
+                                    inv.placa = primerVehiculo.placa;
+                                    inputPlaca.value = primerVehiculo.placa;
+                                }
+                                if (!inv.modelo && (primerVehiculo.marca || primerVehiculo.modelo)) {
+                                    inv.modelo = (primerVehiculo.marca || '') + ' ' + (primerVehiculo.modelo || '');
+                                    inputModelo.value = inv.modelo.trim();
+                                }
+                            }
+                        }
+                    } catch (e) {
+                        console.error('Error cargando vehículos del cliente:', e);
+                    }
+                }
+            
             await syncActiveInvoice(true);
         }
 

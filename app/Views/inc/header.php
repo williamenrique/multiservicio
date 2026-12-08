@@ -111,6 +111,9 @@
                     <a href="<?php echo URLROOT; ?>/email" class="nav-link <?php echo (strpos($_GET['url'] ?? '', 'email') !== false) ? 'active' : ''; ?>" data-section="emails">
                         <i data-lucide="mail"></i> <span>Emails</span>
                     </a>
+                    <a href="<?php echo URLROOT; ?>/historial_vehiculos" class="nav-link <?php echo (strpos($_GET['url'] ?? '', 'historial_vehiculos') !== false) ? 'active' : ''; ?>" data-section="historial_vehiculos">
+                        <i data-lucide="car"></i> <span>Historial Vehículos</span>
+                    </a>
                     <?php if($_SESSION['user_role'] === 'ADMINISTRADOR'): ?>
                     <a href="<?php echo URLROOT; ?>/reportes" class="nav-link <?php echo (strpos($_GET['url'] ?? '', 'reportes') !== false) ? 'active' : ''; ?>" data-section="reportes">
                         <i data-lucide="bar-chart-big"></i> <span>Reportes Contables</span>
