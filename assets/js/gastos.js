@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 window.openExpenseModal = async function () { // Hacer la función asíncrona
-    Swal.fire({
+    AppAlert.fire({
         title: 'Registrar Gasto del Taller',
         html: `
             <div class="text-left space-y-4">
@@ -82,7 +82,7 @@ window.openExpenseModal = async function () { // Hacer la función asíncrona
             const descripcion = document.getElementById('ex-desc').value.trim().toUpperCase();
             const monto = parseFloat(document.getElementById('ex-amount').value.replace(',', '.'));
             if (!descripcion || isNaN(monto) || monto <= 0) {
-                return Swal.showValidationMessage('Complete todos los campos correctamente');
+                return AppAlert.showValidationMessage('Complete todos los campos correctamente');
             }
             return {
                 descripcion,

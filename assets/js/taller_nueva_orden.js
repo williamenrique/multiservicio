@@ -213,7 +213,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         window._vehiculosCliente = vehiculos;
 
-        Swal.fire({
+        AppAlert.fire({
             title: '<span class="text-[10px] uppercase text-slate-400 font-black tracking-widest">Seleccionar Vehículo</span><br><span class="text-navy-blue">' + vehiculos.length + ' encontrados</span>',
             html: `<div class="text-left space-y-2 pt-2">${listaHtml}</div>`,
             showCancelButton: true,
@@ -230,7 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const v = window._vehiculosCliente[index];
         if (v) {
             aplicarVehiculo(v);
-            Swal.close();
+            AppAlert.close();
             if (window.AppUtils) AppUtils.showToast(`Vehículo ${v.placa} cargado`, 'success');
         }
     };
@@ -381,7 +381,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (window.presupuestoSeleccionadoId && window.presupuestoSeleccionadoId !== id) {
-            const confirm = await Swal.fire({
+            const confirm = await AppAlert.fire({
                 title: '¿Reemplazar presupuesto?',
                 text: `Actualmente hay anexado el presupuesto #${window.presupuestoSeleccionadoId}. ¿Deseas reemplazarlo por #${id}?`,
                 icon: 'question',
@@ -541,7 +541,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (!skipConfirm) {
-            const confirm = await Swal.fire({
+            const confirm = await AppAlert.fire({
                 title: '¿Desanexar presupuesto?',
                 text: 'Se quitará el presupuesto del formulario. El presupuesto en sí NO se modifica hasta que guardes la OS.',
                 icon: 'warning',

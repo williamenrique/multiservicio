@@ -6,8 +6,9 @@
     <title><?php echo s($titulo); ?> - <?php echo SITENAME; ?></title>
     <!-- FIX P3-01: Tailwind compilado localmente -->
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>tailwind.min.css">
+    <link rel="stylesheet" href="<?php echo URL_CSS; ?>app-alert.css">
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="<?php echo URL_JS; ?>app-alert.js"></script>
     <script>const URLROOT = "<?php echo URLROOT; ?>";</script>
     <style>
         body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }

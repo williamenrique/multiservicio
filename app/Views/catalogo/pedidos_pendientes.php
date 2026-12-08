@@ -98,7 +98,7 @@ function removerTarjetaPedido(id) {
 }
 
 function procesarPedido(id) {
-    Swal.fire({
+    AppAlert.fire({
         title: '¿Procesar pedido?',
         text: 'Se descontará el stock del inventario y se registrará en kardex.',
         icon: 'question',
@@ -134,7 +134,7 @@ function procesarPedido(id) {
 }
 
 function cancelarPedido(id) {
-    Swal.fire({
+    AppAlert.fire({
         title: '¿Cancelar pedido?',
         text: 'El pedido será marcado como cancelado.',
         icon: 'warning',

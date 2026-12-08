@@ -8,17 +8,10 @@
  *     perfil.js y empresa.js.
  * 
  * v2.1 (2026-10-09) — P2-09:
- *   • Helper `openQuickClientModal(options)` que unifica los 2 modales Swal
+ *   • Helper `openQuickClientModal(options)` que unifica los 2 modales AppAlert
  *     gemelos de registro rápido de cliente (facturacion.js + taller_nueva_orden.js).
  * 
- * v2.2 (2026-10-09) — P2-04:
- *   • `showToast(msg, type, variant)` ahora usa SIEMPRE SweetAlert2 con dos
- *     variantes visuales:
- *       - variant = 'dark'  → fondo negro, verde neón (dashboard)
- *       - variant = 'light' → fondo blanco, texto oscuro (catálogo público)
- *     Retrocompatible: si no se pasa variant, se usa 'dark'.
- *   • Toastify ya NO se usa desde AppUtils. Se puede eliminar del CDN en
- *     una limpieza posterior (P3-03).
+ * Alerts and notifications share the first-party AppAlert component.
  */
 const AppUtils = {
 
@@ -109,7 +102,7 @@ const AppUtils = {
         const requiereId = !presetId;
         const csrf = (typeof CSRF_TOKEN !== 'undefined' && CSRF_TOKEN) ? CSRF_TOKEN : '';
 
-        const { value: formValues } = await Swal.fire({
+        const { value: formValues } = await AppAlert.fire({
             title: `<span class="text-[10px] uppercase text-slate-400 font-black tracking-widest">${title}</span>` +
                    (presetId ? `<br><span class="text-navy-blue">ID: ${presetId}</span>` : ''),
             html: `
@@ -117,25 +110,25 @@ const AppUtils = {
                     ${requiereId ? `
                     <div>
                         <label class="block text-[10px] font-black text-slate-400 uppercase mb-1 ml-1">Cédula / NIT *</label>
-                        <input id="swal-cli-id" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" placeholder="EJ: 12345678">
+                        <input id="app-alert-cli-id" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:ring-2 focus:ring-blue-500 outline-none" placeholder="EJ: 12345678">
                     </div>` : ''}
                     <div>
                         <label class="block text-[10px] font-black text-slate-400 uppercase mb-1 ml-1">Nombre Completo *</label>
-                        <input id="swal-cli-nombre" value="${presetNombre}" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase font-bold focus:ring-2 focus:ring-blue-500 outline-none" placeholder="EJ: JUAN PEREZ">
+                        <input id="app-alert-cli-nombre" value="${presetNombre}" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase font-bold focus:ring-2 focus:ring-blue-500 outline-none" placeholder="EJ: JUAN PEREZ">
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="block text-[10px] font-black text-slate-400 uppercase mb-1 ml-1">Correo Electrónico</label>
-                            <input id="swal-cli-email" type="email" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 outline-none" placeholder="cliente@correo.com">
+                            <input id="app-alert-cli-email" type="email" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 outline-none" placeholder="cliente@correo.com">
                         </div>
                         <div>
                             <label class="block text-[10px] font-black text-slate-400 uppercase mb-1 ml-1">Teléfono</label>
-                            <input id="swal-cli-telefono" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="04...">
+                            <input id="app-alert-cli-telefono" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="04...">
                         </div>
                     </div>
                     <div>
                         <label class="block text-[10px] font-black text-slate-400 uppercase mb-1 ml-1">Dirección</label>
-                        <input id="swal-cli-direccion" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Opcional">
+                        <input id="app-alert-cli-direccion" class="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm uppercase focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Opcional">
                     </div>
                 </div>`,
             showCancelButton: true,
@@ -145,19 +138,19 @@ const AppUtils = {
             cancelButtonColor: '#64748b',
             preConfirm: () => {
                 const id = requiereId
-                    ? document.getElementById('swal-cli-id').value.trim()
+                    ? document.getElementById('app-alert-cli-id').value.trim()
                     : presetId;
-                const nombre = document.getElementById('swal-cli-nombre').value.trim();
+                const nombre = document.getElementById('app-alert-cli-nombre').value.trim();
 
-                if (!id) { Swal.showValidationMessage('La cédula/NIT es obligatoria'); return false; }
-                if (!nombre) { Swal.showValidationMessage('El nombre es obligatorio'); return false; }
+                if (!id) { AppAlert.showValidationMessage('La cédula/NIT es obligatoria'); return false; }
+                if (!nombre) { AppAlert.showValidationMessage('El nombre es obligatorio'); return false; }
 
                 return {
                     id: id.toUpperCase(),
                     nombre: nombre.toUpperCase(),
-                    email: document.getElementById('swal-cli-email').value.trim().toLowerCase(),
-                    telefono: document.getElementById('swal-cli-telefono').value.trim(),
-                    direccion: document.getElementById('swal-cli-direccion').value.trim().toUpperCase()
+                    email: document.getElementById('app-alert-cli-email').value.trim().toLowerCase(),
+                    telefono: document.getElementById('app-alert-cli-telefono').value.trim(),
+                    direccion: document.getElementById('app-alert-cli-direccion').value.trim().toUpperCase()
                 };
             }
         });
@@ -204,77 +197,24 @@ const AppUtils = {
     // ═══════════════════════════════════════════════════════════════
 
     showAlert: (title, text, icon = 'success') => {
-        return Swal.fire({
-            title,
-            text,
-            icon,
-            background: '#000000',
-            color: '#ffffff',
-            confirmButtonColor: '#39FF14',
-            confirmButtonText: '<span style="color: #000; font-weight: 900; text-transform: uppercase;">Aceptar</span>',
-            customClass: {
-                popup: 'rounded-3xl border border-slate-800 shadow-[0_0_20px_rgba(57,255,20,0.2)]',
-                title: 'text-white'
-            }
-        });
+        return AppAlert.fire({ title, text, icon });
     },
 
     /**
-     * Muestra una notificación rápida (Toast) usando SweetAlert2.
-     * 
-     * @param {string} msg           Mensaje a mostrar.
-     * @param {string} type          'success' | 'error' | 'warning' | 'info'
-     * @param {string} variant       'dark' (default, dashboard) | 'light' (catálogo público)
+     * Muestra una notificación compacta con el componente central AppAlert.
      */
-    showToast: (msg, type = 'success', variant = 'dark') => {
-        const isLight = variant === 'light';
-
-        // Mapear tipos no estándar al icono de SweetAlert2
-        const iconMap = { success: 'success', error: 'error', warning: 'warning', info: 'info' };
-        const icon = iconMap[type] || 'info';
-
-        Swal.fire({
-            toast: true,
-            position: 'top-end',
-            showConfirmButton: false,
-            timer: 3000,
-            timerProgressBar: true,
-            icon,
-            title: msg,
-            background: isLight ? '#ffffff' : '#000000',
-            color: isLight ? '#1e293b' : '#ffffff',
-            didOpen: (toast) => {
-                toast.style.borderRadius = '12px';
-                toast.style.fontWeight = isLight ? '600' : '900';
-                toast.style.fontSize = '13px';
-                if (isLight) {
-                    toast.style.boxShadow = '0 4px 20px rgba(0, 0, 0, 0.08)';
-                    toast.style.border = '1px solid #e2e8f0';
-                } else {
-                    toast.style.boxShadow = '0 0 20px rgba(57, 255, 20, 0.4)';
-                    toast.style.border = '1px solid rgba(57, 255, 20, 0.3)';
-                    toast.style.textTransform = 'uppercase';
-                }
-            }
-        });
+    showToast: (msg, type = 'success', _variant = 'dark') => {
+        return AppAlert.toast(msg, type);
     },
 
     confirmAction: (title, text, onConfirm, icon = 'warning', confirmText = 'Sí, continuar', confirmColor = '#ef4444', cancelText = 'Cancelar') => {
-        return Swal.fire({
-            title,
-            text,
+        return AppAlert.confirm(title, text, {
             icon,
-            background: '#000000',
-            color: '#ffffff',
-            showCancelButton: true,
-            confirmButtonColor: confirmColor || '#ef4444',
             confirmButtonText: confirmText,
             cancelButtonText: cancelText,
-            customClass: {
-                popup: 'rounded-3xl border border-slate-800 shadow-[0_0_20px_rgba(57,255,20,0.2)]'
-            }
-        }).then((result) => {
-            if (result.isConfirmed) onConfirm();
+            confirmButtonColor: confirmColor
+        }).then((confirmed) => {
+            if (confirmed) return onConfirm();
         });
     },
 
@@ -287,17 +227,12 @@ const AppUtils = {
     },
 
     viewImage: (url, title) => {
-        Swal.fire({
+        return AppAlert.fire({
             title: title,
             imageUrl: url,
             imageAlt: title,
             showCloseButton: true,
-            showConfirmButton: false,
-            background: '#000000',
-            color: '#ffffff',
-            customClass: {
-                popup: 'rounded-3xl border border-slate-800 shadow-2xl'
-            }
+            showConfirmButton: false
         });
     },
 
@@ -308,16 +243,16 @@ const AppUtils = {
             clearTimeout(AppUtils._loadingTimeoutId);
             AppUtils._loadingTimeoutId = null;
         }
-        Swal.fire({
+        AppAlert.fire({
             title: msg,
             background: '#000000',
             color: '#ffffff',
             allowOutsideClick: false,
             showConfirmButton: false,
-            didOpen: () => { Swal.showLoading(); }
+            didOpen: () => { AppAlert.showLoading(); }
         });
         AppUtils._loadingTimeoutId = setTimeout(() => {
-            if (Swal.isVisible() && Swal.isLoading()) Swal.close();
+            if (AppAlert.isVisible() && AppAlert.isLoading()) AppAlert.close();
             AppUtils._loadingTimeoutId = null;
         }, 20000);
     },
@@ -327,6 +262,6 @@ const AppUtils = {
             clearTimeout(AppUtils._loadingTimeoutId);
             AppUtils._loadingTimeoutId = null;
         }
-        if (Swal.isVisible()) Swal.close();
+        if (AppAlert.isVisible()) AppAlert.close();
     }
 };

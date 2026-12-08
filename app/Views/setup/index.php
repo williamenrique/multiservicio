@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $pageTitle ?? 'Configuración Inicial' ?> - <?= SITENAME ?></title>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="<?php echo URL_CSS; ?>app-alert.css">
+    <script src="<?php echo URL_JS; ?>app-alert.js"></script>
     <style>
         /* =========================================
            RESET Y BASE
@@ -491,10 +492,10 @@
                     if (data.ok) {
                         window.location.href = data.redirect;
                     } else {
-                        Swal.fire({icon: 'error', title: 'Error', text: data.message, confirmButtonColor: '#0f766e'});
+                        AppAlert.fire({icon: 'error', title: 'Error', text: data.message, confirmButtonColor: '#0f766e'});
                     }
                 } catch (e) {
-                    Swal.fire({icon: 'error', title: 'Error de conexión', text: 'No se pudo contactar con el servidor.', confirmButtonColor: '#0f766e'});
+                    AppAlert.fire({icon: 'error', title: 'Error de conexión', text: 'No se pudo contactar con el servidor.', confirmButtonColor: '#0f766e'});
                 }
             });
         }
@@ -512,7 +513,7 @@
                     });
                     const data = await res.json();
                     if (data.ok) {
-                        Swal.fire({
+                        AppAlert.fire({
                             icon: 'success',
                             title: '¡Instalación completada!',
                             text: data.message,
@@ -522,10 +523,10 @@
                             window.location.href = data.redirect;
                         });
                     } else {
-                        Swal.fire({icon: 'error', title: 'Error', text: data.message, confirmButtonColor: '#0f766e'});
+                        AppAlert.fire({icon: 'error', title: 'Error', text: data.message, confirmButtonColor: '#0f766e'});
                     }
                 } catch (e) {
-                    Swal.fire({icon: 'error', title: 'Error de conexión', text: 'No se pudo contactar con el servidor.', confirmButtonColor: '#0f766e'});
+                    AppAlert.fire({icon: 'error', title: 'Error de conexión', text: 'No se pudo contactar con el servidor.', confirmButtonColor: '#0f766e'});
                 }
             });
         }

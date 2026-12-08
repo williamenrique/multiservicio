@@ -3,7 +3,6 @@
  */
 document.addEventListener('DOMContentLoaded', function () {
     const formLogin = document.getElementById('formLogin');
-    const alertError = document.getElementById('alert-error');
     const btnSubmit = document.getElementById('btnSubmit');
 
     if (formLogin) {
@@ -28,7 +27,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     async function abrirModalRecuperacion() {
-        const { value: identificador } = await Swal.fire({
+        const { value: identificador } = await AppAlert.fire({
             title: 'Recuperar Acceso',
             text: 'Ingrese su Usuario, Correo o Cédula para validar su identidad.',
             input: 'text',
@@ -77,7 +76,6 @@ document.addEventListener('DOMContentLoaded', function () {
     async function realizarLogin(usuario, password, csrf_token, force = false) {
         btnSubmit.disabled = true;
         btnSubmit.textContent = "Verificando...";
-        alertError.style.display = 'none';
 
         try {
             const response = await fetch(`${URLROOT}/auth/login`, {
@@ -107,34 +105,25 @@ document.addEventListener('DOMContentLoaded', function () {
                 btnSubmit.disabled = false;
                 btnSubmit.textContent = "Ingresar al Sistema";
 
-                // Inyectamos el mensaje y un botón dentro del div de alerta de error
-                alertError.innerHTML = `
-                    <div class="flex flex-col gap-3">
-                        <p class="font-medium">${result.error}</p>
-                        <button type="button" id="btnForceLogin" class="bg-white/20 hover:bg-white/30 text-white border border-white/40 py-2 px-3 rounded-lg text-xs font-bold transition-all uppercase">
-                            Cerrar sesión remota y entrar aquí
-                        </button>
-                    </div>
-                `;
-                alertError.style.display = 'block';
-
-                // Escuchar el clic del nuevo botón generado dinámicamente
-                document.getElementById('btnForceLogin').addEventListener('click', () => {
-                    realizarLogin(usuario, password, csrf_token, true);
-                });
+                const confirmed = await AppAlert.confirm(
+                    'Sesión activa',
+                    result.error || 'Ya existe una sesión abierta para este usuario.',
+                    {
+                        confirmButtonText: 'Cerrar sesión remota y entrar aquí',
+                        cancelButtonText: 'Cancelar'
+                    }
+                );
+                if (confirmed) await realizarLogin(usuario, password, csrf_token, true);
             } else {
-                // Si falló, desbloquea la interfaz y muestra el error dinámicamente
                 btnSubmit.disabled = false;
                 btnSubmit.textContent = "Ingresar al Sistema";
-                alertError.textContent = result.error;
-                alertError.style.display = 'block';
+                AppUtils.showAlert('No se pudo iniciar sesión', result.error || 'Error en la autenticación.', 'error');
             }
 
         } catch (error) {
             btnSubmit.disabled = false;
             btnSubmit.textContent = "Ingresar al Sistema";
-            alertError.textContent = error.message;
-            alertError.style.display = 'block';
+            AppUtils.showAlert('Error de conexión', error.message || 'No se pudo contactar con el servidor.', 'error');
         }
     }
 });

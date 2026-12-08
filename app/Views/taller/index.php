@@ -278,7 +278,7 @@ async function cambiarEstado(id, selectEl) {
 }
 
 async function entregarVehiculo(id) {
-    const { value: nota } = await Swal.fire({
+    const { value: nota } = await AppAlert.fire({
         title: 'ENTREGA DE VEHÍCULO',
         input: 'textarea',
         inputLabel: 'Nota de entrega o conformidad del cliente',
@@ -332,7 +332,7 @@ async function entregarVehiculo(id) {
 }
 
 async function eliminarOrden(id) {
-    const { value: formValues } = await Swal.fire({
+    const { value: formValues } = await AppAlert.fire({
         title: 'ELIMINAR ORDEN',
         html: `
             <div class="text-left space-y-4 pt-2">
@@ -342,7 +342,7 @@ async function eliminarOrden(id) {
                 </div>
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Motivo de la eliminación *</label>
-                    <select id="swal-motivo-select" class="swal2-input w-full m-0 text-sm">
+                    <select id="app-alert-motivo-select" class="app-alert-input w-full m-0 text-sm">
                         <option value="">-- Seleccionar motivo --</option>
                         <option value="CLIENTE SE RETIRÓ">Cliente se retiró</option>
                         <option value="ERROR EN LA CREACIÓN">Error en la creación</option>
@@ -353,7 +353,7 @@ async function eliminarOrden(id) {
                 </div>
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Detalle adicional</label>
-                    <textarea id="swal-motivo-detalle" rows="2" class="swal2-input w-full m-0 text-sm uppercase" placeholder="Opcional..." oninput="this.value = this.value.toUpperCase();"></textarea>
+                    <textarea id="app-alert-motivo-detalle" rows="2" class="app-alert-input w-full m-0 text-sm uppercase" placeholder="Opcional..." oninput="this.value = this.value.toUpperCase();"></textarea>
                 </div>
             </div>`,
         showCancelButton: true,
@@ -362,10 +362,10 @@ async function eliminarOrden(id) {
         cancelButtonText: 'CANCELAR',
         cancelButtonColor: '#64748b',
         preConfirm: () => {
-            const selectVal = document.getElementById('swal-motivo-select').value;
-            const detalle = document.getElementById('swal-motivo-detalle').value.trim().toUpperCase();
+            const selectVal = document.getElementById('app-alert-motivo-select').value;
+            const detalle = document.getElementById('app-alert-motivo-detalle').value.trim().toUpperCase();
             if (!selectVal) {
-                Swal.showValidationMessage('Debes seleccionar un motivo');
+                AppAlert.showValidationMessage('Debes seleccionar un motivo');
                 return false;
             }
             const motivoFinal = detalle ? `${selectVal} — ${detalle}` : selectVal;

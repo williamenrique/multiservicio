@@ -2,8 +2,7 @@
  * catalogo-publico.js - Funcionalidad del catálogo público
  * 
  * v2.0 (2026-10-09) — P2-04:
- *   • Se eliminaron Toastify y los Swal.fire({toast: true}) inline. Ahora
- *     se usa AppUtils.showToast(msg, type, 'light').
+ *   • Las notificaciones usan AppUtils.showToast y el componente central AppAlert.
  * 
  * v2.1 (2026-10-09) — P3-10:
  *   • Header `X-CSRF-TOKEN` añadido al AJAX de agregar-carrito (además del
@@ -15,7 +14,7 @@
  *     vista con la faceta. Este archivo solo se actualizó el docblock para
  *     mantener consistencia con la migración de condición/visibilidad.
  * 
- * Dependencias: jQuery, SweetAlert2, AppUtils (utils.js), Lucide, URLROOT global
+ * Dependencias: jQuery, AppAlert, AppUtils (utils.js), Lucide, URLROOT global
  */
 
 // Inicializar iconos Lucide

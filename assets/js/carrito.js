@@ -2,8 +2,7 @@
  * carrito.js - Funcionalidad del carrito de compras (catálogo público)
  * 
  * v2.0 (2026-10-09) — P2-04:
- *   • Se eliminaron las llamadas inline a Toastify. Ahora se usa
- *     AppUtils.showToast(msg, type, 'light') — variante blanca del catálogo público.
+ *   • Confirmaciones y notificaciones usan el componente central AppAlert.
  * 
  * v2.1 (2026-10-09) — P3-10:
  *   • Se añade el header `X-CSRF-TOKEN` a todos los fetch POST, además del
@@ -142,8 +141,13 @@ function eliminarItem(id) {
         .catch(() => { });
 }
 
-function limpiarCarrito() {
-    if (!confirm('¿Estás seguro de vaciar el carrito?')) return;
+async function limpiarCarrito() {
+    const confirmed = await AppAlert.confirm(
+        '¿Vaciar el carrito?',
+        'Se eliminarán los productos de tu carrito.',
+        { confirmButtonText: 'Vaciar carrito', cancelButtonText: 'Cancelar' }
+    );
+    if (!confirmed) return;
 
     const formData = new FormData();
     formData.append('csrf_token', csrfToken);
@@ -250,9 +254,14 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     document.querySelectorAll('.remove-btn').forEach(btn => {
-        btn.addEventListener('click', function () {
+        btn.addEventListener('click', async function () {
             const id = this.dataset.id;
-            if (confirm('¿Eliminar este producto del carrito?')) {
+            const confirmed = await AppAlert.confirm(
+                '¿Eliminar producto?',
+                'Se quitará este producto del carrito.',
+                { confirmButtonText: 'Eliminar', cancelButtonText: 'Cancelar' }
+            );
+            if (confirmed) {
                 eliminarItem(id);
             }
         });

@@ -246,7 +246,7 @@ async function generarQrVehiculo(placa) {
         const blob = await response.blob();
         const imageUrl = URL.createObjectURL(blob);
         AppUtils.hideLoading();
-        Swal.fire({
+        AppAlert.fire({
             title: `QR para Historial de ${placa}`,
             imageUrl: imageUrl,
             imageAlt: 'Código QR del historial del vehículo',

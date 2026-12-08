@@ -8,7 +8,7 @@
     <link rel="shortcut icon" href="<?php echo !empty($company->logo ?? null) ? s(mediaUrl($company->logo)) : URL_IMG . 'logo.png'; ?>" type="image/x-icon">
     <!-- FIX P3-01: Tailwind compilado localmente (en vez del CDN JIT) -->
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>tailwind.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+    <link rel="stylesheet" href="<?php echo URL_CSS; ?>app-alert.css">
     <!-- FIX P3-02: styles.min.css (4.9 KB) en vez de styles.css (11 KB) -->
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>styles.min.css">
     <script>
@@ -34,12 +34,11 @@
          ═══════════════════════════════════════════════════════════════ -->
 
     <!-- Librerías de UI -->
-    <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
 
     <!-- Iconos Lucide (versión específica para estabilidad) -->
     <script defer src="https://cdn.jsdelivr.net/npm/lucide@0.344.0/dist/umd/lucide.min.js"></script>
+    <script defer src="<?php echo URL_JS; ?>app-alert.js"></script>
 
     <!-- Motor de Tablas Dinámicas -->
         <script defer src="<?php echo URL_JS; ?>DataTableRefactor.js"></script>

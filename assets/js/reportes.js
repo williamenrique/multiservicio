@@ -748,7 +748,7 @@ window.abonarDesdeCartera = async (clienteNombre) => {
 
         window._facturasClienteCartera = facturasCliente;
 
-        Swal.fire({
+        AppAlert.fire({
             title: `<span class="text-[10px] uppercase text-slate-400 font-black tracking-widest">Seleccionar Factura</span><br>
                     <span class="text-navy-blue">${clienteNombre}</span>`,
             html: `
@@ -777,7 +777,7 @@ window.abonarDesdeCartera = async (clienteNombre) => {
 window._abonarFacturaDesdeLista = (index) => {
     const factura = window._facturasClienteCartera?.[index];
     if (!factura) return;
-    Swal.close();
+    AppAlert.close();
     setTimeout(() => {
         window.registrarAbonoCliente(factura.id, parseFloat(factura.saldo_pendiente));
     }, 200);
@@ -1069,7 +1069,7 @@ window.verDetalleVenta = async (ventaId) => {
 
         const ventaIdFinal = venta.id || idLimpio;
 
-        Swal.fire({
+        AppAlert.fire({
             title: `<span class="text-sm uppercase text-slate-400 font-black tracking-widest">Detalle de Operación</span><br><span class="text-navy-blue text-2xl">FACTURA #${ventaIdFinal}</span>`,
             html: `
                 <div class="text-left space-y-6 pt-4">
@@ -1191,7 +1191,7 @@ window.verDetalleCompra = async (id) => {
 
         if (!data) return AppUtils.showToast('Detalle de ingreso no disponible', 'error');
 
-        Swal.fire({
+        AppAlert.fire({
             title: `<span class="text-[10px] uppercase text-slate-400 font-black tracking-widest">Vista Previa Egreso</span><br><span class="text-rose-600">COMPRA #${data.id}</span>`,
             html: `
                 <div class="text-left space-y-6 pt-4">
@@ -1272,7 +1272,7 @@ window.verDetallePagoHistorial = async (id) => {
 
         if (result.success && result.data) {
             const p = result.data;
-            Swal.fire({
+            AppAlert.fire({
                 title: `<span class="text-[10px] uppercase text-slate-400 font-black tracking-widest">Resumen de Pago</span><br><span class="text-navy-blue">RECIBO #${p.id}</span>`,
                 html: `
                     <div class="text-left space-y-4 pt-4">
@@ -1350,7 +1350,7 @@ window.reimprimirPagoNomina = function (id) {
 //  MODAL DE ABONO
 // ═══════════════════════════════════════════════════════════════════
 window.registrarAbonoCliente = async (ventaId, saldoPendiente) => {
-    const { value: formValues } = await Swal.fire({
+    const { value: formValues } = await AppAlert.fire({
         title: `<span class="text-xs uppercase text-slate-400 font-black">Registrar Pago</span><br>ORDEN #${ventaId}`,
         html: `
             <div class="text-left space-y-4 pt-4">
@@ -1376,7 +1376,7 @@ window.registrarAbonoCliente = async (ventaId, saldoPendiente) => {
         preConfirm: () => {
             const monto = parseFloat(document.getElementById('pay-amount').value.replace(',', '.'));
             if (isNaN(monto) || monto <= 0 || monto > (saldoPendiente + 0.01)) {
-                Swal.showValidationMessage('Monto inválido o superior a la deuda');
+                AppAlert.showValidationMessage('Monto inválido o superior a la deuda');
                 return false;
             }
             return {
@@ -1605,7 +1605,7 @@ window.openModalPago = async function () {
     const staffId = document.getElementById('staff-selector').value;
     if (!staffId) return AppUtils.showToast("Seleccione un empleado primero", "warning");
 
-    const { value: formValues } = await Swal.fire({
+    const { value: formValues } = await AppAlert.fire({
         title: `<span class="text-xs uppercase text-slate-400 font-black">REGISTRAR PAGO</span>`,
         html: `
             <div class="text-left space-y-4 pt-4">
@@ -1666,7 +1666,7 @@ window.openModalPago = async function () {
             const factor = parseFloat(document.getElementById('pago-factor').value);
             const modo = document.getElementById('pago-modo-switch').checked ? 'PORCENTAJE' : 'FIJO';
 
-            if (isNaN(factor) || factor <= 0) return Swal.showValidationMessage('Ingrese un valor válido');
+            if (isNaN(factor) || factor <= 0) return AppAlert.showValidationMessage('Ingrese un valor válido');
 
             const detallesIds = Array.from(document.querySelectorAll('.work-checkbox:checked')).map(cb => cb.value);
 

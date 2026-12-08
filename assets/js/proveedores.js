@@ -8,7 +8,7 @@
  * general del inventario.
  */
 window.setProductoCompra = async (id, nombre, cat, costo, precio) => {
-    const modal = document.querySelector('.swal2-container');
+    const modal = AppAlert.getPopup();
     if (!modal) return;
 
     // Valores por defecto (del inventario)
@@ -385,8 +385,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // setProductoCompra pueda consultar el último costo de ese
         // proveedor para el producto seleccionado.
         window._proveedorIdActualCompra = proveedorId;
+        let removeOutsideClickListener = null;
 
-        const { value: formValues } = await Swal.fire({
+        const { value: formValues } = await AppAlert.fire({
             title: `<span class="text-xs uppercase text-slate-400 font-black">Ingreso de Mercancía</span><br><span class="text-navy-blue">${proveedorNombre}</span>`,
             html: `
                 <div class="text-left space-y-3 pt-4 relative">
@@ -562,18 +563,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 };
                 document.addEventListener('click', fueraHandler);
-
-                // Cleanup: limpiar el listener cuando SweetAlert cierre
-                const swalContainer = document.querySelector('.swal2-container');
-                if (swalContainer) {
-                    const observer = new MutationObserver(() => {
-                        if (!document.body.contains(swalContainer)) {
-                            document.removeEventListener('click', fueraHandler);
-                            observer.disconnect();
-                        }
-                    });
-                    observer.observe(document.body, { childList: true, subtree: false });
-                }
+                removeOutsideClickListener = () => document.removeEventListener('click', fueraHandler);
+            },
+            didClose: () => {
+                if (removeOutsideClickListener) removeOutsideClickListener();
             },
             preConfirm: () => {
                 const nombre = document.getElementById('compra-producto-nombre').value.trim();
@@ -581,15 +574,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 const costo = parseFloat(document.getElementById('compra-costo').value);
 
                 if (!nombre) {
-                    Swal.showValidationMessage('Debe indicar el nombre del artículo');
+                    AppAlert.showValidationMessage('Debe indicar el nombre del artículo');
                     return false;
                 }
                 if (isNaN(cantidad) || cantidad <= 0) {
-                    Swal.showValidationMessage('La cantidad debe ser mayor a cero');
+                    AppAlert.showValidationMessage('La cantidad debe ser mayor a cero');
                     return false;
                 }
                 if (isNaN(costo) || costo < 0) {
-                    Swal.showValidationMessage('El costo no puede ser negativo');
+                    AppAlert.showValidationMessage('El costo no puede ser negativo');
                     return false;
                 }
 
@@ -644,7 +637,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 return AppUtils.showToast('No hay facturas pendientes', 'info');
             }
 
-            const { value: paymentValues } = await Swal.fire({
+            const { value: paymentValues } = await AppAlert.fire({
                 title: 'Registrar Abono a Proveedor',
                 html: `
                     <div class="text-left space-y-4 pt-4">
@@ -661,7 +654,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 preConfirm: () => {
                     const monto = parseFloat(document.getElementById('pago-monto').value);
                     if (isNaN(monto) || monto <= 0) {
-                        Swal.showValidationMessage('Ingrese un monto válido');
+                        AppAlert.showValidationMessage('Ingrese un monto válido');
                         return false;
                     }
                     return {

@@ -9,7 +9,7 @@
     <!-- FIX P3-01: Tailwind compilado localmente -->
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>tailwind.min.css">
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="<?php echo URL_CSS; ?>app-alert.css">
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>styles.css">
     <style>
     .glass-login {
@@ -41,13 +41,6 @@
         <div class="glass-login p-8 rounded-3xl shadow-2xl">
             <h2 class="text-xl font-bold text-white mb-6 text-center uppercase tracking-widest">
                 <?php echo s($data['titulo']); ?></h2>
-
-            <!-- Contenedor dinámico de alertas (errores y sesión activa) -->
-            <div id="alert-error"
-                class="hidden mb-6 p-4 bg-red-500/10 border border-red-500/50 rounded-xl text-red-500 text-sm font-medium flex items-center gap-3">
-                <i data-lucide="alert-circle" class="w-5 h-5 flex-shrink-0"></i>
-                <span id="error-text"></span>
-            </div>
 
             <form id="formLogin" class="space-y-5">
                 <input type="hidden" id="csrf_token" value="<?php echo csrf_token(); ?>">
@@ -101,6 +94,7 @@
         loginInput.focus();
     });
     </script>
+    <script src="<?php echo URL_JS; ?>app-alert.js"></script>
     <script src="<?php echo URL_JS; ?>utils.js"></script>
     <script src="<?php echo URL_JS; ?>login.js"></script>
 </body>

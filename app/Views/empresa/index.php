@@ -127,7 +127,7 @@ document.getElementById('formConfigEmpresa').addEventListener('submit', function
             }
         })
         .catch(error => {
-            // FIX P2-04: usar AppUtils.showToast en vez de Toastify
+            // Las notificaciones se presentan mediante AppUtils.showToast.
             AppUtils.showToast(error.message, 'error');
         })
         .finally(() => {

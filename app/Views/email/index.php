@@ -835,7 +835,7 @@
 
     function cerrarModalCompose(forzar = false) {
         if (!forzar && composeDirty) {
-            Swal.fire({
+            AppAlert.fire({
                 title: '¿Descartar el email?',
                 text: 'Tienes cambios sin enviar. ¿Seguro que quieres cerrar?',
                 icon: 'warning',
@@ -866,7 +866,7 @@
             return;
         }
 
-        Swal.fire({
+        AppAlert.fire({
             title: '¿Restaurar formato por defecto?',
             text: 'El contenido actual del cuerpo se reemplazará por el formato por defecto.',
             icon: 'question',
@@ -993,7 +993,7 @@
         if (!plantillaId) {
             const cuerpo = document.getElementById('compose-cuerpo');
             if (cuerpo && cuerpo.value !== CUERPO_DEFAULT) {
-                Swal.fire({
+                AppAlert.fire({
                     title: '¿Volver al formato por defecto?',
                     text: 'El cuerpo actual será reemplazado por el formato por defecto.',
                     icon: 'question',
@@ -1106,7 +1106,7 @@
                 return;
             }
 
-            Swal.fire({
+            AppAlert.fire({
                 title: `<span class="text-[10px] uppercase text-slate-400 font-black tracking-widest">Vista Previa</span><br><span class="text-navy-blue text-base">${escapeHtml(asunto || 'Sin asunto')}</span>`,
                 html: `
                     <div class="text-left">

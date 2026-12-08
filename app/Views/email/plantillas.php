@@ -229,7 +229,7 @@ async function vistaPreviaPlantilla() {
             return;
         }
 
-        Swal.fire({
+        AppAlert.fire({
             title: `<span class="text-[10px] uppercase text-slate-400 font-black tracking-widest">Vista Previa</span><br><span class="text-navy-blue text-base">${asunto || 'Sin asunto'}</span>`,
             html: `
                 <div class="text-left">
@@ -314,7 +314,7 @@ async function editarPlantilla(id) {
 }
 
 async function eliminarPlantilla(id) {
-    const result = await Swal.fire({
+    const result = await AppAlert.fire({
         title: '¿Eliminar plantilla?',
         text: 'Esta acción no se puede deshacer.',
         icon: 'warning',

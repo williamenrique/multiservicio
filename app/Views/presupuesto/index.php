@@ -1980,7 +1980,7 @@ async function enviarPresupuestoEmail(id, skipModal = false) {
                    ⚠ El cliente no tiene email registrado. Ingrésalo manualmente.
                </div>`;
 
-        const { value: formValues } = await Swal.fire({
+        const { value: formValues } = await AppAlert.fire({
             title: 'Enviar Presupuesto por Email',
             html: `
                 <div class="text-left space-y-4 pt-2">
@@ -1992,13 +1992,13 @@ async function enviarPresupuestoEmail(id, skipModal = false) {
                     ${avisoHtml}
                     <div>
                         <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Email Destinatario *</label>
-                        <input type="email" id="email-destinatario" class="swal2-input w-full m-0 text-sm"
+                        <input type="email" id="email-destinatario" class="app-alert-input w-full m-0 text-sm"
                                placeholder="cliente@ejemplo.com"
                                value="${emailCliente.replace(/"/g, '&quot;')}" required>
                     </div>
                     <div>
                         <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Nombre Destinatario</label>
-                        <input type="text" id="email-nombre" class="swal2-input w-full m-0 text-sm"
+                        <input type="text" id="email-nombre" class="app-alert-input w-full m-0 text-sm"
                                placeholder="Nombre del cliente"
                                value="${nombreCliente.replace(/"/g, '&quot;')}">
                     </div>
@@ -2012,12 +2012,12 @@ async function enviarPresupuestoEmail(id, skipModal = false) {
                 const email = document.getElementById('email-destinatario').value.trim();
                 const nombre = document.getElementById('email-nombre').value.trim();
                 if (!email) {
-                    Swal.showValidationMessage('El email es obligatorio');
+                    AppAlert.showValidationMessage('El email es obligatorio');
                     return false;
                 }
                 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
                 if (!emailRegex.test(email)) {
-                    Swal.showValidationMessage('El email no tiene un formato válido');
+                    AppAlert.showValidationMessage('El email no tiene un formato válido');
                     return false;
                 }
                 return { email, nombre };
@@ -2078,7 +2078,7 @@ async function generarPDFPresupuesto(id) {
 async function cambiarEstadoPresupuesto(id, estado) {
     const estadoLabels = { 'ACEPTADO': 'Aceptado', 'RECHAZADO': 'Rechazado' };
 
-    const result = await Swal.fire({
+    const result = await AppAlert.fire({
         title: `¿Marcar como ${estadoLabels[estado]}?`,
         text: estado === 'ACEPTADO'
             ? 'El presupuesto se reservará en inventario y quedará listo para facturación.'
@@ -2114,7 +2114,7 @@ async function cambiarEstadoPresupuesto(id, estado) {
 }
 
 async function eliminarPresupuesto(id) {
-    const result = await Swal.fire({
+    const result = await AppAlert.fire({
         title: '¿Eliminar presupuesto?',
         text: 'Solo se pueden eliminar presupuestos en estado BORRADOR. Esta acción no se puede deshacer.',
         icon: 'warning',
@@ -2148,7 +2148,7 @@ async function eliminarPresupuesto(id) {
 
 /* ==================== ACCIONES DESDE TABLA ==================== */
 async function activarPresupuestoDesdeTabla(id) {
-    const result = await Swal.fire({
+    const result = await AppAlert.fire({
         title: '¿Activar Presupuesto?',
         text: 'Se reservará el stock de los productos en inventario. El presupuesto pasará a estado ACTIVO.',
         icon: 'question',
@@ -2184,13 +2184,13 @@ async function activarPresupuestoDesdeTabla(id) {
 }
 
 async function liberarInventarioDesdeTabla(id) {
-    const { value: formValues } = await Swal.fire({
+    const { value: formValues } = await AppAlert.fire({
         title: 'Liberar Inventario',
         html: `
             <div class="text-left space-y-4 pt-2">
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Motivo *</label>
-                    <select id="liberar-motivo" class="swal2-input w-full m-0 text-sm">
+                    <select id="liberar-motivo" class="app-alert-input w-full m-0 text-sm">
                         <option value="CANCELACION_CLIENTE">Cancelación por Cliente</option>
                         <option value="ERROR_STOCK">Error en Stock</option>
                         <option value="CAMBIO_PRESUPUESTO">Cambio de Presupuesto</option>
@@ -2199,7 +2199,7 @@ async function liberarInventarioDesdeTabla(id) {
                 </div>
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Detalles</label>
-                    <textarea id="liberar-detalles" rows="3" class="swal2-input w-full m-0 text-sm" placeholder="Detalles adicionales..."></textarea>
+                    <textarea id="liberar-detalles" rows="3" class="app-alert-input w-full m-0 text-sm" placeholder="Detalles adicionales..."></textarea>
                 </div>
             </div>`,
         showCancelButton: true,
@@ -2252,17 +2252,17 @@ async function convertirPresupuestoAVenta(id) {
         return;
     }
 
-    const { value: formValues } = await Swal.fire({
+    const { value: formValues } = await AppAlert.fire({
         title: 'Convertir a Venta',
         html: `
             <div class="text-left space-y-4 pt-2">
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Pago en Efectivo</label>
-                    <input type="number" id="venta-efectivo" class="swal2-input w-full m-0 text-sm" step="0.01" min="0" placeholder="0.00" value="${total.toFixed(2)}">
+                    <input type="number" id="venta-efectivo" class="app-alert-input w-full m-0 text-sm" step="0.01" min="0" placeholder="0.00" value="${total.toFixed(2)}">
                 </div>
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Pago por Transferencia</label>
-                    <input type="number" id="venta-transferencia" class="swal2-input w-full m-0 text-sm" step="0.01" min="0" placeholder="0.00" value="0">
+                    <input type="number" id="venta-transferencia" class="app-alert-input w-full m-0 text-sm" step="0.01" min="0" placeholder="0.00" value="0">
                 </div>
                 <div class="bg-slate-50 p-3 rounded-lg space-y-1">
                     <p class="text-xs font-bold text-slate-600">
@@ -2329,11 +2329,11 @@ async function convertirPresupuestoAVenta(id) {
             const totalPagado = efectivo + transferencia;
 
             if (efectivo < 0 || transferencia < 0) {
-                Swal.showValidationMessage('Los montos no pueden ser negativos');
+                AppAlert.showValidationMessage('Los montos no pueden ser negativos');
                 return false;
             }
             if (totalPagado > total + 0.01) {
-                Swal.showValidationMessage(`El pago total ($${totalPagado.toFixed(2)}) excede el total del presupuesto ($${total.toFixed(2)})`);
+                AppAlert.showValidationMessage(`El pago total ($${totalPagado.toFixed(2)}) excede el total del presupuesto ($${total.toFixed(2)})`);
                 return false;
             }
 
@@ -2523,7 +2523,7 @@ function ocultarCamposVehiculo(ocultar) {
 
 /* ==================== RESET DE PRESUPUESTO ATASCADO EN ANEXADO ==================== */
 async function resetearPresupuestoDesdeTabla(id, numero) {
-    const { value: formValues } = await Swal.fire({
+    const { value: formValues } = await AppAlert.fire({
         title: '¿Devolver presupuesto a Borrador?',
         html: `
             <p class="text-sm text-slate-600 mb-3">
@@ -2536,14 +2536,14 @@ async function resetearPresupuestoDesdeTabla(id, numero) {
             <div class="text-left space-y-3 pt-2">
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Estado destino</label>
-                    <select id="reset-estado" class="swal2-input w-full m-0 text-sm">
+                    <select id="reset-estado" class="app-alert-input w-full m-0 text-sm">
                         <option value="BORRADOR">BORRADOR (recomendado)</option>
                         <option value="ENVIADO">ENVIADO</option>
                     </select>
                 </div>
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Motivo (opcional)</label>
-                    <input type="text" id="reset-motivo" class="swal2-input w-full m-0 text-sm" placeholder="Ej: Bug de anexado" value="BUG_ANEXADO_SIN_ITEMS">
+                    <input type="text" id="reset-motivo" class="app-alert-input w-full m-0 text-sm" placeholder="Ej: Bug de anexado" value="BUG_ANEXADO_SIN_ITEMS">
                 </div>
             </div>`,
         icon: 'warning',

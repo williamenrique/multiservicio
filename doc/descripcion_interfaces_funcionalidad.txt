@@ -22,7 +22,7 @@ DISEÑO GENERAL
 - Paleta: Navy-blue #0f172a (fondo) · Neon-green #10b981 (acento)
 - Estilo: Glassmorphism (backdrop-blur, bg-opacity, rounded-2xl)
 - Iconografía: Lucide Icons 0.344.0
-- Alertas: SweetAlert2 · Toastify-js
+- Alertas y notificaciones: componente propio AppAlert
 - Gráficos: Chart.js
 - Tablas dinámicas: DataTableRefactor.js (motor propio)
 - Tipografía: títulos font-black uppercase tracking-tight
@@ -41,7 +41,7 @@ HEADER (app/Views/inc/header.php)
   USER_ROLE, USER_ROLE_ID
 
 FOOTER (app/Views/inc/footer.php)
-- jQuery 3.7.0, pdfmake, SweetAlert2, Chart.js, Toastify-js, Lucide
+- jQuery 3.7.0, pdfmake, Chart.js, Lucide, AppAlert
 - DataTableRefactor.js, app.js (funciones globales)
 
 [??] Verificar que Garantías, Devoluciones y Pedidos de Catálogo
@@ -57,7 +57,7 @@ FOOTER (app/Views/inc/footer.php)
 - Campos: USUARIO (icono User), CONTRASEÑA (icono Lock)
 - Enlace "¿Olvidaste tu contraseña?" → recuperar
 - Botón "INGRESAR" + CSRF Token oculto
-- Submit AJAX; errores con SweetAlert2; redirección al dashboard
+- Submit AJAX; errores con AppAlert; redirección al dashboard
 [??] Verificar bloqueo tras N intentos fallidos / captcha
 
 1.2 SOLICITUDES DE ACCESO  ·  Auth@solicitudes
@@ -290,7 +290,7 @@ app/Views/devoluciones/index.php  ·  ControllerDevoluciones
 - Paginación
 - Modal crear/editar: ID Fiscal (NIT/Cédula), Teléfono, Nombre,
   Email, Dirección
-[OK] CRUD AJAX, modal, confirmación SweetAlert2, búsqueda en vivo
+[OK] CRUD AJAX, modal, confirmación AppAlert, búsqueda en vivo
 
 9.2 PROVEEDORES  ·  app/Views/proveedor/index.php  ·  ControllerProveedores
 - 2 pestañas:

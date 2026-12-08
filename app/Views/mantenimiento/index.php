@@ -16,6 +16,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo s($titulo); ?></title>
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>tailwind.min.css">
+    <link rel="stylesheet" href="<?php echo URL_CSS; ?>app-alert.css">
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>styles.css">
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -166,15 +167,6 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         .text-sec { color: var(--text-secondary); }
         .text-mut { color: var(--text-muted); }
 
-        .btn-modal-confirm { background-color: #2563eb; color: #fff; border: 1px solid #1d4ed8; }
-        .btn-modal-confirm:hover { background-color: #1d4ed8; }
-        .btn-modal-amber { background-color: #d97706; color: #fff; border: 1px solid #b45309; }
-        .btn-modal-amber:hover { background-color: #b45309; }
-        .btn-modal-danger { background-color: #dc2626; color: #fff; border: 1px solid #b91c1c; }
-        .btn-modal-danger:hover { background-color: #b91c1c; }
-        .btn-modal-success { background-color: #059669; color: #fff; border: 1px solid #047857; }
-        .btn-modal-success:hover { background-color: #047857; }
-
         .status-badge {
             display: inline-flex; align-items: center; gap: .375rem;
             padding: .35rem .85rem; margin-left: .5rem; margin-right: .5rem;
@@ -288,26 +280,6 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         .file-tree-row .actions { opacity: 0; transition: opacity .15s; }
         .file-tree-row:hover .actions { opacity: 1; }
 
-        .toast-container-custom {
-            position: fixed; top: 2rem; left: 50%; transform: translateX(-50%);
-            z-index: 9999; display: flex; flex-direction: column; gap: 0.75rem;
-            pointer-events: none; width: 100%; max-width: 460px; padding: 0 1rem;
-        }
-        .toast-custom {
-            width: 100%; padding: 1rem 1.25rem; border-radius: 0.75rem;
-            font-size: 0.92rem; font-weight: 700;
-            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.3);
-            display: flex; align-items: center; gap: 0.75rem;
-            animation: slideDown 0.3s ease forwards; pointer-events: auto;
-        }
-        @keyframes slideDown {
-            from { opacity: 0; transform: translateY(-20px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        .toast-custom.success { background-color: #059669; color: white; }
-        .toast-custom.error { background-color: #dc2626; color: white; }
-        .toast-custom.warning { background-color: #d97706; color: white; }
-        .toast-custom.info { background-color: #1e293b; color: white; }
     </style>
 </head>
 <body>
@@ -1033,24 +1005,6 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         <?php endif; ?>
     </main>
 
-    <!-- MODAL CONFIRMACIÓN -->
-    <div id="customConfirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/65 p-4">
-        <div class="panel-card max-w-md w-full p-6 shadow-2xl">
-            <h3 id="customConfirmTitle" class="text-xl font-extrabold mb-2">Confirmar acción</h3>
-            <p id="customConfirmText" class="text-sm text-sec mb-6 leading-relaxed"></p>
-            <div class="flex justify-end gap-3">
-                <button type="button" id="customConfirmCancel"
-                        class="btn-surface px-5 py-2.5 rounded-xl font-bold text-sm uppercase transition cursor-pointer">
-                    Cancelar
-                </button>
-                <button type="button" id="customConfirmOk"
-                        class="px-6 py-2.5 rounded-xl btn-modal-confirm font-bold text-sm uppercase transition cursor-pointer">
-                    Confirmar
-                </button>
-            </div>
-        </div>
-    </div>
-
     <!-- MODAL VISOR / EDITOR DE ARCHIVO -->
     <div id="fileEditorModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
         <div class="panel-card max-w-3xl w-full p-6 shadow-2xl flex flex-col max-h-[90vh]">
@@ -1073,8 +1027,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         </div>
     </div>
 
-    <div id="fallbackToastContainer" class="toast-container-custom"></div>
-
+    <script src="<?php echo URL_JS; ?>app-alert.js"></script>
     <script src="<?php echo URL_JS; ?>utils.js"></script>
     <script>
     const URLROOT = <?php echo json_encode(URLROOT, $jsonFlags); ?>;
@@ -1117,27 +1070,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     }
 
     function notifyToast(message, type = 'info') {
-        if (window.AppUtils && typeof window.AppUtils.showToast === 'function') {
-            window.AppUtils.showToast(message, type); return;
-        }
-        const container = document.getElementById('fallbackToastContainer');
-        if (!container) return;
-        const el = document.createElement('div');
-        el.className = `toast-custom ${type}`;
-        let iconHtml = '<i data-lucide="info" class="w-6 h-6 shrink-0"></i>';
-        if (type === 'success') iconHtml = '<i data-lucide="check-circle" class="w-6 h-6 shrink-0"></i>';
-        else if (type === 'error') iconHtml = '<i data-lucide="x-circle" class="w-6 h-6 shrink-0"></i>';
-        else if (type === 'warning') iconHtml = '<i data-lucide="alert-triangle" class="w-6 h-6 shrink-0"></i>';
-
-        el.innerHTML = `${iconHtml} <span class="leading-tight">${escapeHtml(message)}</span>`;
-        container.appendChild(el);
-        if (window.lucide) lucide.createIcons();
-        setTimeout(() => {
-            el.style.opacity = '0';
-            el.style.transform = 'translateY(-10px)';
-            el.style.transition = 'all 0.3s ease';
-            setTimeout(() => el.remove(), 300);
-        }, 4200);
+        AppUtils.showToast(message, type);
     }
 
     function setLoading(state, text = 'Procesando...') {
@@ -1148,33 +1081,10 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         }
     }
 
-    function openConfirmModal(title, text, okText = 'Confirmar', okBtnClass = 'btn-modal-confirm') {
-        return new Promise((resolve) => {
-            const modal = document.getElementById('customConfirmModal');
-            const titleEl = document.getElementById('customConfirmTitle');
-            const textEl = document.getElementById('customConfirmText');
-            const okBtn = document.getElementById('customConfirmOk');
-            const cancelBtn = document.getElementById('customConfirmCancel');
-            if (!modal || !titleEl || !textEl || !okBtn || !cancelBtn) {
-                resolve(window.confirm(`${title}\n\n${text}`)); return;
-            }
-            titleEl.textContent = title;
-            textEl.textContent = text;
-            okBtn.textContent = okText;
-            okBtn.className = `px-6 py-2.5 rounded-xl font-bold text-sm uppercase transition cursor-pointer ${okBtnClass}`;
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            const cleanup = (result) => {
-                modal.classList.add('hidden');
-                modal.classList.remove('flex');
-                okBtn.removeEventListener('click', onOk);
-                cancelBtn.removeEventListener('click', onCancel);
-                resolve(result);
-            };
-            const onOk = () => cleanup(true);
-            const onCancel = () => cleanup(false);
-            okBtn.addEventListener('click', onOk);
-            cancelBtn.addEventListener('click', onCancel);
+    function openConfirmModal(title, text, okText = 'Confirmar') {
+        return AppAlert.confirm(title, text, {
+            confirmButtonText: okText,
+            cancelButtonText: 'Cancelar'
         });
     }
 
@@ -1587,8 +1497,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                         ? 'El mantenimiento se activa de inmediato y finalizará en la fecha indicada.'
                         : 'Los demás verán la pantalla de mantenimiento; tu sesión quedará excluida.')
                 : 'El sistema y el catálogo volverán a producción.',
-            activar ? 'Sí, activar' : 'Sí, desactivar',
-            activar ? 'btn-modal-amber' : 'btn-modal-success'
+            activar ? 'Sí, activar' : 'Sí, desactivar'
         );
         if (!confirmed) { checkbox.checked = !activar; return; }
         setLoading(true, 'Actualizando...');
@@ -1641,8 +1550,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                         ? 'La suspensión se activa de inmediato y finalizará en la fecha indicada.'
                         : 'Bloqueo general por suspensión.')
                 : 'El sistema y el catálogo volverán a estar disponibles.',
-            activar ? 'Sí, suspender' : 'Sí, reactivar',
-            activar ? 'btn-modal-danger' : 'btn-modal-success'
+            activar ? 'Sí, suspender' : 'Sí, reactivar'
         );
         if (!confirmed) { checkbox.checked = !activar; return; }
         setLoading(true, 'Actualizando...');
@@ -1766,7 +1674,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         const msg = selected.length > 0
             ? `Se generará un respaldo en servidor con ${selected.length} tabla(s) seleccionada(s).`
             : 'Se generará un respaldo completo en servidor de todas las tablas de la base de datos.';
-        const ok = await openConfirmModal('¿Crear respaldo en servidor?', msg, 'Crear Backup', 'btn-modal-confirm');
+        const ok = await openConfirmModal('¿Crear respaldo en servidor?', msg, 'Crear Backup');
         if (!ok) return;
 
         setLoading(true, 'Generando respaldo...');
@@ -1793,8 +1701,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         const ok = await openConfirmModal(
             '¿Restaurar este respaldo y reemplazar datos actuales?',
             `Se sobrescribirán las tablas con "${fileName}". Las llaves foráneas se desactivarán temporalmente durante la carga y se creará un pre-respaldo automático antes de empezar.`,
-            'Sí, restaurar',
-            'btn-modal-danger'
+            'Sí, restaurar'
         );
         if (!ok) return;
 
@@ -1824,8 +1731,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         const ok = await openConfirmModal(
             '¿Eliminar respaldo?',
             `Se eliminará permanentemente "${fileName}" del servidor.`,
-            'Sí, eliminar',
-            'btn-modal-danger'
+            'Sí, eliminar'
         );
         if (!ok) return;
 
@@ -1961,7 +1867,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     }
 
     function downloadFullBackup() {
-        openConfirmModal('¿Descargar respaldo completo (.sql)?', 'Se exportará estructura y datos de todas las tablas.', 'Descargar .sql', 'btn-modal-confirm')
+        openConfirmModal('¿Descargar respaldo completo (.sql)?', 'Se exportará estructura y datos de todas las tablas.', 'Descargar .sql')
         .then(confirmed => {
             if (!confirmed) return;
             notifyToast('Generando descarga .sql...', 'info');
@@ -2009,7 +1915,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     function deleteTablesSubmit() {
         const selected = getSelectedTables();
         if (selected.length === 0) { notifyToast('Selecciona al menos una tabla.', 'info'); return; }
-        openConfirmModal('¿Eliminar tablas seleccionadas?', 'Las protegidas serán omitidas automáticamente.', 'Sí, eliminar', 'btn-modal-danger')
+        openConfirmModal('¿Eliminar tablas seleccionadas?', 'Las protegidas serán omitidas automáticamente.', 'Sí, eliminar')
         .then(confirmed => {
             if (!confirmed) return;
             setLoading(true, 'Eliminando...');
@@ -2298,7 +2204,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     function handleDelete(node) {
         openConfirmModal(
             '¿Eliminar ' + (node.type === 'folder' ? 'carpeta' : 'archivo') + '?',
-            node.path, 'Sí, eliminar', 'btn-modal-danger'
+            node.path, 'Sí, eliminar'
         ).then(function(confirmed) {
             if (!confirmed) return;
             const endpoint = node.type === 'folder' ? 'actionDeleteDirectory' : 'actionDeleteFile';
@@ -2317,13 +2223,21 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         });
     }
 
-    function handleRename(node) {
-        const newName = prompt('Nuevo nombre para "' + node.name + '":', node.name);
+    async function handleRename(node) {
+        const { value: newName } = await AppAlert.fire({
+            title: 'Renombrar elemento',
+            text: 'Escribe el nuevo nombre para "' + node.name + '".',
+            input: 'text',
+            inputValue: node.name,
+            showCancelButton: true,
+            confirmButtonText: 'Continuar',
+            cancelButtonText: 'Cancelar'
+        });
         if (!newName) return;
         const cleanName = newName.trim();
         if (!cleanName || cleanName === node.name) return;
         if (/[\\/]/.test(cleanName)) { notifyToast('El nombre no puede contener barras', 'error'); return; }
-        openConfirmModal('Confirmar renombrado', `¿Renombrar "${node.name}" a "${cleanName}"?`, 'Renombrar', 'btn-modal-amber')
+        openConfirmModal('Confirmar renombrado', `¿Renombrar "${node.name}" a "${cleanName}"?`, 'Renombrar')
         .then(function(confirmed) {
             if (!confirmed) return;
             setLoading(true, 'Renombrando...');
@@ -2768,7 +2682,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
     function clearLog() {
         if (!currentLogPath) { notifyToast('No hay log cargado', 'warning'); return; }
-        openConfirmModal('¿Limpiar log actual?', 'Primero se guardará un respaldo en esta sección y luego se vaciará el log.', 'Sí, respaldar y limpiar', 'btn-modal-danger')
+        openConfirmModal('¿Limpiar log actual?', 'Primero se guardará un respaldo en esta sección y luego se vaciará el log.', 'Sí, respaldar y limpiar')
         .then(function(confirmed) {
             if (!confirmed) return;
             setLoading(true, 'Limpiando...');
@@ -2812,8 +2726,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         const confirmed = await openConfirmModal(
             '¿Eliminar respaldo?',
             `Se eliminará permanentemente ${filename}.`,
-            'Sí, eliminar',
-            'btn-modal-danger'
+            'Sí, eliminar'
         );
         if (!confirmed) return;
 
@@ -2849,7 +2762,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 
     /* ===================== LIMPIEZA DIRIGIDA ===================== */
     async function runCleanup(payload, confirmTitle, confirmText) {
-        const confirmed = await openConfirmModal(confirmTitle, confirmText, 'Sí, ejecutar', 'btn-modal-amber');
+        const confirmed = await openConfirmModal(confirmTitle, confirmText, 'Sí, ejecutar');
         if (!confirmed) return null;
         setLoading(true, 'Ejecutando limpieza...');
         try {
@@ -2892,8 +2805,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             const confirmed = await openConfirmModal(
                 `Eliminar ${resp.candidates_count} archivos sin uso?`,
                 `Se liberarán aprox. ${resp.total_size_human}. Ejemplos: ${(resp.samples || []).slice(0, 4).map(s => s.path).join(', ')}`,
-                'Eliminar huérfanos',
-                'btn-modal-danger'
+                'Eliminar huérfanos'
             );
             if (!confirmed) return;
             setLoading(true, 'Eliminando huérfanos...');
@@ -3065,7 +2977,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                         notifyToast('Sesión iniciada', 'success');
                         window.location.href = PANEL_URL;
                     } else if (result.session_exists) {
-                        const force = await openConfirmModal('Sesión activa', result.error || 'Ya hay una sesión abierta.', 'Continuar', 'btn-modal-confirm');
+                        const force = await openConfirmModal('Sesión activa', result.error || 'Ya hay una sesión abierta.', 'Continuar');
                         if (force) {
                             setLoading(true, 'Iniciando...');
                             const res2 = await fetch(`${URLROOT}/auth/login`, {

@@ -2,8 +2,7 @@
  * detalle.js - Funcionalidad de la página de detalle de producto
  * 
  * v2.0 (2026-10-09) — P2-04:
- *   • Se eliminaron las llamadas inline a Toastify. Ahora se usa
- *     AppUtils.showToast(msg, type, 'light').
+ *   • Las notificaciones usan AppUtils.showToast y el componente AppAlert.
  * 
  * v2.1 (2026-10-09) — P3-10:
  *   • Header `X-CSRF-TOKEN` añadido al fetch de agregar-carrito.

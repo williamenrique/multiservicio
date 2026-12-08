@@ -308,7 +308,7 @@ async function verDetalleFacturaDevolucion(facturaId) {
                 ${f.os_observaciones ? `<div class="mt-2"><p class="text-[10px] font-black text-slate-400 uppercase">Observaciones OS</p><p class="text-xs text-slate-700">${escapeHtml(f.os_observaciones)}</p></div>` : ''}
             </div>` : '';
 
-        Swal.fire({
+        AppAlert.fire({
             title: `DETALLE FACTURA #${f.factura_id}`,
             html: `
                 <div class="text-left space-y-3 text-sm max-h-[60vh] overflow-y-auto pr-1">
@@ -420,7 +420,7 @@ function cerrarPanelItems() {
 
 /* ==================== MODAL DEVOLUCIÓN ==================== */
 async function abrirModalDevolucion(facturaId, detalleId, descripcion, cantidad, precio) {
-    const { value: formValues } = await Swal.fire({
+    const { value: formValues } = await AppAlert.fire({
         title: 'Procesar Devolución',
         html: `
             <div class="text-left space-y-4 pt-2">
@@ -431,7 +431,7 @@ async function abrirModalDevolucion(facturaId, detalleId, descripcion, cantidad,
                 </div>
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Acción con el Repuesto</label>
-                    <select id="destino-select" class="swal2-input w-full m-0 text-sm">
+                    <select id="destino-select" class="app-alert-input w-full m-0 text-sm">
                         <option value="STOCK">Reingresar al Inventario (Buen estado)</option>
                         <option value="DANADO">Dañado / No vuelve al stock</option>
                     </select>
@@ -439,7 +439,7 @@ async function abrirModalDevolucion(facturaId, detalleId, descripcion, cantidad,
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Motivo de la Devolución</label>
                     <textarea id="motivo-input" rows="3" placeholder="Describa el motivo de la devolución..."
-                        class="swal2-input w-full m-0 text-sm resize-none uppercase"
+                        class="app-alert-input w-full m-0 text-sm resize-none uppercase"
                         oninput="this.value = this.value.toUpperCase();"></textarea>
                 </div>
             </div>`,
@@ -450,7 +450,7 @@ async function abrirModalDevolucion(facturaId, detalleId, descripcion, cantidad,
             const destino = document.getElementById('destino-select').value;
             const motivo = document.getElementById('motivo-input').value.trim().toUpperCase();
             if (!motivo) {
-                Swal.showValidationMessage('Debe ingresar el motivo de la devolución');
+                AppAlert.showValidationMessage('Debe ingresar el motivo de la devolución');
                 return false;
             }
             return { detalle_id: detalleId, destino, motivo };
@@ -599,7 +599,7 @@ async function verDetalleDevolucion(devolucionId) {
 
         const garantiaTxt = `${d.dias_transcurridos}/${d.dias_garantia_aplicado} días`;
 
-        Swal.fire({
+        AppAlert.fire({
             title: `DETALLE DEVOLUCIÓN #${d.id}`,
             html: `
                 <div class="text-left space-y-3 text-sm max-h-[60vh] overflow-y-auto pr-1">

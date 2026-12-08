@@ -7,7 +7,8 @@
     <title><?php echo s($titulo); ?> - <?php echo SITENAME; ?></title>
     <!-- FIX P3-01: Tailwind compilado localmente -->
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>tailwind.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="<?php echo URL_CSS; ?>app-alert.css">
+    <script src="<?php echo URL_JS; ?>app-alert.js"></script>
     <script>const URLROOT = "<?php echo URLROOT; ?>";</script>
     <style>
     body {

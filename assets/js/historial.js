@@ -67,7 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? '<span class="px-3 py-1 rounded-full bg-red-100 text-red-600 text-[10px] font-black uppercase border border-red-200">Crédito Pendiente</span>'
                 : '<span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-600 text-[10px] font-black uppercase border border-emerald-200">Pago Completado</span>';
 
-            Swal.fire({
+            AppAlert.fire({
                 title: `
                     <div class="flex justify-between items-center w-full pr-6">
                         <div class="text-left">

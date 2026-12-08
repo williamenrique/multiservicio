@@ -429,7 +429,7 @@ function construirItemsHtml() {
                     <div>
                         <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Acción</label>
                         <select id="accion-${it.detalle_id}"
-                                class="accion-select swal2-input w-full m-0 text-xs py-1.5"
+                                class="accion-select app-alert-input w-full m-0 text-xs py-1.5"
                                 data-detalle-id="${it.detalle_id}"
                                 data-es-repuesto="${esRepuesto ? '1' : '0'}"
                                 data-total-con-iva="${totalItem.toFixed(2)}"
@@ -439,7 +439,7 @@ function construirItemsHtml() {
                     </div>
                     <div id="destino-wrapper-${it.detalle_id}">
                         <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Destino del repuesto</label>
-                        <select id="destino-${it.detalle_id}" class="swal2-input w-full m-0 text-xs py-1.5">
+                        <select id="destino-${it.detalle_id}" class="app-alert-input w-full m-0 text-xs py-1.5">
                             ${destinoOpts}
                         </select>
                     </div>
@@ -449,7 +449,7 @@ function construirItemsHtml() {
                 <div id="monto-extra-wrapper-${it.detalle_id}" class="mt-3 hidden">
                     <label class="block text-[10px] font-black text-amber-600 uppercase mb-1">Monto adicional a cobrar (con IVA)</label>
                     <input type="number" id="monto-extra-${it.detalle_id}"
-                           class="swal2-input w-full m-0 text-sm font-black text-navy-blue text-right"
+                           class="app-alert-input w-full m-0 text-sm font-black text-navy-blue text-right"
                            min="0" step="0.01" value="0.00" placeholder="0.00"
                            oninput="actualizarResumenGarantia()">
                     <p class="text-[10px] text-slate-400 mt-1">Este monto se cobrará al cliente como trabajo/repuesto adicional.</p>
@@ -654,7 +654,7 @@ async function abrirModalGarantia(detalleId) {
 async function mostrarModalGarantia() {
     const itemsHtml = construirItemsHtml();
 
-    const { value: formValues } = await Swal.fire({
+    const { value: formValues } = await AppAlert.fire({
         title: 'PROCESAR GARANTÍA',
         html: `
             <div class="text-left space-y-4 pt-2">
@@ -665,7 +665,7 @@ async function mostrarModalGarantia() {
 
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Tipo de Garantía</label>
-                    <select id="tipo-garantia-select" class="swal2-input w-full m-0 text-sm">
+                    <select id="tipo-garantia-select" class="app-alert-input w-full m-0 text-sm">
                         <option value="SERVICIO">SERVICIO (Solo mano de obra)</option>
                         <option value="REPUESTO">REPUESTO (Solo repuestos)</option>
                         <option value="MIXTO">MIXTO (Servicio + Repuestos)</option>
@@ -682,7 +682,7 @@ async function mostrarModalGarantia() {
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Motivo de la Garantía *</label>
                     <textarea id="motivo-input" rows="3" placeholder="Describa el motivo de la garantía..."
-                        class="swal2-input w-full m-0 text-sm resize-none uppercase"
+                        class="app-alert-input w-full m-0 text-sm resize-none uppercase"
                         oninput="this.value = this.value.toUpperCase();"></textarea>
                 </div>
 
@@ -705,20 +705,20 @@ async function mostrarModalGarantia() {
             const motivo = document.getElementById('motivo-input').value.trim().toUpperCase();
 
             if (!motivo) {
-                Swal.showValidationMessage('Debe ingresar el motivo de la garantía');
+                AppAlert.showValidationMessage('Debe ingresar el motivo de la garantía');
                 return false;
             }
 
             const items = recopilarItemsModal();
             if (items.length === 0) {
-                Swal.showValidationMessage('No hay items seleccionados');
+                AppAlert.showValidationMessage('No hay items seleccionados');
                 return false;
             }
 
             // Validación: si algún item AUMENTAR tiene monto 0, avisar
             const aumentarSinMonto = items.some(it => it.accion === 'AUMENTAR' && it.monto_adicional <= 0);
             if (aumentarSinMonto) {
-                Swal.showValidationMessage('Los items con acción AUMENTAR deben tener un monto mayor a 0');
+                AppAlert.showValidationMessage('Los items con acción AUMENTAR deben tener un monto mayor a 0');
                 return false;
             }
 
@@ -865,7 +865,7 @@ async function verDetalleFacturaGarantia(facturaId) {
             </tr>`;
         }).join('');
 
-        Swal.fire({
+        AppAlert.fire({
             title: `DETALLE FACTURA #${f.factura_id}`,
             html: `
                 <div class="text-left space-y-3 text-sm max-h-[60vh] overflow-y-auto pr-1">
@@ -951,7 +951,7 @@ async function verDetalleGarantia(id) {
                 </div>
             </div>` : '';
 
-        Swal.fire({
+        AppAlert.fire({
             title: `GARANTÍA #${g.id}`,
             html: `
                 <div class="text-left space-y-3 text-sm max-h-[60vh] overflow-y-auto pr-1">

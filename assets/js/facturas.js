@@ -227,7 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
      * MEJORA 12: Envía un recordatorio de pago por email.
      */
     window.enviarRecordatorio = async function (facturaId) {
-        const confirm = await Swal.fire({
+        const confirm = await AppAlert.fire({
             title: 'Enviar Recordatorio',
             text: 'Se enviará un email al cliente con el saldo pendiente.',
             icon: 'question',

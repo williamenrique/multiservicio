@@ -768,7 +768,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         if (carrito.length > 0) {
-            const confirm = await Swal.fire({
+            const confirm = await AppAlert.fire({
                 title: '¿Reemplazar venta actual?',
                 text: 'Ya hay items en el carrito. Si anexas un presupuesto, se reemplazarán por los del presupuesto.',
                 icon: 'warning',
@@ -786,7 +786,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         if (presupuestoSeleccionadoIdVenta && presupuestoSeleccionadoIdVenta !== id) {
-            const confirm = await Swal.fire({
+            const confirm = await AppAlert.fire({
                 title: '¿Reemplazar presupuesto?',
                 text: `Actualmente hay anexado el presupuesto #${presupuestoSeleccionadoIdVenta}. ¿Deseas reemplazarlo?`,
                 icon: 'question',
@@ -864,7 +864,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         if (!skipConfirm) {
-            const confirm = await Swal.fire({
+            const confirm = await AppAlert.fire({
                 title: '¿Desanexar presupuesto?',
                 text: keepCart
                     ? 'Se quitará el vínculo con el presupuesto pero los items seguirán en el carrito.'

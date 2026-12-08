@@ -651,27 +651,27 @@ window.iniciarDevolucion = async (ventaId, fecha) => {
             return AppUtils.showAlert("Sin Repuestos", "Esta factura no tiene repuestos aptos para devolución (solo se devuelven productos, no servicios).", "info");
         }
 
-        const { value: formValues } = await Swal.fire({
+        const { value: formValues } = await AppAlert.fire({
             title: 'Procesar Devolución',
             html: `
                 <div class="text-left space-y-4 pt-2">
                     <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Factura #${ventaId}</p>
                     <div>
                         <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Repuesto a Devolver</label>
-                        <select id="item-select" class="swal2-input w-full m-0 text-sm">
+                        <select id="item-select" class="app-alert-input w-full m-0 text-sm">
                             ${data.items.map(it => `<option value="${it.id}">${it.descripcion} (${AppUtils.formatCurrency(it.precio_unitario)})</option>`).join('')}
                         </select>
                     </div>
                     <div>
                         <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Acción con el Repuesto</label>
-                        <select id="destino-select" class="swal2-input w-full m-0 text-sm">
+                        <select id="destino-select" class="app-alert-input w-full m-0 text-sm">
                             <option value="STOCK">Reingresar al Inventario (Buen estado)</option>
                             <option value="DANADO">Garantía / Dañado (No vuelve al stock)</option>
                         </select>
                     </div>
                     <div>
                         <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Motivo de la Devolución</label>
-                        <textarea id="motivo-devolucion" class="swal2-input w-full m-0 text-sm" rows="2" placeholder="Describe el motivo de la devolución..."></textarea>
+                        <textarea id="motivo-devolucion" class="app-alert-input w-full m-0 text-sm" rows="2" placeholder="Describe el motivo de la devolución..."></textarea>
                     </div>
                 </div>`,
             showCancelButton: true,
@@ -764,7 +764,7 @@ window.togglePassVisibility = function (id) {
 };
 
 window.resetearClaveSolicitud = async function (userId, solicitudId) {
-    const { value: newPassword } = await Swal.fire({
+    const { value: newPassword } = await AppAlert.fire({
         title: 'Asignar Nueva Clave',
         input: 'text',
         inputLabel: 'Escribe la nueva contraseña para el usuario',
@@ -1361,7 +1361,7 @@ window.verDetalleOrdenTaller = async (id) => {
             </div>
         `;
 
-        const { value: formValues } = await Swal.fire({
+        const { value: formValues } = await AppAlert.fire({
             title: `<span class="text-[10px] uppercase text-slate-400 font-black tracking-widest">Gestión Operativa</span><br><span class="text-white">ORDEN #${orden.id}</span>`,
             html: `
                 <div class="text-left space-y-5 pt-4 max-h-[70vh] overflow-y-auto">
@@ -1382,7 +1382,7 @@ window.verDetalleOrdenTaller = async (id) => {
 
                     <div class="space-y-2">
                         <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Asignar Mecánico Responsable</label>
-                        <select id="swal-mecanico-id" class="w-full p-3 bg-black border border-slate-800 rounded-xl text-white font-bold text-sm focus:ring-2 focus:ring-neon-green outline-none transition-all ${!isAdmin ? 'opacity-50 pointer-events-none' : ''}">
+                        <select id="app-alert-mecanico-id" class="w-full p-3 bg-black border border-slate-800 rounded-xl text-white font-bold text-sm focus:ring-2 focus:ring-neon-green outline-none transition-all ${!isAdmin ? 'opacity-50 pointer-events-none' : ''}">
                             <option value="">-- SIN ASIGNAR --</option>
                             ${staff.map(s => `<option value="${s.id}" ${orden.mecanico_id === s.id ? 'selected' : ''}>${s.nombre} (${s.cargo})</option>`).join('')}
                         </select>
@@ -1394,7 +1394,7 @@ window.verDetalleOrdenTaller = async (id) => {
                             <span>Fecha y Hora de Entrega Estimada</span>
                             ${orden.fecha_entrega_estimada ? `<span class="text-[9px] text-slate-500 normal-case font-mono">Actual: ${orden.fecha_entrega_estimada}</span>` : ''}
                         </label>
-                        <input type="datetime-local" id="swal-fecha-entrega"
+                        <input type="datetime-local" id="app-alert-fecha-entrega"
                                value="${fechaInputValue}"
                                class="w-full p-3 bg-black border border-slate-800 rounded-xl text-white font-bold text-sm focus:ring-2 focus:ring-neon-green outline-none transition-all ${!isAdmin ? 'opacity-50 pointer-events-none' : ''}"
                                ${!isAdmin ? 'disabled' : ''}>
@@ -1424,7 +1424,7 @@ window.verDetalleOrdenTaller = async (id) => {
             didOpen: () => {
                 if (window.lucide) lucide.createIcons();
 
-                const select = document.getElementById('swal-mecanico-id');
+                const select = document.getElementById('app-alert-mecanico-id');
                 if (select) {
                     mecanicoSeleccionadoId = select.value || '';
                     const opt = select.options[select.selectedIndex];
@@ -1448,11 +1448,11 @@ window.verDetalleOrdenTaller = async (id) => {
                         });
                     });
                 } else {
-                    console.error('[Taller] Select #swal-mecanico-id NO ENCONTRADO en el modal');
+                    console.error('[Taller] Select #app-alert-mecanico-id NO ENCONTRADO en el modal');
                 }
             },
             preConfirm: () => {
-                const select = document.getElementById('swal-mecanico-id');
+                const select = document.getElementById('app-alert-mecanico-id');
                 const currentSelectValue = select ? (select.value || '') : '';
                 const mecanicoIdFinal = currentSelectValue || mecanicoSeleccionadoId || '';
 
@@ -1465,7 +1465,7 @@ window.verDetalleOrdenTaller = async (id) => {
                 }
 
                 // ─── Validar fecha de entrega ───
-                const fechaInput = document.getElementById('swal-fecha-entrega');
+                const fechaInput = document.getElementById('app-alert-fecha-entrega');
                 let fechaEntregaFinal = null;
 
                 if (fechaInput && fechaInput.value) {
@@ -1477,12 +1477,12 @@ window.verDetalleOrdenTaller = async (id) => {
                     const fechaSeleccionada = new Date(fechaLocal.replace('T', ' '));
 
                     if (isNaN(fechaSeleccionada.getTime())) {
-                        Swal.showValidationMessage('Formato de fecha inválido');
+                        AppAlert.showValidationMessage('Formato de fecha inválido');
                         return false;
                     }
 
                     if (fechaSeleccionada <= ahora) {
-                        Swal.showValidationMessage('La fecha de entrega debe ser mayor a la fecha y hora actual');
+                        AppAlert.showValidationMessage('La fecha de entrega debe ser mayor a la fecha y hora actual');
                         return false;
                     }
 
@@ -1500,7 +1500,7 @@ window.verDetalleOrdenTaller = async (id) => {
                 console.log('[Taller] Payload final a enviar:', payload);
 
                 if (!orden.id) {
-                    Swal.showValidationMessage('Error: no se pudo identificar la orden. Recargue la página.');
+                    AppAlert.showValidationMessage('Error: no se pudo identificar la orden. Recargue la página.');
                     return false;
                 }
 
@@ -1625,13 +1625,13 @@ window.verDetalleOrdenTaller = async (id) => {
 };
 
 window.agregarServicioModal = async (ordenId) => {
-    const { value: formValues } = await Swal.fire({
+    const { value: formValues } = await AppAlert.fire({
         title: 'Agregar Servicio / Revisión',
         html: `
             <div class="text-left space-y-4 pt-2">
                 <div>
                     <label class="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Descripción *</label>
-                    <textarea id="swal-servicio-desc" class="w-full p-3 bg-black border border-slate-700 rounded-xl text-white text-sm focus:ring-2 focus:ring-neon-green outline-none resize-none" rows="3" placeholder="Ej: Cambio de aceite y filtro, Revisión de frenos, Alineación y balanceo..."></textarea>
+                    <textarea id="app-alert-servicio-desc" class="w-full p-3 bg-black border border-slate-700 rounded-xl text-white text-sm focus:ring-2 focus:ring-neon-green outline-none resize-none" rows="3" placeholder="Ej: Cambio de aceite y filtro, Revisión de frenos, Alineación y balanceo..."></textarea>
                 </div>
             </div>
         `,
@@ -1646,9 +1646,9 @@ window.agregarServicioModal = async (ordenId) => {
             confirmButton: 'text-white font-black uppercase text-xs tracking-widest px-6 py-3 rounded-xl'
         },
         preConfirm: () => {
-            const descripcion = document.getElementById('swal-servicio-desc').value.trim();
+            const descripcion = document.getElementById('app-alert-servicio-desc').value.trim();
             if (!descripcion) {
-                Swal.showValidationMessage('La descripción es obligatoria');
+                AppAlert.showValidationMessage('La descripción es obligatoria');
                 return false;
             }
             return {
@@ -1712,7 +1712,7 @@ window.actualizarEstadoServicioModal = async (servicioId, estado) => {
             AppUtils.showToast('Estado actualizado');
         } else {
             AppUtils.showToast(result.mensaje || 'Error al actualizar', 'error');
-            window.verDetalleOrdenTaller(document.querySelector('#swal-mecanico-id')?.dataset?.ordenId || 0);
+            window.verDetalleOrdenTaller(document.querySelector('#app-alert-mecanico-id')?.dataset?.ordenId || 0);
         }
     } catch (err) {
         AppUtils.showToast('Error de comunicación', 'error');
@@ -1720,7 +1720,7 @@ window.actualizarEstadoServicioModal = async (servicioId, estado) => {
 };
 
 window.eliminarServicioModal = async (servicioId) => {
-    const confirmed = await Swal.fire({
+    const confirmed = await AppAlert.fire({
         title: 'Eliminar Servicio',
         text: '¿Está seguro de eliminar este servicio? Esta acción no se puede deshacer.',
         icon: 'warning',
