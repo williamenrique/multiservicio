@@ -1,104 +1,107 @@
 ============================================
 ESTRUCTURA DE ARCHIVOS (RAÍZ DEL SISTEMA)
 ============================================
-Fecha: 2026-12-02 19:10:10
+Fecha: 2026-12-08 21:54:17
 Raíz: C:\xampp\htdocs\multiservicio
-Total Items: 296
-Directorios: 60
-Archivos: 236
-Tamaño Total: 4.5 MB
+Total Items: 281
+Directorios: 64
+Archivos: 217
+Tamaño Total: 7.2 MB
 ============================================
 
 📁 app
   📁 Config
-    📄 config.php (6.7 KB)
-    📄 installed.lock (19 B)
-    📄 routes.php (7.1 KB)
-    📄 schema.sql (32.9 KB)
+    📄 config.php (5.2 KB)
+    📄 routes.php (9.2 KB)
+    📄 schema.sql (39.7 KB)
   📁 Controllers
     📄 ControllerAudit.php (1.7 KB)
-    📄 ControllerAuth.php (11.3 KB)
+    📄 ControllerAuth.php (11.7 KB)
     📄 ControllerCaja.php (491 B)
     📄 ControllerCatalogo.php (34.1 KB)
-    📄 ControllerClientes.php (6.2 KB)
+    📄 ControllerClientes.php (6.7 KB)
     📄 ControllerConsultas.php (6.7 KB)
     📄 ControllerDashboard.php (6.2 KB)
     📄 ControllerDevoluciones.php (9 KB)
-    📄 ControllerEmail.php (21.1 KB)
-    📄 ControllerEmpresa.php (3.1 KB)
+    📄 ControllerEmail.php (21.5 KB)
+    📄 ControllerEmpresa.php (5 KB)
     📄 ControllerErrores.php (654 B)
-    📄 ControllerFacturacion.php (35.8 KB)
+    📄 ControllerFacturacion.php (36.8 KB)
     📄 ControllerFacturas.php (3.1 KB)
     📄 ControllerGarantia.php (8.9 KB)
     📄 ControllerGastos.php (1.8 KB)
     📄 ControllerHistorial.php (1.8 KB)
-    📄 ControllerInventario.php (22.3 KB)
-    📄 ControllerMantenimiento.php (41 KB)
-    📄 ControllerPerfil.php (4.3 KB)
-    📄 ControllerPersonal.php (9.2 KB)
-    📄 ControllerPresupuesto.php (34.1 KB)
-    📄 ControllerProveedores.php (9.9 KB)
+    📄 ControllerHistorial_vehiculos.php (4.2 KB)
+    📄 ControllerInventario.php (23.9 KB)
+    📄 ControllerMantenimiento.php (122.1 KB)
+    📄 ControllerPerfil.php (4.9 KB)
+    📄 ControllerPersonal.php (10.6 KB)
+    📄 ControllerPresupuesto.php (34.6 KB)
+    📄 ControllerProveedores.php (10.2 KB)
     📄 ControllerRecuperar.php (457 B)
     📄 ControllerReportes.php (12 KB)
     📄 ControllerSearch.php (5 KB)
-    📄 ControllerSetup.php (16 KB)
+    📄 ControllerSetup.php (20.6 KB)
     📄 ControllerTaller.php (39.1 KB)
     📄 ControllerVenta.php (4 KB)
   📁 Core
-    📄 App.php (3.4 KB)
+    📄 App.php (5.1 KB)
     📄 AppException.php (388 B)
-    📄 Controller.php (3 KB)
+    📄 Controller.php (3.1 KB)
     📄 Database.php (5.2 KB)
+    📄 EnvFile.php (4.3 KB)
     📄 Migrator.php (3.7 KB)
     📄 Model.php (508 B)
     📄 StockException.php (113 B)
-    📄 Validator.php (7.7 KB)
+    📄 Validator.php (11.4 KB)
   📁 Helpers
-    📄 helpers.php (5.4 KB)
+    📄 helpers.php (10.7 KB)
     📄 NotificationChecker.php (8.3 KB)
-    📄 SetupHelper.php (4.4 KB)
+    📄 SetupHelper.php (2.5 KB)
   📁 Middleware
     📄 AuthGuard.php (6.8 KB)
-    📄 MaintenanceGuard.php (5.4 KB)
+    📄 MaintenanceGuard.php (10.5 KB)
     📄 RoleGuard.php (4.1 KB)
   📁 Models
     📄 ModelAudit.php (3.3 KB)
     📄 ModelCaja.php (819 B)
-    📄 ModelCatalogo.php (22.2 KB)
+    📄 ModelCatalogo.php (22.3 KB)
     📄 ModelCliente.php (7.6 KB)
     📄 ModelDashboard.php (22.8 KB)
-    📄 ModelDevoluciones.php (17.2 KB)
+    📄 ModelDevoluciones.php (17.5 KB)
     📄 ModelEmail.php (10.3 KB)
     📄 ModelEmpresa.php (3.3 KB)
-    📄 ModelFacturacion.php (54.4 KB)
+    📄 ModelFacturacion.php (56.1 KB)
     📄 ModelFacturas.php (12.3 KB)
-    📄 ModelGarantia.php (37.8 KB)
+    📄 ModelGarantia.php (38.5 KB)
     📄 ModelGasto.php (3.7 KB)
     📄 ModelHistorial.php (5.1 KB)
-    📄 ModelInventario.php (26.3 KB)
+    📄 ModelHistorialVehiculos.php (23.6 KB)
+    📄 ModelInventario.php (37.2 KB)
     📄 ModelOrden.php (22.5 KB)
     📄 ModelPerfil.php (2.1 KB)
-    📄 Modelpersonal.php (10.3 KB)
-    📄 ModelPresupuesto.php (63 KB)
-    📄 ModelProveedor.php (23.2 KB)
+    📄 Modelpersonal.php (10.6 KB)
+    📄 ModelPresupuesto.php (66.5 KB)
+    📄 ModelProveedor.php (28.5 KB)
     📄 ModelReportes.php (28.7 KB)
     📄 ModelUsuario.php (6.3 KB)
     📄 ModelVehiculo.php (3.1 KB)
   📁 Scripts
-    📄 notificar_proveedores.php (4.7 KB)
+    📄 notificar_proveedores.php (6.9 KB)
     📄 test_whatsapp.php (3.1 KB)
   📁 Services
-    📄 BillingService.php (7.3 KB)
+    📄 BillingService.php (12 KB)
     📄 CalculadoraFinaciera.php (2 B)
     📄 CompraService.php (2.2 KB)
-    📄 EmailService.php (25.3 KB)
+    📄 EmailService.php (26.4 KB)
     📄 PdfService.php (5 KB)
     📄 WhatsAppService.php (9.1 KB)
+    📄 WorkerHeartbeat.php (3.8 KB)
   📁 Views
     📁 audit
       📄 index.php (12.6 KB)
     📁 auth
-      📄 Login.php (5.1 KB)
+      📄 Login.php (4.8 KB)
     📁 catalogo
       📄 pedidos_pendientes.php (8.7 KB)
       📄 pedidos_procesados.php (6.1 KB)
@@ -108,7 +111,7 @@ Tamaño Total: 4.5 MB
     📁 dashboard
       📄 index.php (10 KB)
     📁 devoluciones
-      📄 index.php (40 KB)
+      📄 index.php (40.1 KB)
     📁 email
       📁 previews
         📄 admin_preview.html (6.1 KB)
@@ -117,8 +120,8 @@ Tamaño Total: 4.5 MB
         📄 default_compose.php (1.6 KB)
       📄 abono_registrado.php (10.8 KB)
       📄 factura_directa.php (6.9 KB)
-      📄 index.php (72.7 KB)
-      📄 layout.php (5.2 KB)
+      📄 index.php (72.9 KB)
+      📄 layout.php (4.9 KB)
       📄 orden_servicio_cambio_estado.php (4.2 KB)
       📄 orden_servicio_creada.php (4 KB)
       📄 orden_servicio_lista.php (3.9 KB)
@@ -134,6 +137,8 @@ Tamaño Total: 4.5 MB
     📁 errores
       📄 404.php (1.5 KB)
       📄 405.php (1.5 KB)
+    📁 errors
+      📄 mantenimiento.php (14.2 KB)
     📁 facturacion
       📄 index.php (19.9 KB)
     📁 facturas
@@ -143,36 +148,38 @@ Tamaño Total: 4.5 MB
       📄 index.php (56.9 KB)
     📁 gastos
       📄 index.php (5 KB)
+    📁 historial_vehiculos
+      📄 index.php (62.2 KB)
     📁 inc
       📄 footer.php (57 B)
-      📄 header.php (19.4 KB)
+      📄 header.php (19.5 KB)
     📁 inventario
-      📄 index.php (19.3 KB)
-      📄 kardex.php (10.9 KB)
+      📄 index.php (19.5 KB)
+      📄 kardex.php (11.5 KB)
     📁 mantenimiento
-      📄 index.php (83.8 KB)
+      📄 index.php (176.8 KB)
     📁 pdf
       📁 inc
-        📄 footer.php (388 B)
-        📄 header.php (3.2 KB)
+        📄 footer.php (413 B)
+        📄 header.php (3.1 KB)
       📁 templates
         📄 cartera.php (1.8 KB)
         📄 devolucion.php (14.9 KB)
-        📄 factura.php (16.2 KB)
+        📄 factura.php (16.3 KB)
         📄 garantia.php (13.8 KB)
-        📄 kardex_individual.php (6.3 KB)
-        📄 kardex_reporte.php (5.9 KB)
+        📄 kardex_individual.php (6.6 KB)
+        📄 kardex_reporte.php (6.2 KB)
         📄 orden.php (15.8 KB)
-        📄 presupuesto.php (17.4 KB)
+        📄 presupuesto.php (17.5 KB)
         📄 recibo_abono.php (7.7 KB)
         📄 recibo_pago.php (8.8 KB)
-        📄 reporte_auditoria.php (6.2 KB)
+        📄 reporte_auditoria.php (6.3 KB)
         📄 reporte_cartera_proveedores.php (3.9 KB)
-        📄 reporte_gastos.php (6.3 KB)
+        📄 reporte_gastos.php (6.4 KB)
         📄 reporte_mostrador.php (2.4 KB)
         📄 reporte_proveedor_individual.php (14.4 KB)
     📁 perfil
-      📄 index.php (7.8 KB)
+      📄 index.php (7.9 KB)
     📁 personal
       📄 index.php (10 KB)
     📁 presupuesto
@@ -183,125 +190,103 @@ Tamaño Total: 4.5 MB
     📁 public
       📁 catalogo
         📄 carrito.php (10.8 KB)
-        📄 checkout.php (11.2 KB)
-        📄 confirmacion.php (12.5 KB)
+        📄 checkout.php (11.4 KB)
+        📄 confirmacion.php (12.6 KB)
         📄 detalle.php (13.2 KB)
-        📄 index.php (20.7 KB)
+        📄 index.php (20.8 KB)
       📄 vehicle_history_qr.php (16.7 KB)
     📁 recuperar
       📄 index.php (853 B)
     📁 reportes
       📄 index.php (31.9 KB)
     📁 setup
-      📄 index.php (26.4 KB)
+      📄 index.php (27 KB)
     📁 taller
       📄 cerradas.php (17.4 KB)
       📄 historial.php (17.8 KB)
       📄 index.php (24.6 KB)
       📄 nueva_orden.php (34.7 KB)
     📁 venta
-      📄 index.php (59.2 KB)
+      📄 index.php (60.2 KB)
 📁 assets
   📁 css
+    📄 app-alert.css (7.6 KB)
     📄 styles.css (12.5 KB)
     📄 styles.min.css (5.8 KB)
     📄 styles_catalogo.css (14.8 KB)
-    📄 tailwind.min.css (64.6 KB)
+    📄 tailwind.min.css (70.2 KB)
   📁 img
     📄 default.png (941 B)
     📄 logo.png (353.6 KB)
   📁 js
-    📄 app.js (90.4 KB)
-    📄 carrito.js (10.1 KB)
-    📄 catalogo-publico.js (2.7 KB)
+    📄 app-alert.js (20.8 KB)
+    📄 app.js (90.7 KB)
+    📄 carrito.js (10.5 KB)
+    📄 catalogo-publico.js (2.6 KB)
     📄 clientes.js (11.1 KB)
     📄 dashboard.js (49.9 KB)
     📄 DataTableRefactor.js (8 KB)
     📄 detalle.js (3.4 KB)
     📄 empresa.js (1.8 KB)
-    📄 facturacion.js (79.8 KB)
+    📄 facturacion.js (85.8 KB)
     📄 facturas.js (14.7 KB)
+    📄 form-validation.js (6.4 KB)
     📄 gastos.js (7.2 KB)
     📄 historial.js (12 KB)
     📄 inventario.js (34.7 KB)
-    📄 js.zip (17.5 KB)
-    📄 login.js (5.7 KB)
-    📄 notifications.zip (1.4 KB)
+    📄 login.js (5.1 KB)
     📄 perfil.js (2.2 KB)
-    📄 personal.js (12.4 KB)
+    📄 personal.js (14.9 KB)
     📄 polling.js (4.6 KB)
-    📄 proveedores.js (45.7 KB)
+    📄 proveedores.js (47.4 KB)
     📄 recuperar.js (0 B)
-    📄 reportes.js (116 KB)
+    📄 reportes.js (116.1 KB)
     📄 taller_nueva_orden.js (26.9 KB)
-    📄 utils.js (14.6 KB)
+    📄 utils.js (12 KB)
   📁 sound
     📄 coin.mp3 (22.1 KB)
     📄 cute.mp3 (25 KB)
     📄 email.mp3 (22.6 KB)
   📁 uploads
+    📁 backups
+      📄 completo_multiservicio_2026-12-08_14-56-56.sql (120.7 KB)
     📁 emails
     📁 emails_attachments
       📁 2026
-        📁 10
-          📄 email_6_1792089157_0_PRES-0005.pdf (28.2 KB)
-          📄 email_7_1792090031_0_PRES-0006.pdf (25.1 KB)
-          📄 email_8_1792090666_0_PRES-0005.pdf (28.8 KB)
+        📁 12
+          📄 email_9_1796754148_0_PRES-0001.pdf (27.4 KB)
     📁 inventario
-      📄 prod_1788264717_101ce57c.jpg (6.6 KB)
-      📄 prod_1788264822_1f775165.jpg (5.2 KB)
-      📄 prod_1788265270_ea8666d3.jpg (9 KB)
-      📄 prod_1788265426_279a7c13.jpg (7.9 KB)
-      📄 prod_1788265643_18fad8ba.png (36.5 KB)
-      📄 prod_1788265713_e7b93b77.jpg (10 KB)
-      📄 prod_1788265827_a55d0b30.jpg (10.9 KB)
-      📄 prod_1788265858_10235ffe.jpg (11.2 KB)
-      📄 prod_1788265939_ddb17df9.jpg (5.8 KB)
-      📄 prod_1792005964_57b96bc8.jpg (9 KB)
-      📄 prod_1792005998_d3de8bdc.jpg (7.9 KB)
-      📄 prod_1792006006_e2e1ce8c.png (36.5 KB)
-      📄 prod_1792006022_5a04a66b.jpg (5.2 KB)
-      📄 prod_1792006032_f17e79ab.jpg (6.2 KB)
-      📄 prod_1792006040_5c060e00.jpg (7.9 KB)
-      📄 prod_1792006048_0fbdabea.jpg (6.2 KB)
-      📄 prod_1792006062_d887b290.jpg (6.6 KB)
-      📄 prod_1792006191_d833b1fd.jpg (6.2 KB)
-      📄 prod_1792006197_892f6c21.jpg (6.4 KB)
-      📄 prod_1792006205_7c44cd0e.jpg (8.9 KB)
-      📄 prod_1792094232_cc968f6b.jpg (9 KB)
-      📄 prod_1792094239_474ea936.jpg (6.2 KB)
-      📄 prod_1792094285_a151960b.jpg (6.4 KB)
-      📄 prod_1792094297_3be81831.jpg (7.9 KB)
-      📄 prod_1792094309_42c7276c.jpg (5.2 KB)
-      📄 prod_1792094356_0bea9817.png (199.1 KB)
-      📄 prod_1792094366_a2e59680.jpg (8.9 KB)
-      📄 prod_1792094374_305b948d.jpg (5.2 KB)
-      📄 prod_1792094382_ea2cbaf9.jpg (6.2 KB)
-      📄 prod_1792094391_2e5defd4.jpg (7.9 KB)
-      📄 prod_1792094400_fb272b5d.jpg (6.2 KB)
-      📄 prod_1792094408_733d45a3.jpg (9.8 KB)
-      📄 prod_1792095969_00a1710d.jpg (6.9 KB)
-      📄 prod_1796139258_186cbf8c.jpg (10 KB)
-      📄 prod_1796140030_593f7e0e.jpg (7.9 KB)
+      📄 prod_1796739438_f6acfc06.jpg (3.3 KB)
+      📄 prod_1796739490_51b3b5cf.jpg (7.9 KB)
+      📄 prod_1796739853_b54d8b12.jpg (6.4 KB)
+      📄 prod_1796753580_676d290e.jpg (9.8 KB)
+      📄 prod_1796753791_f9f9748e.jpg (9 KB)
+      📄 prod_1796753847_3f622f3b.jpg (5.2 KB)
     📁 logo
-      📄 logo_empresa_1788264320.png (267.4 KB)
-      📄 logo_empresa_1792093821.png (267.4 KB)
     📁 logs
-      📄 audit_2026-12-02.log (304 B)
+      📁 backups
+        📄 audit_2026-12-08__backup_20261208_155335_afb57b8d.log (1.2 MB)
+        📄 audit_2026-12-08__backup_20261208_163924_23873c57.log (272.3 KB)
+      📄 audit_2026-12-08.log (138.4 KB)
+      📄 monitor_history.json (3.4 KB)
     📁 perfiles
-      📄 14607920_avatar_1796068594.png (64.6 KB)
-      📄 14607920_avatar_1796140347.png (64.6 KB)
+      📄 14607920_avatar_1796739358.png (64.6 KB)
+      📄 14607920_identificacion_1796739358.jpg (1.7 MB)
     📁 tmp_pdf
 📁 doc
   📄 descripcion_interfaces_funcionalidad.txt (19.8 KB)
-  📄 ESTRUCTURA_MULTISERVICIO_3.0.txt (10 KB)
+  📄 ESTRUCTURA_MULTISERVICIO_3.0.txt (10.4 KB)
   📄 EVALUACION_SISTEMA.md (26.4 KB)
-  📄 MANUAL_INSTALACION.txt (27.5 KB)
+  📄 MANUAL_INSTALACION.txt (28.6 KB)
 📁 sql
-  📄 migration_config_sistema.sql (1.5 KB)
+  📄 migration_config_sistema.sql (1.7 KB)
+  📄 migration_email_config.sql (997 B)
+  📄 migration_mantenimiento_bypass_sesion.sql (763 B)
+  📄 migration_mantenimiento_programado.sql (2.2 KB)
+  📄 migration_mantenimiento_v2.sql (1.5 KB)
   📄 multiservicio_3.0_limipa.sql (37.6 KB)
 📁 tailwind-build
   📄 input.css (566 B)
-  📄 tailwind.config.js (609 B)
-📄 estructura.php (23.8 KB)
-📄 index.php (6.1 KB)
+  📄 tailwind.config.js (604 B)
+📄 estructura.php (24.5 KB)
+📄 index.php (6.9 KB)
