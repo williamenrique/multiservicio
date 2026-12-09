@@ -47,21 +47,28 @@
         </div>
 
         <!-- Tabla de facturas -->
-        <div class="glass-card rounded-2xl overflow-hidden">
+        <div class="glass-card rounded-2xl overflow-hidden panel-open-target">
             <div class="overflow-x-auto">
                 <table class="w-full">
-                    <thead class="bg-slate-50 border-b border-slate-200">
-                        <tr class="text-[10px] font-black text-slate-500 uppercase tracking-wider">
-                            <th class="px-4 py-3 text-left"># Factura</th>
-                            <th class="px-4 py-3 text-left">Cliente</th>
-                            <th class="px-4 py-3 text-left">Placa</th>
-                            <th class="px-4 py-3 text-left">Fecha</th>
-                            <th class="px-4 py-3 text-right">Total</th>
+                    <thead class="bg-slate-900 border-b border-slate-200">
+                        <tr class="text-[20px] font-black text-slate-300 uppercase tracking-wider">
+                            <th class="px-5 py-3 text-left"># Factura</th>
+                            <th class="px-5 py-3 text-left">Cliente / Placa / Fecha</th>
+                            <th class="px-3 py-3 text-center">Estado</th>
+                            <th class="px-3 py-3 text-center">Origen</th>
+                            <th class="px-5 py-3 text-right">Total</th>
                             <th class="px-4 py-3 text-center">Acciones</th>
                         </tr>
                     </thead>
                     <tbody id="tbody-facturas" class="divide-y divide-slate-100">
-                        <tr><td colspan="6" class="text-center py-10 text-slate-400 font-medium">Ingrese una búsqueda para ver facturas con garantía</td></tr>
+                        <tr>
+                            <td colspan="6" class="px-6 py-16 text-center">
+                                <div class="flex flex-col items-center gap-2 text-slate-400">
+                                    <i data-lucide="search" class="w-10 h-10 opacity-40"></i>
+                                    <p class="text-xs font-black uppercase tracking-widest">Ingrese una búsqueda para ver facturas con garantía</p>
+                                </div>
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -71,39 +78,51 @@
             </div>
         </div>
 
-        <!-- Panel de items de la factura seleccionada -->
-        <div id="panel-items" class="glass-card rounded-2xl p-6 hidden">
-            <div class="flex justify-between items-center mb-4">
-                <h2 class="text-lg font-black text-navy-blue uppercase flex items-center gap-2">
-                    <i data-lucide="package" class="w-5 h-5 text-neon-green"></i>
-                    Items de la Factura <span id="num-factura" class="text-neon-green"></span>
-                </h2>
-                <button onclick="cerrarPanelItems()" class="text-slate-400 hover:text-rose-500 transition-colors">
+        <!-- ==================== PANEL LATERAL: ITEMS DE FACTURA ==================== -->
+        <div id="panelItemsOverlay" class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 hidden opacity-0 transition-opacity duration-300"></div>
+        <aside id="panelItems" class="fixed top-0 right-0 h-full w-full max-w-3xl bg-slate-50 shadow-2xl z-50 transform translate-x-full transition-transform duration-300 ease-out flex flex-col border-l border-slate-200">
+            <div class="px-5 py-4 bg-slate-900 text-white flex justify-between items-center sticky top-0 z-20 shadow-md">
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="px-3 py-1.5 bg-neon-green text-slate-950 rounded-lg border-2 border-slate-800 shadow-inner flex flex-col items-center justify-center shrink-0">
+                        <span class="text-[8px] font-black uppercase tracking-widest leading-none opacity-75">FACTURA</span>
+                        <span id="num-factura" class="text-base sm:text-lg font-black font-mono tracking-wider leading-tight">---</span>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="text-base sm:text-lg font-bold text-white truncate">Items de la Factura</h2>
+                        <p class="text-xs text-slate-300 truncate flex items-center gap-1.5 mt-0.5">
+                            <i data-lucide="package" class="w-3 h-3 text-neon-green"></i> <span>Seleccione items para procesar garantía</span>
+                        </p>
+                    </div>
+                </div>
+                <button id="btnClosePanelItems" class="p-2 rounded-lg bg-slate-800 hover:bg-rose-600 transition-colors text-white" aria-label="Cerrar panel">
                     <i data-lucide="x" class="w-5 h-5"></i>
                 </button>
             </div>
-            <div class="overflow-x-auto">
-                <table class="w-full">
-                    <thead class="bg-slate-50 border-b border-slate-200">
-                        <tr class="text-[10px] font-black text-slate-500 uppercase tracking-wider">
-                            <th class="px-3 py-3 text-left">Descripción</th>
-                            <th class="px-3 py-3 text-center">Tipo</th>
-                            <th class="px-3 py-3 text-center">Cant.</th>
-                            <th class="px-3 py-3 text-right">P. Unitario</th>
-                            <th class="px-3 py-3 text-right">Total</th>
-                            <th class="px-3 py-3 text-center">Garantía</th>
-                            <th class="px-3 py-3 text-center">Estado</th>
-                            <th class="px-3 py-3 text-center">Acción</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tbody-items" class="divide-y divide-slate-100"></tbody>
-                </table>
+
+            <div class="flex-1 overflow-y-auto p-5 space-y-4">
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead class="bg-slate-50 border-b border-slate-200 sticky top-14 z-10">
+                            <tr class="text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                                <th class="px-3 py-3 text-left">Descripción</th>
+                                <th class="px-3 py-3 text-center">Tipo</th>
+                                <th class="px-3 py-3 text-center">Cant.</th>
+                                <th class="px-3 py-3 text-right">P. Unitario</th>
+                                <th class="px-3 py-3 text-right">Total</th>
+                                <th class="px-3 py-3 text-center">Garantía</th>
+                                <th class="px-3 py-3 text-center">Estado</th>
+                                <th class="px-3 py-3 text-center">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbody-items" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+                <p class="text-[10px] text-slate-400 font-bold uppercase border-t border-slate-200 pt-3">
+                    <i data-lucide="info" class="w-3 h-3 inline"></i>
+                    Garantía servicio: 15 días (excepto lavados). Repuestos usan su propio plazo. Solo items vigentes pueden garantía.
+                </p>
             </div>
-            <p class="text-[10px] text-slate-400 font-bold mt-3 uppercase">
-                <i data-lucide="info" class="w-3 h-3 inline"></i>
-                Garantía servicio: 15 días (excepto lavados). Repuestos usan su propio plazo. Solo items vigentes pueden garantía.
-            </p>
-        </div>
+        </aside>
     </section>
 
     <!-- ==================== SECCIÓN: HISTORIAL ==================== -->
@@ -117,11 +136,12 @@
                 <div class="relative">
                     <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
                     <input type="text" id="hist-search" placeholder="Buscar por cliente o motivo..."
-                        class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-neon-green">
+                        class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-neon-green"
+                        onkeydown="if(event.key==='Enter') cargarHistorialGarantias(1)">
                 </div>
-                <input type="date" id="hist-desde"
+                <input type="date" id="hist-desde" onchange="cargarHistorialGarantias(1)"
                     class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-neon-green">
-                <input type="date" id="hist-hasta"
+                <input type="date" id="hist-hasta" onchange="cargarHistorialGarantias(1)"
                     class="px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-neon-green">
                 <button onclick="cargarHistorialGarantias(1)"
                     class="bg-navy-blue text-white px-6 py-2.5 rounded-xl font-bold text-sm uppercase hover:bg-neon-green hover:text-black transition-all">
@@ -147,7 +167,14 @@
                         </tr>
                     </thead>
                     <tbody id="tbody-historial" class="divide-y divide-slate-100">
-                        <tr><td colspan="9" class="text-center py-10 text-slate-400 font-medium">Cargue el historial con el botón Filtrar</td></tr>
+                        <tr>
+                            <td colspan="9" class="px-6 py-16 text-center">
+                                <div class="flex flex-col items-center gap-2 text-slate-400">
+                                    <i data-lucide="shield-off" class="w-10 h-10 opacity-40"></i>
+                                    <p class="text-xs font-black uppercase tracking-widest">No hay garantías registradas</p>
+                                </div>
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -165,7 +192,7 @@ let paginaFacturas = 1, totalPaginasFacturas = 1;
 let paginaHistorial = 1, totalPaginasHistorial = 1;
 let facturaSeleccionada = null;
 let itemsFacturaActual = [];
-let factorIvaFacturaActual = 0; // iva_monto / subtotal de la factura original
+let factorIvaFacturaActual = 0;
 
 /* ==================== TABS ==================== */
 function cambiarTabGarantia(tab) {
@@ -181,6 +208,7 @@ function cambiarTabGarantia(tab) {
         tabNueva.classList.remove('border-transparent', 'text-slate-400');
         tabHist.classList.add('border-transparent', 'text-slate-400');
         tabHist.classList.remove('border-neon-green', 'text-navy-blue');
+        cargarFacturasGarantia(paginaFacturas || 1);
     } else {
         secNueva.classList.add('hidden');
         secHist.classList.remove('hidden');
@@ -188,10 +216,24 @@ function cambiarTabGarantia(tab) {
         tabHist.classList.remove('border-transparent', 'text-slate-400');
         tabNueva.classList.add('border-transparent', 'text-slate-400');
         tabNueva.classList.remove('border-neon-green', 'text-navy-blue');
-        if (document.getElementById('tbody-historial').querySelector('td')) {
-            cargarHistorialGarantias(1);
-        }
+        cargarHistorialGarantias(1);
     }
+    if (window.lucide) lucide.createIcons();
+}
+
+function renderEmptyHistorial(mensajePrincipal = 'No hay garantías registradas', mensajeSecundario = 'Aún no se han registrado garantías en el sistema.') {
+    const tbody = document.getElementById('tbody-historial');
+    if (!tbody) return;
+    tbody.innerHTML = `
+        <tr>
+            <td colspan="9" class="px-6 py-16 text-center">
+                <div class="flex flex-col items-center gap-2 text-slate-400">
+                    <i data-lucide="shield-off" class="w-10 h-10 opacity-40"></i>
+                    <p class="text-xs font-black uppercase tracking-widest text-slate-500">${escapeHtml(mensajePrincipal)}</p>
+                    <p class="text-xs text-slate-400">${escapeHtml(mensajeSecundario)}</p>
+                </div>
+            </td>
+        </tr>`;
     if (window.lucide) lucide.createIcons();
 }
 
@@ -207,38 +249,68 @@ async function cargarFacturasGarantia(pagina = 1) {
     try {
         const res = await fetch(`${URLROOT}/garantia/listarFacturas`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': CSRF_TOKEN
+            },
             body: JSON.stringify({ pagina, search })
         });
         const data = await res.json();
 
         if (!data.success) {
-            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-10 text-rose-500 font-medium">${data.mensaje || 'Error'}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-10 text-rose-500 font-medium">${escapeHtml(data.mensaje || 'Error')}</td></tr>`;
             return;
         }
 
         const facturas = data.data || [];
         const total = data.paginacion?.total_registros || 0;
-        totalPaginasFacturas = data.paginacion?.total_paginas || 1;
+        totalPaginasFacturas = Math.max(1, data.paginacion?.total_paginas || 1);
 
         if (facturas.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-10 text-slate-400 font-medium">No se encontraron facturas con garantía</td></tr>';
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="px-6 py-16 text-center">
+                        <div class="flex flex-col items-center gap-2 text-slate-400">
+                            <i data-lucide="shield-check" class="w-10 h-10 opacity-40"></i>
+                            <p class="text-xs font-black uppercase tracking-widest">No se encontraron facturas con garantía</p>
+                            <p class="text-xs text-slate-400">Prueba ajustando la búsqueda o verifica que existan facturas COMPLETADO/CREDITO con items aptos.</p>
+                        </div>
+                    </td>
+                </tr>`;
         } else {
             tbody.innerHTML = facturas.map(f => `
-                <tr class="hover:bg-slate-50 transition-colors">
-                    <td class="px-4 py-3 font-black text-navy-blue">#${f.id}</td>
-                    <td class="px-4 py-3 text-sm font-medium text-slate-700">${escapeHtml(f.cliente || 'Consumidor Final')}</td>
-                    <td class="px-4 py-3 text-sm text-slate-500 font-bold">${escapeHtml(f.placa || '-')}</td>
-                    <td class="px-4 py-3 text-sm text-slate-500">${new Date(f.fecha).toLocaleDateString()}</td>
-                    <td class="px-4 py-3 text-sm font-bold text-right text-slate-700">${AppUtils.formatCurrency(f.total)}</td>
-                    <td class="px-4 py-3 text-center">
+                <tr class="hover:bg-neon-green/10 transition-colors cursor-pointer group"
+                    data-factura-id="${f.id}"
+                    onclick="seleccionarFacturaGarantia(${f.id})">
+                    <td class="px-5 py-3.5 whitespace-nowrap">
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-amber-300/90 text-slate-950 border border-slate-800/30 font-mono font-black text-xs tracking-wider shadow-2xs">
+                            #${f.id}
+                        </span>
+                    </td>
+                    <td class="px-5 py-3.5">
+                        <div class="font-bold text-slate-800 text-sm group-hover:text-navy-blue transition-colors">${escapeHtml(f.cliente || 'Consumidor Final')}</div>
+                        <div class="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                            <span class="px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded font-mono font-semibold">${escapeHtml(f.placa || '-')}</span>
+                            <span>${f.fecha ? new Date(f.fecha).toLocaleDateString() : '-'}</span>
+                        </div>
+                    </td>
+                    <td class="px-3 py-3.5 text-center">
+                        <span class="inline-flex items-center justify-center min-w-[26px] px-2 py-0.5 rounded-full text-xs font-black ${f.status === 'COMPLETADO' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}">
+                            ${f.status}
+                        </span>
+                    </td>
+                    <td class="px-3 py-3.5 text-center">
+                        <span class="inline-flex items-center justify-center min-w-[26px] px-2 py-0.5 rounded-full text-xs font-black ${f.origen === 'GARANTIA' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}">
+                            ${f.origen}
+                        </span>
+                    </td>
+                    <td class="px-5 py-3.5 text-right font-bold text-slate-800 font-mono text-sm">
+                        ${AppUtils.formatCurrency(f.total)}
+                    </td>
+                    <td class="px-4 py-3.5 text-center">
                         <div class="flex gap-1 justify-center">
-                            <button onclick="seleccionarFacturaGarantia(${f.id})"
-                                class="bg-navy-blue text-white px-3 py-1.5 rounded-lg text-xs font-bold uppercase hover:bg-neon-green hover:text-black transition-all"
-                                title="Ver items para procesar garantía">
-                                <i data-lucide="eye" class="w-3 h-3 inline"></i> Ver Items
-                            </button>
-                            <button onclick="verDetalleFacturaGarantia(${f.id})"
+                            <button onclick="event.stopPropagation(); verDetalleFacturaGarantia(${f.id})"
                                 class="bg-slate-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold uppercase hover:bg-neon-green hover:text-black transition-all"
                                 title="Ver toda la información de la factura">
                                 <i data-lucide="file-text" class="w-3 h-3 inline"></i> Ver Detalle
@@ -260,17 +332,31 @@ async function cargarFacturasGarantia(pagina = 1) {
 /* ==================== ITEMS DE FACTURA ==================== */
 async function seleccionarFacturaGarantia(facturaId) {
     facturaSeleccionada = facturaId;
-    const panel = document.getElementById('panel-items');
     const tbody = document.getElementById('tbody-items');
     document.getElementById('num-factura').textContent = `#${facturaId}`;
-    panel.classList.remove('hidden');
-    panel.scrollIntoView({ behavior: 'smooth' });
+
+    document.querySelectorAll('#tbody-facturas tr').forEach(tr => {
+        tr.classList.remove('active-row');
+    });
+    const activeRow = document.querySelector(`#tbody-facturas tr[data-factura-id="${facturaId}"]`);
+    if (activeRow) {
+        activeRow.classList.add('active-row');
+    }
+
+    const panel = document.getElementById('panelItems');
+    const isPanelOpen = panel && !panel.classList.contains('translate-x-full');
+
+    if (!isPanelOpen) {
+        abrirPanelItems();
+    }
 
     tbody.innerHTML = '<tr><td colspan="8" class="text-center py-10 text-slate-400"><i data-lucide="loader-2" class="w-6 h-6 inline animate-spin"></i> Cargando items...</td></tr>';
     if (window.lucide) lucide.createIcons();
 
     try {
-        const res = await fetch(`${URLROOT}/garantia/getDetalleFactura/${facturaId}`);
+        const res = await fetch(`${URLROOT}/garantia/getDetalleFactura/${facturaId}`, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
         const data = await res.json();
 
         if (!data.success || !data.items || data.items.length === 0) {
@@ -282,7 +368,6 @@ async function seleccionarFacturaGarantia(facturaId) {
 
         itemsFacturaActual = data.items;
 
-        // Calcular factor IVA de la factura original
         if (data.factura) {
             const subtotal = parseFloat(data.factura.subtotal) || 0;
             const ivaMonto = parseFloat(data.factura.iva_monto) || 0;
@@ -305,7 +390,6 @@ async function seleccionarFacturaGarantia(facturaId) {
                 : `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700">Vencida</span>`;
             const estadoGarantia = `${it.dias_transcurridos}/${it.dias_garantia_aplicado} días`;
 
-            // Total con IVA del item
             const baseItem = (parseFloat(it.precio_unitario) || 0) * (parseInt(it.cantidad) || 0);
             const ivaItem = baseItem * factorIvaFacturaActual;
             const totalItem = baseItem + ivaItem;
@@ -359,27 +443,45 @@ async function seleccionarFacturaGarantia(facturaId) {
     }
 }
 
+function abrirPanelItems() {
+    const overlay = document.getElementById('panelItemsOverlay');
+    const panel = document.getElementById('panelItems');
+    const facturasTable = document.querySelector('#tbody-facturas').closest('.glass-card');
+    overlay.classList.remove('hidden');
+    requestAnimationFrame(() => {
+        overlay.classList.remove('opacity-0');
+        panel.classList.remove('translate-x-full');
+        if (facturasTable) facturasTable.classList.add('panel-open');
+    });
+    document.body.style.overflow = 'hidden';
+}
+
 function cerrarPanelItems() {
-    document.getElementById('panel-items').classList.add('hidden');
+    const overlay = document.getElementById('panelItemsOverlay');
+    const panel = document.getElementById('panelItems');
+    const facturasTable = document.querySelector('#tbody-facturas').closest('.glass-card');
+    panel.classList.add('translate-x-full');
+    overlay.classList.add('opacity-0');
+    if (facturasTable) facturasTable.classList.remove('panel-open');
+    setTimeout(() => {
+        overlay.classList.add('hidden');
+    }, 300);
+    document.body.style.overflow = '';
     facturaSeleccionada = null;
     itemsFacturaActual = [];
     factorIvaFacturaActual = 0;
+    document.querySelectorAll('#tbody-facturas tr').forEach(tr => {
+        tr.classList.remove('active-row');
+    });
 }
 
 /* ==================== MODAL GARANTÍA v3.0 ==================== */
-
-/**
- * Construye el HTML del bloque de items dentro del modal.
- * Cada item muestra: descripción, tipo, cant, precio, subtotal, IVA, total,
- * y los selects de acción/destino según tipo de item.
- */
 function construirItemsHtml() {
     const vigentes = itemsFacturaActual.filter(it => it.garantia_vigente);
 
     return vigentes.map(it => {
         const esRepuesto = it.tipo_item === 'REPUESTO';
 
-        // Acciones disponibles por tipo de item
         const accionOpts = esRepuesto
             ? `<option value="REEMPLAZAR">REEMPLAZAR (Entregar repuesto nuevo, sin cobro)</option>
                <option value="DEVOLVER">DEVOLVER (Reembolsar dinero al cliente)</option>
@@ -391,7 +493,6 @@ function construirItemsHtml() {
         const destinoOpts = `<option value="STOCK">STOCK (Reingresar al inventario)</option>
                              <option value="DANADO">DAÑADO (No vuelve al stock)</option>`;
 
-        // Cálculos financieros del item
         const cantidad = parseInt(it.cantidad) || 0;
         const precioUnit = parseFloat(it.precio_unitario) || 0;
         const baseItem = precioUnit * cantidad;
@@ -445,7 +546,6 @@ function construirItemsHtml() {
                     </div>
                 </div>
 
-                <!-- Monto adicional (solo visible si acción = AUMENTAR) -->
                 <div id="monto-extra-wrapper-${it.detalle_id}" class="mt-3 hidden">
                     <label class="block text-[10px] font-black text-amber-600 uppercase mb-1">Monto adicional a cobrar (con IVA)</label>
                     <input type="number" id="monto-extra-${it.detalle_id}"
@@ -455,16 +555,11 @@ function construirItemsHtml() {
                     <p class="text-[10px] text-slate-400 mt-1">Este monto se cobrará al cliente como trabajo/repuesto adicional.</p>
                 </div>
 
-                <!-- Preview del impacto por item -->
                 <div id="impacto-${it.detalle_id}" class="mt-3 p-2 bg-slate-50 rounded-lg border border-slate-100 text-[10px] font-bold uppercase text-slate-500"></div>
             </div>`;
     }).join('');
 }
 
-/**
- * Se llama al cambiar la acción de un item. Ajusta visibilidad del destino,
- * del monto adicional y actualiza el preview de impacto.
- */
 function onAccionChange(detalleId) {
     const sel = document.getElementById(`accion-${detalleId}`);
     if (!sel) return;
@@ -474,14 +569,12 @@ function onAccionChange(detalleId) {
     const destinoWrapper = document.getElementById(`destino-wrapper-${detalleId}`);
     const montoWrapper = document.getElementById(`monto-extra-wrapper-${detalleId}`);
 
-    // Destino solo aplica para REEMPLAZAR y DEVOLVER en repuestos
     if (esRepuesto && (accion === 'REEMPLAZAR' || accion === 'DEVOLVER')) {
         destinoWrapper.classList.remove('hidden');
     } else {
         destinoWrapper.classList.add('hidden');
     }
 
-    // Monto adicional solo aplica en AUMENTAR
     if (accion === 'AUMENTAR') {
         montoWrapper.classList.remove('hidden');
     } else {
@@ -494,16 +587,12 @@ function onAccionChange(detalleId) {
     actualizarResumenGarantia();
 }
 
-/**
- * Actualiza el preview de impacto de un item específico según su acción.
- */
 function actualizarImpactoItem(detalleId) {
     const sel = document.getElementById(`accion-${detalleId}`);
     const impacto = document.getElementById(`impacto-${detalleId}`);
     if (!sel || !impacto) return;
 
     const accion = sel.value;
-    const esRepuesto = sel.dataset.esRepuesto === '1';
     const totalConIva = parseFloat(sel.dataset.totalConIva) || 0;
     const it = itemsFacturaActual.find(x => x.detalle_id == detalleId);
     const cantidad = it ? parseInt(it.cantidad) : 0;
@@ -525,10 +614,6 @@ function actualizarImpactoItem(detalleId) {
     impacto.innerHTML = html;
 }
 
-/**
- * Recalcula el resumen en vivo del modal.
- * Muestra: total devolución, total cobro adicional, unidades a stock, unidades descartadas.
- */
 function actualizarResumenGarantia() {
     const resumenEl = document.getElementById('resumen-garantia');
     if (!resumenEl) return;
@@ -543,7 +628,6 @@ function actualizarResumenGarantia() {
     selects.forEach(sel => {
         const detalleId = sel.dataset.detalleId;
         const accion = sel.value;
-        const esRepuesto = sel.dataset.esRepuesto === '1';
         const totalConIva = parseFloat(sel.dataset.totalConIva) || 0;
         const it = itemsFacturaActual.find(x => x.detalle_id == detalleId);
         const cantidad = it ? parseInt(it.cantidad) : 0;
@@ -558,13 +642,7 @@ function actualizarResumenGarantia() {
             const monto = input ? parseFloat(input.value) || 0 : 0;
             totalAdicional += monto;
         }
-        if (accion === 'REEMPLAZAR') {
-            const destinoSel = document.getElementById(`destino-${detalleId}`);
-            const destino = destinoSel ? destinoSel.value : 'STOCK';
-            if (destino === 'STOCK') unidadesStock += cantidad;
-            else unidadesDescartadas += cantidad;
-        }
-        if (accion === 'DEVOLVER') {
+        if (accion === 'REEMPLAZAR' || accion === 'DEVOLVER') {
             const destinoSel = document.getElementById(`destino-${detalleId}`);
             const destino = destinoSel ? destinoSel.value : 'STOCK';
             if (destino === 'STOCK') unidadesStock += cantidad;
@@ -592,9 +670,6 @@ function actualizarResumenGarantia() {
     `;
 }
 
-/**
- * Recopila los items del modal al estado interno que espera el backend.
- */
 function recopilarItemsModal() {
     const selects = document.querySelectorAll('.accion-select');
     const items = [];
@@ -644,7 +719,6 @@ async function abrirModalGarantia(detalleId) {
         AppUtils.showToast('Item no vigente para garantía', 'warning');
         return;
     }
-    // Filtrar solo este item
     const itemsBackup = itemsFacturaActual;
     itemsFacturaActual = [item];
     await mostrarModalGarantia();
@@ -694,7 +768,6 @@ async function mostrarModalGarantia() {
         cancelButtonColor: '#64748b',
         width: '780px',
         didOpen: () => {
-            // Inicializar estados
             document.querySelectorAll('.accion-select').forEach(sel => {
                 onAccionChange(sel.dataset.detalleId);
             });
@@ -715,7 +788,6 @@ async function mostrarModalGarantia() {
                 return false;
             }
 
-            // Validación: si algún item AUMENTAR tiene monto 0, avisar
             const aumentarSinMonto = items.some(it => it.accion === 'AUMENTAR' && it.monto_adicional <= 0);
             if (aumentarSinMonto) {
                 AppAlert.showValidationMessage('Los items con acción AUMENTAR deben tener un monto mayor a 0');
@@ -737,7 +809,11 @@ async function mostrarModalGarantia() {
     try {
         const res = await fetch(`${URLROOT}/garantia/procesar`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': CSRF_TOKEN
+            },
             body: JSON.stringify(formValues)
         });
         const result = await res.json();
@@ -771,33 +847,61 @@ async function mostrarModalGarantia() {
 /* ==================== HISTORIAL ==================== */
 async function cargarHistorialGarantias(pagina = 1) {
     paginaHistorial = pagina;
-    const search = document.getElementById('hist-search').value.trim();
-    const desde = document.getElementById('hist-desde').value;
-    const hasta = document.getElementById('hist-hasta').value;
+    const search = document.getElementById('hist-search')?.value.trim() || '';
+    const desde = document.getElementById('hist-desde')?.value || '';
+    const hasta = document.getElementById('hist-hasta')?.value || '';
 
     const tbody = document.getElementById('tbody-historial');
+    if (!tbody) return;
+
     tbody.innerHTML = '<tr><td colspan="9" class="text-center py-10 text-slate-400"><i data-lucide="loader-2" class="w-6 h-6 inline animate-spin"></i> Cargando...</td></tr>';
     if (window.lucide) lucide.createIcons();
 
     try {
-        const res = await fetch(`${URLROOT}/garantia/historial`, {
+        const res = await fetch(`${URLROOT}/garantia/historial?ajax=1`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': CSRF_TOKEN
+            },
             body: JSON.stringify({ pagina, search, desde, hasta })
         });
-        const data = await res.json();
 
-        if (!data.success) {
-            tbody.innerHTML = `<tr><td colspan="9" class="text-center py-10 text-rose-500 font-medium">${data.mensaje || 'Error'}</td></tr>`;
+        const rawText = await res.text();
+        let data = null;
+        try {
+            data = JSON.parse(rawText);
+        } catch (parseErr) {
+            console.error('Respuesta no JSON en historial de garantías:', rawText);
+            renderEmptyHistorial('No hay garantías registradas', 'No se encontraron registros para mostrar.');
+            document.getElementById('info-historial').textContent = 'Mostrando 0 de 0 garantías - Página 1 de 1';
+            document.getElementById('ctrl-historial').innerHTML = '';
             return;
         }
 
-        const lista = data.data || [];
-        const total = data.paginacion?.total_registros || 0;
-        totalPaginasHistorial = data.paginacion?.total_paginas || 1;
+        if (!res.ok || !data || data.success === false) {
+            renderEmptyHistorial('No hay garantías registradas', data?.mensaje || 'No se encontraron garantías registradas.');
+            document.getElementById('info-historial').textContent = 'Mostrando 0 de 0 garantías - Página 1 de 1';
+            document.getElementById('ctrl-historial').innerHTML = '';
+            return;
+        }
+
+        const lista = Array.isArray(data.data)
+            ? data.data
+            : (Array.isArray(data.garantias) ? data.garantias : []);
+        const total = parseInt(data.paginacion?.total_registros ?? lista.length, 10) || 0;
+        totalPaginasHistorial = Math.max(1, parseInt(data.paginacion?.total_paginas ?? 1, 10) || 1);
 
         if (lista.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="9" class="text-center py-10 text-slate-400 font-medium">No hay garantías registradas</td></tr>';
+            const hayFiltros = Boolean(search || desde || hasta);
+            renderEmptyHistorial(
+                'No hay garantías registradas',
+                hayFiltros
+                    ? 'No se encontraron garantías con los filtros aplicados.'
+                    : 'Aún no se han registrado garantías.'
+            );
         } else {
             tbody.innerHTML = lista.map(g => {
                 const tipoBadge = {
@@ -807,12 +911,12 @@ async function cargarHistorialGarantias(pagina = 1) {
                 }[g.tipo_garantia] || 'bg-slate-100 text-slate-700';
                 return `
                 <tr class="hover:bg-slate-50 transition-colors">
-                    <td class="px-3 py-3 text-xs text-slate-500">${new Date(g.fecha).toLocaleDateString()}</td>
+                    <td class="px-3 py-3 text-xs text-slate-500">${g.fecha ? new Date(g.fecha).toLocaleDateString() : '-'}</td>
                     <td class="px-3 py-3 text-xs font-black text-navy-blue">#${g.id}</td>
                     <td class="px-3 py-3 text-xs font-bold text-slate-600">#${g.factura_original_id}</td>
                     <td class="px-3 py-3 text-xs font-medium text-slate-700">${escapeHtml(g.cliente || 'Consumidor Final')}</td>
-                    <td class="px-3 py-3 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-black ${tipoBadge}">${g.tipo_garantia}</span></td>
-                    <td class="px-3 py-3 text-right text-xs font-bold text-slate-700">${AppUtils.formatCurrency(g.monto_total)}</td>
+                    <td class="px-3 py-3 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-black ${tipoBadge}">${escapeHtml(g.tipo_garantia || '-')}</span></td>
+                    <td class="px-3 py-3 text-right text-xs font-bold text-slate-700">${AppUtils.formatCurrency(g.monto_total || 0)}</td>
                     <td class="px-3 py-3 text-xs text-slate-600 max-w-[200px] truncate" title="${escapeAttr(g.motivo || '')}">${escapeHtml(g.motivo || '-')}</td>
                     <td class="px-3 py-3 text-xs text-slate-500">${escapeHtml(g.usuario_nombre || '-')}</td>
                     <td class="px-3 py-3 text-center">
@@ -829,8 +933,10 @@ async function cargarHistorialGarantias(pagina = 1) {
         renderPaginacion('ctrl-historial', paginaHistorial, totalPaginasHistorial, 'cargarHistorialGarantias');
         if (window.lucide) lucide.createIcons();
     } catch (e) {
-        console.error(e);
-        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-10 text-rose-500 font-medium">Error de conexión</td></tr>';
+        console.error('Error al cargar historial de garantías:', e);
+        renderEmptyHistorial('No hay garantías registradas', 'No fue posible consultar el historial en este momento.');
+        document.getElementById('info-historial').textContent = 'Mostrando 0 de 0 garantías - Página 1 de 1';
+        document.getElementById('ctrl-historial').innerHTML = '';
     }
 }
 
@@ -838,7 +944,9 @@ async function cargarHistorialGarantias(pagina = 1) {
 async function verDetalleFacturaGarantia(facturaId) {
     try {
         AppUtils.showLoading('Cargando detalle de factura...');
-        const res = await fetch(`${URLROOT}/garantia/getDetalleFactura/${facturaId}`);
+        const res = await fetch(`${URLROOT}/garantia/getDetalleFactura/${facturaId}`, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
         const data = await res.json();
         AppUtils.hideLoading();
 
@@ -898,7 +1006,7 @@ async function verDetalleFacturaGarantia(facturaId) {
                     </div>` : '<p class="text-center text-slate-400 text-xs py-4">Esta factura no tiene items registrados.</p>'}
                 </div>`,
             showCancelButton: true,
-            confirmButtonText: '<i data-lucide="printer" class="w-4 h-4 inline mr-1"></i> IMPRIMIR',
+            confirmButtonHtml: '<i data-lucide="printer" class="w-4 h-4 inline mr-1"></i> IMPRIMIR',
             cancelButtonText: 'CERRAR',
             confirmButtonColor: '#1d4ed8',
             cancelButtonColor: '#0f766e',
@@ -918,7 +1026,9 @@ async function verDetalleFacturaGarantia(facturaId) {
 /* ==================== DETALLE GARANTÍA ==================== */
 async function verDetalleGarantia(id) {
     try {
-        const res = await fetch(`${URLROOT}/garantia/detalle/${id}`);
+        const res = await fetch(`${URLROOT}/garantia/detalle/${id}`, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        });
         const data = await res.json();
 
         if (!data.success || !data.garantia) {
@@ -1010,7 +1120,10 @@ async function verDetalleGarantia(id) {
 /* ==================== HELPERS ==================== */
 function renderPaginacion(containerId, pagina, totalPaginas, fnName) {
     const ctrl = document.getElementById(containerId);
-    if (totalPaginas <= 1) { ctrl.innerHTML = ''; return; }
+    if (!ctrl || totalPaginas <= 1) {
+        if (ctrl) ctrl.innerHTML = '';
+        return;
+    }
     let html = '';
     html += `<button onclick="${fnName}(${Math.max(1, pagina - 1)})" class="px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-200 hover:bg-slate-100 ${pagina === 1 ? 'opacity-40 cursor-not-allowed' : ''}" ${pagina === 1 ? 'disabled' : ''}>«</button>`;
     for (let i = 1; i <= totalPaginas; i++) {
@@ -1032,9 +1145,41 @@ function escapeAttr(str) {
     return escapeHtml(str).replace(/'/g, '&#39;');
 }
 
+/* ==================== ESTILOS DINÁMICOS PARA FILA ACTIVA ==================== */
+const style = document.createElement('style');
+style.textContent = `
+    #tbody-facturas tr.active-row {
+        background-color: rgba(124, 252, 0, 0.1) !important;
+    }
+    .panel-open-target.panel-open #tbody-facturas tr:not(.active-row):hover {
+        background-color: rgba(124, 252, 0, 0.08) !important;
+        cursor: pointer;
+    }
+    .panel-open-target.panel-open #tbody-facturas tr:not(.active-row) {
+        cursor: pointer;
+    }
+    .panel-open-target.panel-open #tbody-facturas {
+        cursor: pointer;
+    }
+    #tbody-facturas tr.active-row td:first-child {
+        border-left: 3px solid #7cfc00;
+    }
+`;
+document.head.appendChild(style);
+
 /* ==================== INIT ==================== */
 document.addEventListener('DOMContentLoaded', () => {
     cargarFacturasGarantia(1);
     if (window.lucide) lucide.createIcons();
+    document.getElementById('btnClosePanelItems')?.addEventListener('click', cerrarPanelItems);
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        const panel = document.getElementById('panelItems');
+        if (panel && !panel.classList.contains('translate-x-full')) {
+            cerrarPanelItems();
+        }
+    }
 });
 </script>

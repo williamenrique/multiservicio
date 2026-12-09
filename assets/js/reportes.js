@@ -1,6 +1,6 @@
 /**
  * GESTIÓN DE REPORTES - UNIFICADO
- * 
+ *
  * v2.8 (2026-10-13) — FIX badge destino en devoluciones:
  *   • El badge del campo `destino` ahora maneja 3 casos:
  *       STOCK          → verde
@@ -9,7 +9,7 @@
  *   • Antes solo tenía 2 estados (STOCK/DANADO) y las devoluciones de
  *     mano de obra (sin producto_id, destino N/A o vacío) mostraban el
  *     badge rojo incorrectamente.
- * 
+ *
  * v2.7 (2026-10-08) — FIX:
  *   • Se agregó botón "IMPRIMIR FACTURA" en el modal de verDetalleVenta.
  *   • Se agregó botón de imprimir 🖨 por cada factura en el drawer de cartera.
@@ -70,41 +70,41 @@ window.renderFlujoRow = (m) => {
     }
 
     return `
-        <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100 animate-in fade-in duration-300">
-            <td class="px-4 py-3 font-mono text-xs font-bold text-slate-400 text-center">#${m.id || '---'}</td>
-            <td class="px-4 py-3 text-base font-bold text-slate-600 uppercase text-center">${new Date(m.fecha).toLocaleDateString()}</td>
-            <td class="px-4 py-3 text-center w-48">
-                <span class="px-4 py-1.5 rounded text-xs font-black bg-${color}-100 text-${color}-600 whitespace-nowrap inline-block shadow-sm">${label}</span>
+        <tr class="hover:bg-slate-50 transition-colors border-b border-slate-100">
+            <td class="px-3 py-1.5 font-mono text-xs font-bold text-slate-400 text-center">#${m.id || '---'}</td>
+            <td class="px-3 py-1.5 text-xs font-bold text-slate-600 uppercase text-center">${new Date(m.fecha).toLocaleDateString()}</td>
+            <td class="px-3 py-1.5 text-center w-44">
+                <span class="px-2.5 py-1 rounded text-[11px] font-black bg-${color}-100 text-${color}-600 whitespace-nowrap inline-block">${label}</span>
             </td>
-            <td class="px-4 py-3">
-                <div class="flex flex-col gap-0.5">
-                    <span class="text-base font-bold text-slate-800 uppercase leading-tight">${m.descripcion || 'OPERACIÓN'}</span>
-                    ${m.placa && m.placa !== '---' ? `<span class="text-xs text-slate-600 font-mono font-bold uppercase">PLACA: ${m.placa}</span>` : ''} 
-                    ${m.cliente_nombre ? `<span class="text-xs text-slate-600 font-bold uppercase">CLIENTE: ${m.cliente_nombre}</span>` : ''} 
-                    ${m.proveedor_nombre ? `<span class="text-xs text-slate-600 font-bold uppercase">PROV: ${m.proveedor_nombre}</span>` : ''} 
-                    ${m.empleado_nombre ? `<span class="text-xs text-slate-600 font-bold uppercase">EMPLEADO: ${m.empleado_nombre}</span>` : ''} 
+            <td class="px-3 py-1.5">
+                <div class="flex flex-col">
+                    <span class="text-xs font-bold text-slate-800 uppercase leading-tight">${m.descripcion || 'OPERACIÓN'}</span>
+                    ${m.placa && m.placa !== '---' ? `<span class="text-[11px] text-slate-600 font-mono font-bold uppercase">PLACA: ${m.placa}</span>` : ''}
+                    ${m.cliente_nombre ? `<span class="text-[11px] text-slate-600 font-bold uppercase">CLIENTE: ${m.cliente_nombre}</span>` : ''}
+                    ${m.proveedor_nombre ? `<span class="text-[11px] text-slate-600 font-bold uppercase">PROV: ${m.proveedor_nombre}</span>` : ''}
+                    ${m.empleado_nombre ? `<span class="text-[11px] text-slate-600 font-bold uppercase">EMPLEADO: ${m.empleado_nombre}</span>` : ''}
                 </div>
             </td>
-            <td class="px-4 py-3 text-right w-36">
-                <span class="text-lg font-black text-${color}-600 tracking-tighter">
+            <td class="px-3 py-1.5 text-right w-32">
+                <span class="text-xs font-black text-${color}-600 tracking-tight">
                     ${isIngreso ? '+' : '-'}${AppUtils.formatCurrency(Math.abs(parseFloat(m.monto_pagado || 0)))}
                 </span>
             </td>
-            <td class="px-4 py-3 text-right" style="width: 110px; min-width: 110px;">
+            <td class="px-3 py-1.5 text-right" style="width: 110px; min-width: 110px;">
                 <div class="flex justify-end gap-1">
                     ${orderPrintUrl ? `
-                        <a href="${orderPrintUrl}" target="_blank" class="text-emerald-500 hover:bg-emerald-50 p-2 rounded-lg transition-all" title="Imprimir Orden Técnica">
-                            <i data-lucide="wrench" class="w-4 h-4"></i>
+                        <a href="${orderPrintUrl}" target="_blank" class="text-emerald-500 hover:bg-emerald-50 p-1 rounded-lg transition-all" title="Imprimir Orden Técnica">
+                            <i data-lucide="wrench" class="w-3.5 h-3.5"></i>
                         </a>
                     ` : ''}
                     ${detailUrl ? `
-                        <button onclick="${detailUrl}" class="p-2 text-slate-400 hover:text-navy-blue transition-colors" title="Ver Detalle">
-                            <i data-lucide="eye" class="w-4 h-4"></i>
+                        <button onclick="${detailUrl}" class="p-1 text-slate-400 hover:text-navy-blue transition-colors" title="Ver Detalle">
+                            <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                         </button>
                     ` : ''}
                     ${printUrl ? `
-                        <a href="${printUrl}" target="_blank" class="${printBtnClass} p-2 rounded-lg transition-all" title="Imprimir Comprobante">
-                            <i data-lucide="printer" class="w-4 h-4"></i>
+                        <a href="${printUrl}" target="_blank" class="${printBtnClass} p-1 rounded-lg transition-all" title="Imprimir Comprobante">
+                            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
                         </a>
                     ` : ''}
                 </div>
@@ -265,7 +265,7 @@ function renderCarteraDrawer() {
             return `
             <div class="border border-slate-200 rounded-xl p-4 hover:border-navy-blue hover:shadow-md transition-all bg-white"
                  data-factura-card="${f.id}" data-saldo="${f.saldo_pendiente}" data-abonos-loaded="0">
-                
+
                 <div class="flex justify-between items-start mb-3">
                     <div class="flex items-center gap-3">
                         <div class="h-12 w-12 rounded-xl bg-navy-blue text-neon-green flex flex-col items-center justify-center shadow-sm">
@@ -374,15 +374,13 @@ function renderCarteraDrawer() {
                     <p class="abono-error hidden text-[10px] font-black text-rose-600" data-error-for="${f.id}"></p>
 
                     <div class="flex justify-end gap-2">
-                        <!-- 🖨 IMPRIMIR PDF DIRECTO -->
                         <button onclick="window.open('${URLROOT}/facturacion/imprimir/${f.id}', '_blank')"
-                                class="p-2 text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-all" 
+                                class="p-2 text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-all"
                                 title="Imprimir Factura PDF">
                             <i data-lucide="printer" class="w-4 h-4"></i>
                         </button>
-                        <!-- 🔗 VER FACTURA COMPLETA -->
                         <button onclick="window.open('${URLROOT}/facturas/ver/${f.id}', '_blank')"
-                                class="p-2 text-slate-400 hover:text-navy-blue hover:bg-slate-50 rounded-lg transition-colors" 
+                                class="p-2 text-slate-400 hover:text-navy-blue hover:bg-slate-50 rounded-lg transition-colors"
                                 title="Ver factura completa">
                             <i data-lucide="external-link" class="w-4 h-4"></i>
                         </button>
@@ -793,7 +791,7 @@ window.cargarReporteDetallado = async () => {
     const contCompras = document.getElementById('det-compras-body');
     const contGastos = document.getElementById('det-gastos-body');
 
-    if (auditContainer) auditContainer.innerHTML = '<div class="py-20 text-center animate-pulse text-slate-400 font-bold uppercase tracking-widest">Generando Auditoría de Trabajos...</div>';
+    if (auditContainer) auditContainer.innerHTML = '<div class="py-12 text-center animate-pulse text-slate-400 font-bold uppercase tracking-widest text-xs">Generando Auditoría de Trabajos...</div>';
     if (contCompras) contCompras.innerHTML = '<tr><td colspan="6" class="p-8 text-center animate-pulse">Cargando compras...</td></tr>';
     if (contGastos) contGastos.innerHTML = '<tr><td colspan="5" class="p-8 text-center animate-pulse">Cargando gastos...</td></tr>';
 
@@ -831,20 +829,20 @@ window.cargarReporteDetallado = async () => {
                     </tr>`).join('') : '<tr><td colspan="5" class="p-8 text-center text-slate-400 italic">No hay gastos registrados</td></tr>';
             }
         } else {
-            if (auditContainer) auditContainer.innerHTML = '<div class="py-20 text-center text-slate-400 font-bold uppercase tracking-widest">Error al procesar los datos del servidor</div>';
+            if (auditContainer) auditContainer.innerHTML = '<div class="py-12 text-center text-slate-400 font-bold uppercase tracking-widest text-xs">Error al procesar los datos del servidor</div>';
         }
 
         if (window.lucide) lucide.createIcons();
     } catch (e) {
         console.error(e);
-        if (auditContainer) auditContainer.innerHTML = '<div class="py-20 text-center text-rose-500 font-bold uppercase tracking-widest">Error de conexión con el servidor</div>';
+        if (auditContainer) auditContainer.innerHTML = '<div class="py-12 text-center text-rose-500 font-bold uppercase tracking-widest text-xs">Error de conexión con el servidor</div>';
     }
 };
 
 function renderAuditoriaLista(items) {
     const container = document.getElementById('audit-list-container');
     if (!container || !Array.isArray(items)) {
-        container.innerHTML = '<div class="py-20 text-center text-slate-400 italic">Datos de trabajos inválidos</div>';
+        container.innerHTML = '<div class="py-12 text-center text-slate-400 italic text-xs">Datos de trabajos inválidos</div>';
         return;
     }
 
@@ -861,8 +859,8 @@ function renderAuditoriaLista(items) {
 
     if (Object.keys(groupedByMonth).length === 0) {
         container.innerHTML = `
-            <div class="text-center py-20 text-slate-400 italic font-medium uppercase tracking-widest flex flex-col items-center gap-2">
-                <i data-lucide="info" class="w-10 h-10 text-slate-200 mb-4"></i>
+            <div class="text-center py-12 text-slate-400 italic font-medium uppercase tracking-widest flex flex-col items-center gap-2 text-xs">
+                <i data-lucide="info" class="w-8 h-8 text-slate-200 mb-2"></i>
                 <span>No hay registros de trabajos en este periodo</span>
             </div>`;
         if (window.lucide) lucide.createIcons();
@@ -901,12 +899,12 @@ function renderAuditoriaLista(items) {
         const totalInvoices = Object.keys(invoices).length;
 
         html += `
-            <div class="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-md py-4 px-6 border-b border-slate-200 flex justify-between items-center shadow-sm mb-4">
-                <h3 class="font-black text-navy-blue text-base uppercase tracking-[0.2em] flex items-center gap-3">
-                    <i data-lucide="calendar" class="w-4 h-4 text-neon-green"></i>
+            <div class="sticky top-0 z-20 bg-slate-50/95 backdrop-blur-md py-2 px-4 border-b border-slate-200 flex justify-between items-center mb-2">
+                <h3 class="font-black text-navy-blue text-xs uppercase tracking-[0.15em] flex items-center gap-2">
+                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-neon-green"></i>
                     ${month}
                 </h3>
-                <span class="text-xs font-black text-slate-400 bg-white border border-slate-100 px-3 py-1 rounded-full uppercase">
+                <span class="text-[10px] font-black text-slate-400 bg-white border border-slate-100 px-2.5 py-0.5 rounded-full uppercase">
                     ${totalInvoices} TRABAJOS REGISTRADOS
                 </span>
             </div>
@@ -925,87 +923,83 @@ function renderAuditoriaLista(items) {
             }
 
             return `
-            <div class="border-b border-slate-100 py-8 last:border-0 group animate-in fade-in slide-in-from-bottom-2 duration-300 ${isCredit ? 'bg-rose-50/30 -mx-6 px-6 border-l-4 border-l-rose-500' : ''}">
-                <div class="flex flex-wrap justify-between items-start gap-6 mb-5 w-full">
-                    <div class="flex items-center gap-6">
-                        <div class="h-14 w-14 rounded-2xl ${isCredit ? 'bg-amber-500 text-white' : 'bg-navy-blue text-neon-green'} flex flex-col items-center justify-center shadow-lg shadow-navy-blue/10">
-                            <span class="text-xs font-black uppercase opacity-60 leading-none mb-0.5">ORD</span>
-                            <span class="text-lg font-black tracking-tighter leading-none">#${f.id}</span>
+            <div class="border-b border-slate-100 py-3 last:border-0 ${isCredit ? 'bg-rose-50/30 -mx-4 px-4 border-l-4 border-l-rose-500' : ''}">
+                <div class="flex flex-wrap justify-between items-center gap-3 mb-2 w-full">
+                    <div class="flex items-center gap-3">
+                        <div class="h-10 w-10 rounded-xl ${isCredit ? 'bg-amber-500 text-white' : 'bg-navy-blue text-neon-green'} flex flex-col items-center justify-center shrink-0">
+                            <span class="text-[9px] font-black uppercase opacity-70 leading-none">ORD</span>
+                            <span class="text-xs font-black tracking-tighter leading-tight">#${f.id}</span>
                         </div>
-                        <div class="space-y-1">
-                            <div class="flex items-center gap-3">
-                                <h4 class="font-black text-navy-blue uppercase text-lg tracking-tight">${f.vehiculo}</h4>
-                                <span class="bg-slate-50 border border-slate-200 text-slate-500 font-mono text-sm px-2 py-0.5 rounded font-black">${f.placa}</span>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h4 class="font-black text-navy-blue uppercase text-sm tracking-tight">${f.vehiculo}</h4>
+                                <span class="bg-slate-50 border border-slate-200 text-slate-600 font-mono text-[11px] px-1.5 py-0.5 rounded font-black">${f.placa}</span>
                             </div>
-                        <p class="text-base font-bold text-slate-400 uppercase tracking-widest">
+                            <p class="text-[11px] font-bold text-slate-400 uppercase">
                                 <span class="text-slate-600">${f.cliente}</span>
-                                ${f.cliente_telefono ? `<span class="ml-2 text-xs font-black text-navy-blue/40 font-mono">[TEL: ${f.cliente_telefono}]</span>` : ''}
-                                <span class="text-slate-200 mx-2">|</span>
+                                ${f.cliente_telefono ? `<span class="ml-1.5 text-[10px] font-black text-slate-400 font-mono">[TEL: ${f.cliente_telefono}]</span>` : ''}
+                                <span class="text-slate-300 mx-1.5">|</span>
                                 ${new Date(f.fecha).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })}
                             </p>
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-3">
-                        <div class="text-right">
-                            <p class="text-sm font-black text-slate-400 uppercase tracking-widest mb-1 leading-none">Técnico: <span class="text-navy-blue font-black">${f.usuario}</span></p>
-                            <p class="text-sm font-black text-slate-400 uppercase tracking-widest mb-1 leading-none">Total Factura: <span class="text-slate-600">${AppUtils.formatCurrency(totalFactura)}</span></p>
-                            <div class="flex items-center justify-end gap-3">
-                                <span class="text-sm font-black text-slate-300 uppercase tracking-tighter">${isCredit ? 'SALDO DEUDOR' : 'TOTAL TRABAJO'}</span>
-                                <span class="text-3xl font-black ${isCredit ? 'text-rose-600' : 'text-emerald-600'} tracking-tighter">${AppUtils.formatCurrency(isCredit ? f.saldo_pendiente : totalFactura)}</span>
-                                ${isCredit ? `<span class="text-[10px] font-black bg-rose-100 text-rose-600 px-2 py-0.5 rounded-full uppercase tracking-tighter border border-rose-200">En Crédito</span>` : ''}
+                    <div class="flex items-center gap-2 flex-wrap justify-end">
+                        <div class="text-right mr-1">
+                            <p class="text-[11px] font-black text-slate-400 uppercase leading-tight">Técnico: <span class="text-navy-blue">${f.usuario}</span></p>
+                            <p class="text-[11px] font-black text-slate-400 uppercase leading-tight">Total Factura: <span class="text-slate-600">${AppUtils.formatCurrency(totalFactura)}</span></p>
+                            <div class="flex items-center justify-end gap-1.5 mt-0.5">
+                                <span class="text-[10px] font-black text-slate-400 uppercase">${isCredit ? 'SALDO DEUDOR' : 'TOTAL TRABAJO'}</span>
+                                <span class="text-base font-black ${isCredit ? 'text-rose-600' : 'text-emerald-600'} tracking-tight">${AppUtils.formatCurrency(isCredit ? f.saldo_pendiente : totalFactura)}</span>
+                                ${isCredit ? `<span class="text-[9px] font-black bg-rose-100 text-rose-600 px-1.5 py-0.5 rounded-full uppercase border border-rose-200">En Crédito</span>` : ''}
                             </div>
                         </div>
 
-                        <!-- 🖨 IMPRIMIR FACTURA -->
-                        <button onclick="window.open('${URLROOT}/facturacion/imprimir/${f.id}', '_blank')" 
-                                class="p-3 rounded-xl bg-white border border-slate-100 text-slate-400 hover:text-emerald-600 hover:border-emerald-200 hover:bg-emerald-50 transition-all shadow-sm" 
+                        <button onclick="window.open('${URLROOT}/facturacion/imprimir/${f.id}', '_blank')"
+                                class="p-2 rounded-lg bg-white border border-slate-100 text-slate-400 hover:text-emerald-600 hover:border-emerald-200 hover:bg-emerald-50 transition-all"
                                 title="Imprimir Factura PDF">
-                            <i data-lucide="printer" class="w-4 h-4"></i>
+                            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
                         </button>
-                        <!-- 👁 VER DETALLE -->
-                        <button onclick="verDetalleVenta(${f.id})" 
-                                class="p-3 rounded-xl bg-white border border-slate-100 text-slate-400 hover:text-navy-blue hover:border-navy-blue hover:bg-slate-50 transition-all shadow-sm"
+                        <button onclick="verDetalleVenta(${f.id})"
+                                class="p-2 rounded-lg bg-white border border-slate-100 text-slate-400 hover:text-navy-blue hover:border-navy-blue hover:bg-slate-50 transition-all"
                                 title="Ver detalle">
-                            <i data-lucide="maximize-2" class="w-4 h-4"></i>
+                            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
                         </button>
-                        <!-- ↩️ DEVOLUCIÓN -->
-                        <button onclick="iniciarDevolucion(${f.id}, '${f.fecha}')" 
-                                class="p-3 rounded-xl bg-white border border-slate-100 text-slate-400 hover:text-rose-600 hover:border-rose-200 transition-all shadow-sm" 
+                        <button onclick="iniciarDevolucion(${f.id}, '${f.fecha}')"
+                                class="p-2 rounded-lg bg-white border border-slate-100 text-slate-400 hover:text-rose-600 hover:border-rose-200 transition-all"
                                 title="Devolución">
-                            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
                         </button>
-                        <!-- 💰 ABONAR (solo si tiene crédito) -->
                         ${isCredit ? `
-                            <button onclick="registrarAbonoCliente(${f.id}, ${f.saldo_pendiente})" 
-                                    class="p-3 rounded-xl bg-rose-500 text-white hover:bg-rose-600 transition-all shadow-md flex items-center gap-2 group/btn" 
+                            <button onclick="registrarAbonoCliente(${f.id}, ${f.saldo_pendiente})"
+                                    class="px-2.5 py-1.5 rounded-lg bg-rose-500 text-white hover:bg-rose-600 transition-all flex items-center gap-1"
                                     title="Registrar Pago">
-                                <i data-lucide="hand-coins" class="w-4 h-4 group-hover/btn:scale-110 transition-transform"></i>
+                                <i data-lucide="hand-coins" class="w-3.5 h-3.5"></i>
                                 <span class="text-[10px] font-black uppercase">Abonar</span>
                             </button>
                         ` : ''}
                     </div>
                 </div>
 
-                <div class="pl-[80px]">
+                <div class="pl-12">
                     <table class="w-full text-left">
                         <thead>
-                            <tr class="border-b border-slate-50">
-                                <th class="pb-2 text-base font-black text-slate-300 uppercase tracking-widest">Cant.</th>
-                                <th class="pb-2 text-base font-black text-slate-300 uppercase tracking-widest">Descripción detallada</th>
-                                <th class="pb-2 text-base font-black text-slate-300 uppercase tracking-widest text-right">P. Unitario</th>
-                                <th class="pb-2 text-base font-black text-slate-300 uppercase tracking-widest text-right">Subtotal</th>
+                            <tr class="border-b border-slate-100">
+                                <th class="pb-1 text-[10px] font-black text-slate-400 uppercase tracking-wider">Cant.</th>
+                                <th class="pb-1 text-[10px] font-black text-slate-400 uppercase tracking-wider">Descripción detallada</th>
+                                <th class="pb-1 text-[10px] font-black text-slate-400 uppercase tracking-wider text-right">P. Unitario</th>
+                                <th class="pb-1 text-[10px] font-black text-slate-400 uppercase tracking-wider text-right">Subtotal</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-50">
                             ${f.items.map(i => `
                                 <tr class="hover:bg-slate-50/50 transition-colors">
-                                    <td class="py-3 text-base font-bold text-slate-400">${i.cantidad}</td>
-                                    <td class="py-3">
-                                        <span class="text-base font-bold text-slate-700 uppercase tracking-tight">${i.descripcion}</span>
+                                    <td class="py-1 text-xs font-bold text-slate-500">${i.cantidad}</td>
+                                    <td class="py-1">
+                                        <span class="text-xs font-bold text-slate-700 uppercase">${i.descripcion}</span>
                                     </td>
-                                    <td class="py-3 text-right text-base font-medium text-slate-500">${AppUtils.formatCurrency(i.precio_unitario)}</td>
-                                    <td class="py-3 text-right text-sm font-black text-slate-600">${AppUtils.formatCurrency(i.cantidad * i.precio_unitario)}</td>
+                                    <td class="py-1 text-right text-xs font-medium text-slate-500">${AppUtils.formatCurrency(i.precio_unitario)}</td>
+                                    <td class="py-1 text-right text-xs font-black text-slate-700">${AppUtils.formatCurrency(i.cantidad * i.precio_unitario)}</td>
                                 </tr>
                             `).join('')}
                         </tbody>
@@ -1021,20 +1015,20 @@ function renderAuditoriaLista(items) {
         const debtorsArray = Object.entries(debtorsSummary).map(([cliente, data]) => ({ cliente, ...data }));
         if (debtorsArray.length > 0) {
             debtorsContainer.innerHTML = `
-                <div class="glass-card p-6 rounded-xl border-l-4 border-rose-500 shadow-sm mb-8 animate-in fade-in slide-in-from-top-2 duration-500">
-                    <div class="flex justify-between items-center mb-4">
-                        <h3 class="text-xl font-black text-rose-600 uppercase flex items-center gap-2">
-                            <i data-lucide="user-x" class="w-5 h-5"></i> Clientes con Crédito
+                <div class="glass-card p-4 rounded-xl border-l-4 border-rose-500 shadow-sm mb-3">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-sm font-black text-rose-600 uppercase flex items-center gap-2">
+                            <i data-lucide="user-x" class="w-4 h-4"></i> Clientes con Crédito
                         </h3>
-                        <span class="text-xs font-black text-slate-400 bg-white border border-slate-100 px-3 py-1 rounded-full uppercase">
+                        <span class="text-[10px] font-black text-slate-400 bg-white border border-slate-100 px-2.5 py-0.5 rounded-full uppercase">
                             ${debtorsArray.length} DEUDORES
                         </span>
                     </div>
-                    <div class="space-y-3">
+                    <div class="space-y-1.5">
                         ${debtorsArray.map(d => `
-                            <div class="flex justify-between items-center border-b border-rose-50/50 pb-2 last:border-0">
-                                <p class="text-sm font-bold text-slate-700">${d.cliente}</p>
-                                <span class="text-base font-black text-rose-600">${AppUtils.formatCurrency(d.total)}</span>
+                            <div class="flex justify-between items-center border-b border-rose-50/50 pb-1 last:border-0">
+                                <p class="text-xs font-bold text-slate-700">${d.cliente}</p>
+                                <span class="text-xs font-black text-rose-600">${AppUtils.formatCurrency(d.total)}</span>
                             </div>
                         `).join('')}
                     </div>
@@ -1247,7 +1241,7 @@ window.verDetalleCompra = async (id) => {
                             <span class="text-2xl font-black">${AppUtils.formatCurrency(data.total - data.pagado)}</span>
                         </div>
                     </div>
-                    
+
                     ${data.fecha_vencimiento ? `
                         <div class="flex items-center justify-center gap-2 p-3 bg-rose-50 rounded-xl text-[10px] text-rose-600 font-bold uppercase border border-rose-100">
                             <i data-lucide="calendar" class="w-3 h-3"></i>
@@ -1884,7 +1878,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (result.data && result.data.length === 0) {
                 body.innerHTML = `<tr><td colspan="6" class="px-8 py-16 text-center text-slate-400 italic font-medium uppercase tracking-widest">
                     <div class="flex flex-col items-center gap-2">
-                        <i data-lucide="info" class="w-8 h-8 text-slate-300"></i> 
+                        <i data-lucide="info" class="w-8 h-8 text-slate-300"></i>
                         <span>No se encontraron movimientos en este periodo</span>
                     </div>
                 </td></tr>`;
@@ -1911,7 +1905,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (result.data && result.data.length === 0) {
                 body.innerHTML = `<tr><td colspan="6" class="px-8 py-16 text-center text-slate-400 italic font-medium uppercase tracking-widest">
                     <div class="flex flex-col items-center gap-2">
-                        <i data-lucide="info" class="w-8 h-8 text-slate-300"></i> 
+                        <i data-lucide="info" class="w-8 h-8 text-slate-300"></i>
                         <span>No hay registros de devoluciones para mostrar</span>
                     </div>
                 </td></tr>`;
@@ -1919,10 +1913,6 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         },
         renderRow: (d) => {
-            // ─── FIX v2.8: badge de destino con 3 estados ───
-            // STOCK          → verde
-            // DANADO         → rojo
-            // N/A / vacío    → gris con ícono de llave "SERVICIO"
             const destino = (d.destino || '').toUpperCase().trim();
             let destinoBadge;
             if (destino === 'STOCK') {

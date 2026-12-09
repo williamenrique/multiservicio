@@ -13,6 +13,10 @@
  *   • FIX P0-09: pdf() devuelve URL al endpoint imprimir/{id}.
  *   • FIX P0-09: imprimir() sin temp_pdfs (PdfService nunca escribe en disco).
  */
+/**
+ * Controlador de Garantías
+ * Gestiona el módulo de garantías de servicios y repuestos.
+ */
 class ControllerGarantia extends Controller {
 
     public function __construct() {
@@ -22,7 +26,11 @@ class ControllerGarantia extends Controller {
 
     public function index() {
         RoleGuard::hasAccess(['ADMINISTRADOR', 'CAJERO']);
-        $this->view('garantia/index');
+        $data = [
+            'titulo'    => 'Gestion de Garantias e historial',
+            'user_role' => $_SESSION['user_role'] ?? ''
+        ];
+        $this->view('garantia/index', $data);
     }
 
     /**
@@ -35,18 +43,18 @@ class ControllerGarantia extends Controller {
         if (!is_array($data)) {
             $data = $_POST;
         }
-        $pagina = isset($data['pagina']) ? (int)$data['pagina'] : 1;
+        $pagina = isset($data['pagina']) ? max(1, (int)$data['pagina']) : 1;
         $search = isset($data['search']) ? trim($data['search']) : null;
         $porPagina = 10;
         $offset = ($pagina - 1) * $porPagina;
 
         $facturas = $this->model('Garantia')->listarFacturasConGarantia($porPagina, $offset, $search);
-        $total = $this->model('Garantia')->contarFacturasConGarantia($search);
-        $totalPaginas = ceil($total / $porPagina);
+        $total = (int)$this->model('Garantia')->contarFacturasConGarantia($search);
+        $totalPaginas = $total > 0 ? (int)ceil($total / $porPagina) : 1;
 
         $this->jsonResponse([
             'success' => true,
-            'data' => $facturas,
+            'data' => is_array($facturas) ? $facturas : [],
             'paginacion' => [
                 'pagina_actual' => $pagina,
                 'total_paginas' => $totalPaginas,
@@ -76,13 +84,12 @@ class ControllerGarantia extends Controller {
         $this->jsonResponse([
             'success' => true,
             'factura' => $factura,
-            'items' => $items,
+            'items' => is_array($items) ? $items : [],
         ]);
     }
 
     /**
      * AJAX: Procesa una garantía.
-     * v3.0: el modelo devuelve un `resumen` con el impacto contable/stock.
      */
     public function procesar() {
         RoleGuard::hasAccess(['ADMINISTRADOR', 'CAJERO']);
@@ -103,7 +110,6 @@ class ControllerGarantia extends Controller {
 
         $resultado = $this->model('Garantia')->procesarGarantia($data);
 
-        // Log de auditoría
         if (!empty($resultado['success'])) {
             try {
                 $resumen = $resultado['resumen'] ?? [];
@@ -128,32 +134,34 @@ class ControllerGarantia extends Controller {
     public function historial() {
         RoleGuard::hasAccess(['ADMINISTRADOR', 'CAJERO']);
 
-        $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH'])
+        $contentType = $_SERVER['CONTENT_TYPE'] ?? $_SERVER['HTTP_CONTENT_TYPE'] ?? '';
+        $requestMethod = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+        $isAjax = $requestMethod === 'POST'
+            || (!empty($_SERVER['HTTP_X_REQUESTED_WITH'])
                 && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
-            || (isset($_SERVER['CONTENT_TYPE'])
-                && stripos($_SERVER['CONTENT_TYPE'], 'application/json') !== false)
+            || (isset($contentType) && stripos($contentType, 'application/json') !== false)
             || isset($_GET['ajax']);
 
         if ($isAjax) {
             $raw = file_get_contents('php://input');
             $data = json_decode($raw, true);
             if (!is_array($data)) {
-                $data = $_POST;
+                $data = array_merge($_GET, $_POST);
             }
-            $pagina = isset($data['pagina']) ? (int)$data['pagina'] : 1;
-            $search = isset($data['search']) ? trim($data['search']) : null;
-            $desde = isset($data['desde']) ? trim($data['desde']) : null;
-            $hasta = isset($data['hasta']) ? trim($data['hasta']) : null;
+            $pagina = isset($data['pagina']) ? max(1, (int)$data['pagina']) : 1;
+            $search = isset($data['search']) && trim((string)$data['search']) !== '' ? trim((string)$data['search']) : null;
+            $desde = isset($data['desde']) && trim((string)$data['desde']) !== '' ? trim((string)$data['desde']) : null;
+            $hasta = isset($data['hasta']) && trim((string)$data['hasta']) !== '' ? trim((string)$data['hasta']) : null;
             $porPagina = 10;
             $offset = ($pagina - 1) * $porPagina;
 
             $garantias = $this->model('Garantia')->listarGarantias($porPagina, $offset, $search, $desde, $hasta);
-            $total = $this->model('Garantia')->contarGarantias($search, $desde, $hasta);
-            $totalPaginas = ceil($total / $porPagina);
+            $total = (int)$this->model('Garantia')->contarGarantias($search, $desde, $hasta);
+            $totalPaginas = $total > 0 ? (int)ceil($total / $porPagina) : 1;
 
             $this->jsonResponse([
                 'success' => true,
-                'data' => $garantias,
+                'data' => is_array($garantias) ? $garantias : [],
                 'paginacion' => [
                     'pagina_actual' => $pagina,
                     'total_paginas' => $totalPaginas,

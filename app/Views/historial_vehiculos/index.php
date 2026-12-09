@@ -82,7 +82,7 @@
     <!-- Filtros y Búsqueda -->
     <div class="glass-card p-4 rounded-2xl shadow-sm border border-slate-100">
         <form id="vehiculos-filters" onsubmit="event.preventDefault(); cargarVehiculos(1);" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-            <div class="lg:col-span-6">
+            <div class="lg:col-span-3">
                 <label class="block text-[10px] font-black text-slate-400 uppercase tracking-wider mb-1">Buscar Vehículo o Propietario</label>
                 <div class="relative">
                     <i data-lucide="search" class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"></i>
@@ -105,10 +105,10 @@
                 </select>
             </div>
             <div class="lg:col-span-3 flex items-center gap-2">
-                <button type="submit" class="flex-1 bg-navy-blue text-white px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:opacity-95 transition flex items-center justify-center gap-2 shadow-sm">
+                <button type="submit" class="flex-1 bg-navy-blue text-white px-4 py-3 rounded-xl font-bold text-xs uppercase tracking-wider hover:opacity-95 transition flex items-center justify-center gap-2 shadow-sm">
                     <i data-lucide="filter" class="w-3.5 h-3.5"></i> Filtrar
                 </button>
-                <button type="button" onclick="limpiarFiltrosVehiculos()" class="bg-white border border-slate-200 text-slate-600 px-3.5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-slate-50 transition flex items-center justify-center gap-1.5" title="Limpiar filtros">
+                <button type="button" onclick="limpiarFiltrosVehiculos()" class="bg-white border border-slate-200 text-slate-600 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider hover:bg-slate-50 transition flex items-center justify-center gap-1.5" title="Limpiar filtros">
                     <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Limpiar
                 </button>
             </div>
@@ -120,17 +120,17 @@
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="bg-slate-900 text-slate-200 text-[10px] font-black uppercase tracking-widest">
-                        <th class="px-5 py-3.5">Placa</th>
-                        <th class="px-5 py-3.5">Vehículo / Últ. Km</th>
-                        <th class="px-5 py-3.5">Propietario</th>
-                        <th class="px-3 py-3.5 text-center">Taller</th>
-                        <th class="px-3 py-3.5 text-center">Facturas</th>
-                        <th class="px-3 py-3.5 text-center">Presup.</th>
-                        <th class="px-3 py-3.5 text-center">Gar / Dev</th>
-                        <th class="px-4 py-3.5 text-right">Facturado / Saldo</th>
-                        <th class="px-4 py-3.5 text-center">Última Actividad</th>
-                        <th class="px-5 py-3.5 text-right">Expediente</th>
+                    <tr class="bg-slate-900 text-slate-200 text-[11px] font-black uppercase tracking-widest">
+                        <th class="px-5 py-4">Placa</th>
+                        <th class="px-5 py-4">Vehículo / Últ. Km</th>
+                        <th class="px-5 py-4">Propietario</th>
+                        <th class="px-3 py-4 text-center">Taller</th>
+                        <th class="px-3 py-4 text-center">Facturas</th>
+                        <th class="px-3 py-4 text-center">Presup.</th>
+                        <th class="px-3 py-4 text-center">Gar / Dev</th>
+                        <th class="px-4 py-4 text-right">Facturado / Saldo</th>
+                        <th class="px-4 py-4 text-center">Última Actividad</th>
+                        <th class="px-5 py-4 text-right">Expediente</th>
                     </tr>
                 </thead>
                 <tbody id="vehiculos-body" class="divide-y divide-slate-100 text-sm">
@@ -449,6 +449,7 @@
                 return `
                     <tr class="hover:bg-blue-50/40 transition-colors cursor-pointer group" onclick="verDetalleVehiculo('${escapeHtml(v.placa)}')">
                         <td class="px-5 py-3.5 whitespace-nowrap">
+                        
                             <span class="inline-flex items-center px-2.5 py-1 rounded-md bg-amber-300/90 text-slate-950 border border-slate-800/30 font-mono font-black text-xs tracking-wider shadow-2xs">
                                 ${escapeHtml(v.placa)}
                             </span>

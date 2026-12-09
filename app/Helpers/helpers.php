@@ -259,7 +259,9 @@ function registerSystemErrorHandler($context = 'PHP') {
             'LINEA' => $line,
         ]);
 
-        return false;
+        // Return true to suppress PHP's default error handler output
+        // This prevents warnings/notices from corrupting JSON responses
+        return true;
     });
 }
 

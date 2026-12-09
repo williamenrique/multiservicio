@@ -1,37 +1,37 @@
 <!-- multiservicio 3.0 -->
-<div class="container mx-auto p-6">
-    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+<div class="container mx-auto p-5">
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 mb-5">
         <div>
-            <h1 class="text-3xl font-extrabold text-navy-blue tracking-tight"><?php echo $data['titulo']; ?></h1>
-            <p class="text-gray-400 mt-1">Detalle completo de la factura.</p>
+            <h1 class="text-2xl font-extrabold text-navy-blue tracking-tight"><?php echo $data['titulo']; ?></h1>
+            <p class="text-gray-400 text-xs mt-0.5">Detalle completo de la factura.</p>
         </div>
-        <div class="flex gap-3">
-            <button onclick="window.history.back()" class="bg-slate-100 text-slate-600 font-bold px-6 py-3 rounded-xl hover:bg-slate-200 uppercase text-xs flex items-center gap-2 transition-all">
-                <i data-lucide="arrow-left" class="w-4 h-4"></i> Volver
+        <div class="flex gap-2.5">
+            <button onclick="window.history.back()" class="bg-slate-100 text-slate-600 font-bold px-4 py-2 rounded-xl hover:bg-slate-200 uppercase text-[11px] flex items-center gap-1.5 transition-all">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Volver
             </button>
-            <button onclick="imprimirFactura()" class="bg-green-600 text-white font-bold px-6 py-3 rounded-xl hover:bg-green-700 uppercase text-xs flex items-center gap-2 transition-all">
-                <i data-lucide="printer" class="w-4 h-4"></i> Imprimir PDF
+            <button onclick="imprimirFactura()" class="bg-green-600 text-white font-bold px-4 py-2 rounded-xl hover:bg-green-700 uppercase text-[11px] flex items-center gap-1.5 transition-all">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Imprimir PDF
             </button>
         </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
         <!-- Info Principal -->
-        <div class="lg:col-span-2 glass-card rounded-2xl p-6 shadow-xl">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div class="lg:col-span-2 glass-card rounded-2xl p-5 shadow-xl">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
                 <div>
-                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-1">N° Factura</p>
-                    <p class="font-mono font-bold text-2xl text-navy-blue"><?php echo $data['factura']->id_formateado; ?></p>
+                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-0.5">N° Factura</p>
+                    <p class="font-mono font-bold text-xl text-navy-blue"><?php echo $data['factura']->id_formateado; ?></p>
                 </div>
                 <div>
-                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-1">Fecha</p>
-                    <p class="font-bold text-slate-700">
+                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-0.5">Fecha</p>
+                    <p class="font-bold text-sm text-slate-700">
                         <?php $fecha = new DateTime($data['factura']->fecha); echo $fecha->format('d/m/Y H:i:s'); ?>
                     </p>
                 </div>
                 <div>
-                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-1">Estado</p>
-                    <p class="font-bold text-slate-700">
+                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-0.5">Estado</p>
+                    <p class="font-bold text-sm text-slate-700">
                         <?php 
                             $status = $data['factura']->status;
                             $badgeClass = ''; $icon = '';
@@ -42,14 +42,14 @@
                                 default: $badgeClass = 'bg-slate-100 text-slate-800'; $icon = 'help-circle';
                             }
                         ?>
-                        <span id="estadoBadge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold <?php echo $badgeClass; ?>">
+                        <span id="estadoBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold <?php echo $badgeClass; ?>">
                             <i data-lucide="<?php echo $icon; ?>" class="w-3 h-3 mr-1"></i><?php echo $status; ?>
                         </span>
                     </p>
                 </div>
                 <div>
-                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-1">Tipo / Procedencia</p>
-                    <p class="font-bold text-slate-700">
+                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-0.5">Tipo / Procedencia</p>
+                    <p class="font-bold text-sm text-slate-700">
                         <?php 
                             $origen = $data['factura']->origen ?? '';
                             $tipo = $data['factura']->tipo_procedencia;
@@ -65,7 +65,7 @@
                                 }
                             }
                         ?>
-                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold <?php echo $badgeClass; ?>">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold <?php echo $badgeClass; ?>">
                             <i data-lucide="<?php echo $icon; ?>" class="w-3 h-3 mr-1"></i><?php echo $tipo; ?>
                         </span>
                     </p>
@@ -73,55 +73,55 @@
             </div>
 
             <!-- Cliente y Vehículo -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 p-4 bg-slate-50 rounded-xl border border-slate-100">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4 p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <div>
-                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-1">Cliente</p>
-                    <p class="font-bold text-slate-700 text-lg"><?php echo s($data['factura']->cliente_nombre ?? 'Consumidor Final'); ?></p>
+                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-0.5">Cliente</p>
+                    <p class="font-bold text-slate-700 text-base leading-snug"><?php echo s($data['factura']->cliente_nombre ?? 'Consumidor Final'); ?></p>
                     <?php if (!empty($data['factura']->cliente_telefono)): ?>
-                    <p class="text-sm text-slate-500"><i data-lucide="phone" class="w-4 h-4 inline mr-1"></i><?php echo s($data['factura']->cliente_telefono); ?></p>
+                    <p class="text-xs text-slate-500 mt-0.5"><i data-lucide="phone" class="w-3.5 h-3.5 inline mr-1"></i><?php echo s($data['factura']->cliente_telefono); ?></p>
                     <?php endif; ?>
                     <?php if (!empty($data['factura']->cliente_email)): ?>
-                    <p class="text-sm text-slate-500"><i data-lucide="mail" class="w-4 h-4 inline mr-1"></i><?php echo s($data['factura']->cliente_email); ?></p>
+                    <p class="text-xs text-slate-500 mt-0.5"><i data-lucide="mail" class="w-3.5 h-3.5 inline mr-1"></i><?php echo s($data['factura']->cliente_email); ?></p>
                     <?php endif; ?>
                 </div>
                 <div>
-                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-1">Vehículo</p>
+                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-0.5">Vehículo</p>
                     <?php if (!empty($data['factura']->placa)): ?>
-                    <p class="font-bold text-slate-700 text-lg"><?php echo s($data['factura']->placa); ?></p>
+                    <p class="font-bold text-slate-700 text-base leading-snug"><?php echo s($data['factura']->placa); ?></p>
                     <?php if (!empty($data['factura']->marca_vehiculo)): ?>
-                    <p class="text-sm text-slate-500"><?php echo s($data['factura']->marca_vehiculo); ?> <?php echo s($data['factura']->modelo_vehiculo ?? ''); ?></p>
+                    <p class="text-xs text-slate-500 mt-0.5"><?php echo s($data['factura']->marca_vehiculo); ?> <?php echo s($data['factura']->modelo_vehiculo ?? ''); ?></p>
                     <?php endif; ?>
                     <?php else: ?>
-                    <p class="text-slate-400 italic">Sin vehículo asociado</p>
+                    <p class="text-xs text-slate-400 italic">Sin vehículo asociado</p>
                     <?php endif; ?>
                 </div>
             </div>
 
             <!-- Vendedor y Mecánico -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 p-4 bg-slate-50 rounded-xl border border-slate-100">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <div>
-                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-1">Vendedor / Cajero</p>
-                    <p class="font-bold text-slate-700"><?php echo s($data['factura']->vendedor_nombre ?? 'SISTEMA'); ?></p>
+                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-0.5">Vendedor / Cajero</p>
+                    <p class="font-bold text-xs text-slate-700"><?php echo s($data['factura']->vendedor_nombre ?? 'SISTEMA'); ?></p>
                 </div>
                 <div>
-                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-1">Mecánico Responsable</p>
-                    <p class="font-bold text-slate-700"><?php echo s($data['factura']->mecanico_nombre ?? 'N/A'); ?></p>
+                    <p class="text-[10px] font-bold text-gray-400 uppercase mb-0.5">Mecánico Responsable</p>
+                    <p class="font-bold text-xs text-slate-700"><?php echo s($data['factura']->mecanico_nombre ?? 'N/A'); ?></p>
                 </div>
             </div>
 
             <!-- Observaciones -->
             <?php if (!empty($data['factura']->observaciones) || !empty($data['factura']->diagnostico_entrada) || !empty($data['factura']->diagnostico_salida)): ?>
-            <div class="space-y-4">
+            <div class="space-y-2.5 mt-4">
                 <?php if (!empty($data['factura']->diagnostico_entrada)): ?>
-                <div class="p-4 bg-blue-50 border border-blue-100 rounded-xl">
-                    <p class="text-[10px] font-bold text-blue-800 uppercase mb-2">Diagnóstico de Entrada</p>
-                    <p class="text-slate-700 whitespace-pre-wrap"><?php echo s($data['factura']->diagnostico_entrada); ?></p>
+                <div class="p-3 bg-blue-50 border border-blue-100 rounded-xl">
+                    <p class="text-[10px] font-bold text-blue-800 uppercase mb-1">Diagnóstico de Entrada</p>
+                    <p class="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed"><?php echo s($data['factura']->diagnostico_entrada); ?></p>
                 </div>
                 <?php endif; ?>
                 <?php if (!empty($data['factura']->observaciones)): ?>
-                <div class="p-4 bg-amber-50 border border-amber-100 rounded-xl">
-                    <p class="text-[10px] font-bold text-amber-800 uppercase mb-2">Observaciones</p>
-                    <p class="text-slate-700 whitespace-pre-wrap"><?php echo s($data['factura']->observaciones); ?></p>
+                <div class="p-3 bg-amber-50 border border-amber-100 rounded-xl">
+                    <p class="text-[10px] font-bold text-amber-800 uppercase mb-1">Observaciones</p>
+                    <p class="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed"><?php echo s($data['factura']->observaciones); ?></p>
                 </div>
                 <?php endif; ?>
             </div>
@@ -129,47 +129,47 @@
         </div>
 
         <!-- Resumen Financiero -->
-        <div class="glass-card rounded-2xl p-6 shadow-xl sticky top-24 h-fit">
-            <h3 class="text-lg font-bold text-navy-blue uppercase tracking-wider mb-4 border-b border-slate-100 pb-3 flex items-center gap-2">
-                <i data-lucide="calculator" class="w-5 h-5"></i> Resumen Financiero
+        <div class="glass-card rounded-2xl p-5 shadow-xl sticky top-24 h-fit">
+            <h3 class="text-sm font-bold text-navy-blue uppercase tracking-wider mb-3 border-b border-slate-100 pb-2.5 flex items-center gap-2">
+                <i data-lucide="calculator" class="w-4 h-4"></i> Resumen Financiero
             </h3>
             
-            <div class="space-y-3 mb-4">
-                <div class="flex justify-between text-sm">
+            <div class="space-y-2 mb-3">
+                <div class="flex justify-between text-xs">
                     <span class="text-slate-500">Subtotal</span>
                     <span class="font-bold text-slate-700" id="montoSubtotal"><?php echo number_format($data['factura']->subtotal, 0, ',', '.'); ?></span>
                 </div>
                 <?php if ($data['factura']->iva_monto > 0): ?>
-                <div class="flex justify-between text-sm" id="rowIva">
+                <div class="flex justify-between text-xs" id="rowIva">
                     <span class="text-slate-500">IVA (19%)</span>
                     <span class="font-bold text-slate-700" id="montoIva"><?php echo number_format($data['factura']->iva_monto, 0, ',', '.'); ?></span>
                 </div>
                 <?php endif; ?>
-                <div class="flex justify-between text-lg font-bold text-navy-blue border-t border-slate-100 pt-3">
+                <div class="flex justify-between text-base font-bold text-navy-blue border-t border-slate-100 pt-2.5">
                     <span>TOTAL</span>
                     <span id="montoTotal"><?php echo number_format($data['factura']->total, 0, ',', '.'); ?></span>
                 </div>
             </div>
 
-            <div class="border-t border-slate-100 pt-4 space-y-3">
-                <p class="text-[10px] font-bold text-gray-400 uppercase mb-2">Forma de Pago</p>
-                <div class="space-y-2" id="formasPago">
-                    <div class="flex justify-between text-sm" id="rowEfectivo" style="<?php echo $data['factura']->pago_efectivo > 0 ? '' : 'display:none;'; ?>">
-                        <span class="text-slate-500 flex items-center gap-2"><i data-lucide="dollar-sign" class="w-4 h-4"></i> Efectivo</span>
+            <div class="border-t border-slate-100 pt-3 space-y-2">
+                <p class="text-[10px] font-bold text-gray-400 uppercase mb-1.5">Forma de Pago</p>
+                <div class="space-y-1.5" id="formasPago">
+                    <div class="flex justify-between text-xs" id="rowEfectivo" style="<?php echo $data['factura']->pago_efectivo > 0 ? '' : 'display:none;'; ?>">
+                        <span class="text-slate-500 flex items-center gap-1.5"><i data-lucide="dollar-sign" class="w-3.5 h-3.5"></i> Efectivo</span>
                         <span class="font-bold text-green-700" id="montoEfectivo"><?php echo number_format($data['factura']->pago_efectivo, 0, ',', '.'); ?></span>
                     </div>
-                    <div class="flex justify-between text-sm" id="rowTransferencia" style="<?php echo $data['factura']->pago_transferencia > 0 ? '' : 'display:none;'; ?>">
-                        <span class="text-slate-500 flex items-center gap-2"><i data-lucide="credit-card" class="w-4 h-4"></i> Transferencia</span>
+                    <div class="flex justify-between text-xs" id="rowTransferencia" style="<?php echo $data['factura']->pago_transferencia > 0 ? '' : 'display:none;'; ?>">
+                        <span class="text-slate-500 flex items-center gap-1.5"><i data-lucide="credit-card" class="w-3.5 h-3.5"></i> Transferencia</span>
                         <span class="font-bold text-blue-700" id="montoTransferencia"><?php echo number_format($data['factura']->pago_transferencia, 0, ',', '.'); ?></span>
                     </div>
-                    <div class="flex justify-between text-sm text-red-600 font-bold" id="rowSaldo" style="<?php echo ($data['factura']->saldo_pendiente ?? 0) > 0 ? '' : 'display:none;'; ?>">
-                        <span class="flex items-center gap-2"><i data-lucide="alert-triangle" class="w-4 h-4"></i> Saldo Pendiente</span>
+                    <div class="flex justify-between text-xs text-red-600 font-bold" id="rowSaldo" style="<?php echo ($data['factura']->saldo_pendiente ?? 0) > 0 ? '' : 'display:none;'; ?>">
+                        <span class="flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> Saldo Pendiente</span>
                         <span id="montoSaldo"><?php echo number_format($data['factura']->saldo_pendiente ?? 0, 0, ',', '.'); ?></span>
                     </div>
                 </div>
 
                 <?php if (($data['factura']->saldo_pendiente ?? 0) > 0.05 && $data['factura']->status === 'CREDITO'): ?>
-                <div class="mt-4 pt-4 border-t border-slate-100 space-y-3"
+                <div class="mt-3 pt-3 border-t border-slate-100 space-y-2.5"
                      id="abonoForm"
                      data-factura-id="<?php echo (int)$data['factura']->id; ?>"
                      data-saldo="<?php echo (float)$data['factura']->saldo_pendiente; ?>"
@@ -177,8 +177,8 @@
                      data-pago-transferencia="<?php echo (float)$data['factura']->pago_transferencia; ?>"
                      data-total="<?php echo (float)$data['factura']->total; ?>">
 
-                    <p class="text-[10px] font-bold text-gray-400 uppercase flex items-center gap-2">
-                        <i data-lucide="hand-coins" class="w-4 h-4"></i> Registrar Abono
+                    <p class="text-[10px] font-bold text-gray-400 uppercase flex items-center gap-1.5">
+                        <i data-lucide="hand-coins" class="w-3.5 h-3.5"></i> Registrar Abono
                     </p>
 
                     <div class="grid grid-cols-3 gap-2">
@@ -187,11 +187,11 @@
                             <input type="number" id="abonoMonto" min="0.01" step="0.01"
                                    max="<?php echo (float)$data['factura']->saldo_pendiente; ?>"
                                    placeholder="0.00"
-                                   class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-navy-blue text-sm focus:ring-2 focus:ring-emerald-400 outline-none">
+                                   class="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-navy-blue text-xs focus:ring-2 focus:ring-emerald-400 outline-none">
                         </div>
                         <div>
                             <label class="block text-[10px] font-black text-slate-400 uppercase mb-1">Método</label>
-                            <select id="abonoMetodo" class="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm text-slate-700 focus:ring-2 focus:ring-emerald-400 outline-none">
+                            <select id="abonoMetodo" class="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl font-bold text-xs text-slate-700 focus:ring-2 focus:ring-emerald-400 outline-none">
                                 <option value="EFECTIVO">EFECTIVO</option>
                                 <option value="TRANSFERENCIA">TRANSFERENCIA</option>
                             </select>
@@ -201,8 +201,8 @@
                     <p id="abonoError" class="hidden text-[11px] text-rose-600 font-bold"></p>
 
                     <button type="button" id="btnRegistrarAbono" disabled
-                            class="w-full bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-black py-3 rounded-xl uppercase text-xs flex items-center justify-center gap-2 transition-all">
-                        <i data-lucide="hand-coins" class="w-4 h-4"></i> Registrar Abono
+                            class="w-full bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-black py-2.5 rounded-xl uppercase text-[11px] flex items-center justify-center gap-1.5 transition-all">
+                        <i data-lucide="hand-coins" class="w-3.5 h-3.5"></i> Registrar Abono
                     </button>
                 </div>
                 <?php endif; ?>
@@ -213,41 +213,41 @@
     <!-- Historial de Abonos -->
     <div id="historial-abonos-wrapper">
         <?php if (!empty($data['factura']->abonos)): ?>
-        <div class="glass-card rounded-2xl overflow-hidden shadow-xl mb-6">
-            <div class="p-6 border-b border-slate-100">
-                <h3 class="text-lg font-bold text-navy-blue uppercase tracking-wider flex items-center gap-2">
-                    <i data-lucide="history" class="w-5 h-5"></i> Historial de Abonos (<?php echo count($data['factura']->abonos); ?>)
+        <div class="glass-card rounded-2xl overflow-hidden shadow-xl mb-4">
+            <div class="px-5 py-4 border-b border-slate-100">
+                <h3 class="text-sm font-bold text-navy-blue uppercase tracking-wider flex items-center gap-2">
+                    <i data-lucide="history" class="w-4 h-4"></i> Historial de Abonos (<?php echo count($data['factura']->abonos); ?>)
                 </h3>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                     <thead>
-                        <tr class="bg-slate-50 text-slate-500 text-[11px] font-black uppercase tracking-widest border-b border-slate-100">
-                            <th class="px-6 py-4">Fecha</th>
-                            <th class="px-6 py-4">Método</th>
-                            <th class="px-6 py-4">Registrado por</th>
-                            <th class="px-6 py-4 text-right">Monto</th>
-                            <th class="px-6 py-4 text-right">Recibo</th>
+                        <tr class="bg-slate-50 text-slate-500 text-[10px] font-black uppercase tracking-widest border-b border-slate-100">
+                            <th class="px-4 py-2.5">Fecha</th>
+                            <th class="px-4 py-2.5">Método</th>
+                            <th class="px-4 py-2.5">Registrado por</th>
+                            <th class="px-4 py-2.5 text-right">Monto</th>
+                            <th class="px-4 py-2.5 text-right">Recibo</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100 text-sm text-slate-600">
+                    <tbody class="divide-y divide-slate-100 text-xs text-slate-600">
                         <?php foreach ($data['factura']->abonos as $abono): ?>
                         <tr class="hover:bg-slate-50/50">
-                            <td class="px-6 py-4"><?php echo date('d/m/Y H:i', strtotime($abono->fecha)); ?></td>
-                            <td class="px-6 py-4">
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold <?php echo $abono->metodo_pago === 'EFECTIVO' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'; ?>">
+                            <td class="px-4 py-2.5"><?php echo date('d/m/Y H:i', strtotime($abono->fecha)); ?></td>
+                            <td class="px-4 py-2.5">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold <?php echo $abono->metodo_pago === 'EFECTIVO' ? 'bg-green-100 text-green-800' : 'bg-blue-100 text-blue-800'; ?>">
                                     <?php echo $abono->metodo_pago; ?>
                                 </span>
                             </td>
-                            <td class="px-6 py-4"><?php echo s($abono->usuario_nombre ?? 'SISTEMA'); ?></td>
-                            <td class="px-6 py-4 text-right font-black text-emerald-600">
+                            <td class="px-4 py-2.5"><?php echo s($abono->usuario_nombre ?? 'SISTEMA'); ?></td>
+                            <td class="px-4 py-2.5 text-right font-black text-emerald-600">
                                 $<?php echo number_format($abono->monto, 0, ',', '.'); ?>
                             </td>
-                            <td class="px-6 py-4 text-right">
+                            <td class="px-4 py-2.5 text-right">
                                 <a href="<?php echo URLROOT; ?>/facturacion/imprimirReciboAbono/<?php echo $abono->id; ?>" 
                                    target="_blank"
                                    class="inline-flex items-center gap-1 text-blue-600 hover:bg-blue-50 px-2 py-1 rounded-lg transition-all">
-                                    <i data-lucide="printer" class="w-4 h-4"></i> PDF
+                                    <i data-lucide="printer" class="w-3.5 h-3.5"></i> PDF
                                 </a>
                             </td>
                         </tr>
@@ -261,27 +261,27 @@
 
     <!-- Items de la Factura -->
     <div class="glass-card rounded-2xl overflow-hidden shadow-xl">
-        <div class="p-6 border-b border-slate-100">
-            <h3 class="text-lg font-bold text-navy-blue uppercase tracking-wider flex items-center gap-2">
-                <i data-lucide="list" class="w-5 h-5"></i> Detalle de Items (<?php echo count($data['factura']->items ?? []); ?>)
+        <div class="px-5 py-4 border-b border-slate-100">
+            <h3 class="text-sm font-bold text-navy-blue uppercase tracking-wider flex items-center gap-2">
+                <i data-lucide="list" class="w-4 h-4"></i> Detalle de Items (<?php echo count($data['factura']->items ?? []); ?>)
             </h3>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
                 <thead>
-                    <tr class="bg-slate-50 text-slate-500 text-[11px] font-black uppercase tracking-widest border-b border-slate-100">
-                        <th class="px-4 py-4">#</th>
-                        <th class="px-4 py-4">Descripción</th>
-                        <th class="px-4 py-4 text-center">Tipo</th>
-                        <th class="px-4 py-4 text-center">Condición</th>
-                        <th class="px-4 py-4 text-center">Cant.</th>
-                        <th class="px-4 py-4 text-right">Precio Unit.</th>
-                        <th class="px-4 py-4 text-right">Subtotal</th>
-                        <th class="px-4 py-4 text-center">Garantía</th>
-                        <th class="px-4 py-4 text-center">Mecánico</th>
+                    <tr class="bg-slate-50 text-slate-500 text-[10px] font-black uppercase tracking-widest border-b border-slate-100">
+                        <th class="px-3 py-2.5">#</th>
+                        <th class="px-3 py-2.5">Descripción</th>
+                        <th class="px-3 py-2.5 text-center">Tipo</th>
+                        <th class="px-3 py-2.5 text-center">Condición</th>
+                        <th class="px-3 py-2.5 text-center">Cant.</th>
+                        <th class="px-3 py-2.5 text-right">Precio Unit.</th>
+                        <th class="px-3 py-2.5 text-right">Subtotal</th>
+                        <th class="px-3 py-2.5 text-center">Garantía</th>
+                        <th class="px-3 py-2.5 text-center">Mecánico</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100 text-sm text-slate-600">
+                <tbody class="divide-y divide-slate-100 text-xs text-slate-600">
                     <?php if (!empty($data['factura']->items)): ?>
                         <?php 
                             $index = 1;
@@ -321,27 +321,27 @@
                                 ];
                         ?>
                         <tr class="hover:bg-slate-50/50">
-                            <td class="px-4 py-4 text-center font-mono text-slate-400"><?php echo $index++; ?></td>
-                            <td class="px-4 py-4 font-medium text-slate-700"><?php echo s($item->descripcion); ?></td>
-                            <td class="px-4 py-4 text-center">
+                            <td class="px-3 py-2 text-center font-mono text-slate-400"><?php echo $index++; ?></td>
+                            <td class="px-3 py-2 font-medium text-slate-700"><?php echo s($item->descripcion); ?></td>
+                            <td class="px-3 py-2 text-center">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold <?php echo $badgeClass; ?>">
                                     <i data-lucide="<?php echo $icon; ?>" class="w-3 h-3 mr-1"></i><?php echo $tipo; ?>
                                 </span>
                             </td>
-                            <td class="px-4 py-4 text-center">
+                            <td class="px-3 py-2 text-center">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase <?php echo $condBadge; ?>">
                                     <?php echo $condLabel; ?>
                                 </span>
                             </td>
-                            <td class="px-4 py-4 text-center font-bold text-navy-blue"><?php echo (int)$item->cantidad; ?></td>
-                            <td class="px-4 py-4 text-right font-mono"><?php echo number_format($item->precio_unitario, 0, ',', '.'); ?></td>
-                            <td class="px-4 py-4 text-right font-bold text-navy-blue"><?php echo number_format($item->precio_unitario * $item->cantidad, 0, ',', '.'); ?></td>
-                            <td class="px-4 py-4 text-center font-black text-slate-700"><?php echo $garantiaTxt; ?></td>
-                            <td class="px-4 py-4 text-center text-slate-500"><?php echo s($item->mecanico_nombre ?? '-'); ?></td>
+                            <td class="px-3 py-2 text-center font-bold text-navy-blue"><?php echo (int)$item->cantidad; ?></td>
+                            <td class="px-3 py-2 text-right font-mono"><?php echo number_format($item->precio_unitario, 0, ',', '.'); ?></td>
+                            <td class="px-3 py-2 text-right font-bold text-navy-blue"><?php echo number_format($item->precio_unitario * $item->cantidad, 0, ',', '.'); ?></td>
+                            <td class="px-3 py-2 text-center font-black text-slate-700"><?php echo $garantiaTxt; ?></td>
+                            <td class="px-3 py-2 text-center text-slate-500"><?php echo s($item->mecanico_nombre ?? '-'); ?></td>
                         </tr>
                         <?php endforeach; ?>
                     <?php else: ?>
-                        <tr><td colspan="9" class="px-8 py-16 text-center text-slate-400 italic">No hay items en esta factura</td></tr>
+                        <tr><td colspan="9" class="px-8 py-12 text-center text-slate-400 italic">No hay items en esta factura</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>
@@ -353,11 +353,11 @@
             foreach ($gruposGarantia as $g) { if (!empty($g)) { $hayGarantias = true; break; } }
         ?>
         <?php if (!empty($data['factura']->items) && $hayGarantias): ?>
-        <div class="m-6 mt-0 p-4 bg-amber-50 border border-amber-200 rounded-xl">
-            <h4 class="text-xs font-black text-amber-900 uppercase tracking-widest mb-3 flex items-center gap-2">
-                <i data-lucide="shield-check" class="w-4 h-4"></i> Condiciones de Garantía
+        <div class="m-4 mt-2 p-3.5 bg-amber-50 border border-amber-200 rounded-xl">
+            <h4 class="text-[11px] font-black text-amber-900 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i> Condiciones de Garantía
             </h4>
-            <ul class="space-y-1.5 text-xs text-amber-900">
+            <ul class="space-y-1 text-[11px] text-amber-900">
                 <?php if (!empty($gruposGarantia['NUEVO'])): ?>
                     <?php foreach ($gruposGarantia['NUEVO'] as $g): ?>
                         <li class="flex items-start gap-2">
@@ -383,7 +383,7 @@
                     <?php endforeach; ?>
                 <?php endif; ?>
             </ul>
-            <p class="mt-3 text-[10px] text-amber-700 italic">
+            <p class="mt-2 text-[10px] text-amber-700 italic">
                 * Los repuestos USADOS tienen garantía fija de 5 días. Los NUEVOS y SERVICIOS varían según la política del taller.
             </p>
         </div>
@@ -461,7 +461,7 @@
             if (on) {
                 btnAbono.disabled = true;
                 btnAbono.dataset.originalHtml = btnAbono.innerHTML;
-                btnAbono.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Procesando...';
+                btnAbono.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i> Procesando...';
                 if (window.lucide) lucide.createIcons();
             } else {
                 if (btnAbono.dataset.originalHtml) btnAbono.innerHTML = btnAbono.dataset.originalHtml;
@@ -491,7 +491,7 @@
                 document.getElementById('rowSaldo').style.display = 'none';
                 const badge = document.getElementById('estadoBadge');
                 if (badge) {
-                    badge.className = 'inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-green-100 text-green-800';
+                    badge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-green-100 text-green-800';
                     badge.innerHTML = '<i data-lucide="check-circle" class="w-3 h-3 mr-1"></i>COMPLETADO';
                 }
                 form.style.display = 'none';

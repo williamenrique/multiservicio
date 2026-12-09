@@ -1,10 +1,10 @@
-<div class="p-6 space-y-6">
+<div class="p-5 space-y-5">
     <div class="flex justify-between items-end gap-4">
         <div>
             <h1 class="text-2xl font-black text-navy-blue uppercase tracking-tight">Reportes Contables</h1>
             <p class="text-slate-500 text-sm">Balance consolidado de ingresos y gastos operativos.</p>
         </div>
-        
+
         <div class="flex items-center gap-2 bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
             <input type="date" id="rep-desde" class="text-xs font-bold border-none outline-none" value="<?php echo date('Y-m-01'); ?>">
             <span class="text-slate-300 font-black">/</span>
@@ -65,12 +65,12 @@
     </div>
 
     <!-- SECCIÓN 1: RESUMEN CONSOLIDADO -->
-    <div id="sec-resumen" class="space-y-6">
+    <div id="sec-resumen" class="space-y-4">
         <!-- Controles Superiores: Búsqueda y Límite -->
         <div class="flex flex-col md:flex-row justify-between items-center gap-4">
             <div class="relative w-full md:w-96">
                 <i data-lucide="search" class="absolute left-3 top-2.5 text-slate-400 w-5 h-5"></i>
-                <input type="text" id="search-report" placeholder="Buscar en flujo de caja..." 
+                <input type="text" id="search-report" placeholder="Buscar en flujo de caja..."
                        class="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-neon-green outline-none transition-all shadow-sm text-sm">
             </div>
             <div class="flex items-center gap-3 bg-white px-4 py-2 rounded-xl border border-slate-100 shadow-sm">
@@ -86,30 +86,30 @@
         </div>
 
         <div class="glass-card rounded-2xl overflow-hidden shadow-xl border border-slate-100">
-            <div class="p-6 border-b border-slate-50 bg-slate-50/50 flex justify-between items-center">
+            <div class="px-4 py-3 border-b border-slate-50 bg-slate-50/50 flex justify-between items-center">
                 <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Cronología de Movimientos</h3>
             </div>
-            <div class="p-6 overflow-x-auto">
+            <div class="px-4 py-3 overflow-x-auto">
                 <table id="reportTable" class="w-full text-left border-collapse">
                     <thead>
                         <tr class="bg-slate-50/80 border-b border-slate-100">
-                            <th class="px-4 py-4 text-xs font-black text-slate-400 uppercase tracking-widest text-left">ID</th>
-                            <th class="px-4 py-4 text-xs font-black text-slate-400 uppercase tracking-widest text-left">FECHA</th>
-                            <th class="px-4 py-4 text-xs font-black text-slate-400 uppercase tracking-widest text-center">TIPO</th>
-                            <th class="px-4 py-4 text-xs font-black text-slate-400 uppercase tracking-widest text-left">DESCRIPCIÓN</th>
-                            <th class="px-4 py-4 text-xs font-black text-slate-400 uppercase tracking-widest text-right">TOTAL</th>
-                            <th class="px-4 py-4 text-xs font-black text-slate-400 uppercase tracking-widest text-right" style="width: 110px; min-width: 110px;">ACCIONES</th> 
+                            <th class="px-3 py-2 text-[11px] font-black text-slate-400 uppercase tracking-widest text-left">ID</th>
+                            <th class="px-3 py-2 text-[11px] font-black text-slate-400 uppercase tracking-widest text-left">FECHA</th>
+                            <th class="px-3 py-2 text-[11px] font-black text-slate-400 uppercase tracking-widest text-center">TIPO</th>
+                            <th class="px-3 py-2 text-[11px] font-black text-slate-400 uppercase tracking-widest text-left">DESCRIPCIÓN</th>
+                            <th class="px-3 py-2 text-[11px] font-black text-slate-400 uppercase tracking-widest text-right">TOTAL</th>
+                            <th class="px-3 py-2 text-[11px] font-black text-slate-400 uppercase tracking-widest text-right" style="width: 110px; min-width: 110px;">ACCIONES</th>
                         </tr>
                     </thead>
-                    <tbody id="report-body" class="divide-y divide-slate-50 bg-white">
-                        <tr><td colspan="6" class="px-8 py-16 text-center text-slate-400 italic font-medium uppercase tracking-widest animate-pulse">Cargando movimientos de caja...</td></tr>
+                    <tbody id="report-body" class="divide-y divide-slate-100 bg-white">
+                        <tr><td colspan="6" class="px-6 py-10 text-center text-slate-400 italic font-medium uppercase tracking-widest animate-pulse">Cargando movimientos de caja...</td></tr>
                     </tbody>
                 </table>
             </div>
             <!-- Footer de Tabla: Información y Paginación -->
-            <div class="p-4 bg-slate-50/50 border-t border-slate-100 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="px-4 py-3 bg-slate-50/50 border-t border-slate-100 flex flex-col md:flex-row justify-between items-center gap-4">
                 <div class="text-[10px] font-black text-slate-400 uppercase tracking-widest">
-                    Mostrando <span id="startIndex" class="text-navy-blue">0</span> - <span id="endIndex" class="text-navy-blue">0</span> 
+                    Mostrando <span id="startIndex" class="text-navy-blue">0</span> - <span id="endIndex" class="text-navy-blue">0</span>
                     de <span id="totalCount" class="text-navy-blue">0</span> movimientos
                 </div>
                 <div id="custom-bottom-controls" class="flex items-center gap-2">
@@ -120,22 +120,22 @@
     </div>
 
     <!-- SECCIÓN 2: AUDITORÍA DETALLADA -->
-    <div id="sec-detallado" class="space-y-8 hidden">
+    <div id="sec-detallado" class="space-y-4 hidden">
         <!-- Buscador de Auditoría -->
         <div class="relative max-w-md">
             <i data-lucide="search" class="absolute left-3 top-2.5 text-slate-400 w-5 h-5"></i>
-            <input type="text" id="search-audit" placeholder="Buscar vehículo, placa o repuesto..." 
+            <input type="text" id="search-audit" placeholder="Buscar vehículo, placa o repuesto..."
                    class="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-neon-green outline-none transition-all shadow-sm">
         </div>
-        
+
         <!-- Contenedor para la tarjeta de deudores -->
         <div id="debtors-summary-container" class="hidden"></div>
 
         <!-- Contenedor de la lista agrupada con scroll interno -->
-        <div class="max-h-[75vh] overflow-y-auto pr-4 rounded-3xl border border-slate-100 shadow-sm bg-white custom-scrollbar" id="audit-scroll-area">
-            <div id="audit-list-container" class="p-8">
+        <div class="max-h-[75vh] overflow-y-auto pr-3 rounded-3xl border border-slate-100 shadow-sm bg-white custom-scrollbar" id="audit-scroll-area">
+            <div id="audit-list-container" class="p-4">
                 <!-- Dinámico desde JS -->
-                <div class="text-center py-20 text-slate-400 italic">Cargando desglose de trabajos...</div>
+                <div class="text-center py-12 text-slate-400 italic">Cargando desglose de trabajos...</div>
             </div>
         </div>
     </div>
@@ -277,7 +277,7 @@
         <div class="flex flex-col md:flex-row justify-between items-center gap-4 mb-6">
             <div class="relative w-full md:w-96">
                 <i data-lucide="search" class="absolute left-3 top-2.5 text-slate-400 w-5 h-5"></i>
-                <input type="text" id="search-devoluciones" placeholder="Buscar devoluciones..." 
+                <input type="text" id="search-devoluciones" placeholder="Buscar devoluciones..."
                        class="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-neon-green outline-none transition-all shadow-sm text-sm">
             </div>
             <div class="flex items-center gap-3 bg-white px-4 py-2 rounded-xl border border-slate-100 shadow-sm">
@@ -324,7 +324,7 @@
     <!-- SECCIÓN: HISTORIAL DE NÓMINA (CANCELADOS) -->
     <div id="sec-historial-nomina" class="hidden animate-in fade-in slide-in-from-bottom-4 duration-500">
         <div class="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
-            
+
             <!-- Encabezado con Títulos Claros -->
             <div class="p-8 border-b border-slate-50 flex flex-wrap justify-between items-center bg-slate-50/50 gap-4">
                 <div>
@@ -449,7 +449,7 @@
             const income = parseFloat(item.ingreso_total) || 0;
             const cost = parseFloat(item.costo_total) || 0;
             const margin = income > 0 ? ((utility / income) * 100).toFixed(1) : 0;
-            
+
             html += `
                 <tr class="hover:bg-slate-50/50 transition-colors">
                     <td class="px-4 py-4 font-black text-navy-blue text-xs uppercase">${item.tipo}</td>

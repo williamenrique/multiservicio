@@ -135,7 +135,8 @@ try {
             'catalogo/procesar-pedido', 'catalogo/agregar-carrito',
             'catalogo/actualizar-carrito', 'catalogo/eliminar-carrito',
             'catalogo/limpiar-carrito', 'catalogo/contar-carrito',
-            'api/maintenance-status'
+                    'api/maintenance-status',
+                    'garantia/historial', 'garantia/listarFacturas', 'garantia/getDetalleFactura', 'garantia/procesar'
         ];
         $isExcluded = false;
         foreach ($excludedRoutes as $route) {

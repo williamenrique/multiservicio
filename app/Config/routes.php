@@ -11,11 +11,14 @@
  */
 return [
     // Garantías
-    'garantia'           => 'Garantia@index',
-    'garantia/historial' => 'Garantia@historial',
-    'garantia/detalle'   => 'Garantia@detalle',
-    'garantia/pdf'       => 'Garantia@pdf',
-    'garantia/imprimir'  => 'Garantia@imprimir',
+        'garantia'                    => 'Garantia@index',
+        'garantia/listarFacturas'     => 'Garantia@listarFacturas',
+        'garantia/getDetalleFactura'  => 'Garantia@getDetalleFactura',
+        'garantia/procesar'           => 'Garantia@procesar',
+        'garantia/historial'          => 'Garantia@historial',
+        'garantia/detalle'            => 'Garantia@detalle',
+        'garantia/pdf'                => 'Garantia@pdf',
+        'garantia/imprimir'           => 'Garantia@imprimir',
 
     // Devoluciones
     'devoluciones'           => 'Devoluciones@index',
