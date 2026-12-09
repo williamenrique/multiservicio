@@ -208,6 +208,108 @@ class ModelOrden {
         return (int)$this->db->single()->total;
     }
 
+    /**
+     * Obtener vehículos únicos con sus órdenes cerradas (ENTREGADO) y facturas directas completadas
+     * Agrupa por placa para mostrar historial consolidado por vehículo
+     */
+    public function obtenerVehiculosConCerradas($limit = 20, $offset = 0, $search = null) {
+        // Subconsulta para órdenes de servicio entregadas
+        $sql = "
+            SELECT 
+                v.placa,
+                v.marca,
+                v.modelo,
+                v.anio,
+                v.color,
+                v.cliente_id,
+                c.nombre AS cliente_nombre,
+                c.telefono AS cliente_telefono,
+                c.email AS cliente_email,
+                COUNT(DISTINCT os.id) AS total_ordenes,
+                MAX(os.fecha_entrega_real) AS ultima_entrega,
+                COALESCE(SUM(CASE WHEN f.status IN ('COMPLETADO', 'CREDITO') THEN f.total ELSE 0 END), 0) AS total_facturado,
+                COALESCE(SUM(CASE WHEN f.status IN ('CREDITO', 'PENDIENTE') THEN f.saldo_pendiente ELSE 0 END), 0) AS saldo_pendiente,
+                (SELECT os2.kilometraje FROM table_ordenes_servicio os2 
+                 WHERE os2.placa = v.placa AND os2.estado = 'ENTREGADO' 
+                 AND os2.kilometraje IS NOT NULL AND os2.kilometraje != '' 
+                 ORDER BY os2.fecha_entrega_real DESC LIMIT 1) AS ultimo_km
+            FROM table_vehiculos v
+            INNER JOIN table_clientes c ON v.cliente_id = c.id
+            LEFT JOIN table_ordenes_servicio os ON os.placa = v.placa AND os.estado = 'ENTREGADO'
+            LEFT JOIN table_facturas f ON f.placa = v.placa AND f.status != 'ANULADO'
+            WHERE 1=1
+        ";
+
+        $params = [];
+        if ($search) {
+            $sql .= " AND (v.placa LIKE :search_placa 
+                          OR v.marca LIKE :search_marca 
+                          OR v.modelo LIKE :search_modelo 
+                          OR c.nombre LIKE :search_cli 
+                          OR c.id LIKE :search_cedula)";
+            $like = "%{$search}%";
+            $params[':search_placa']  = $like;
+            $params[':search_marca']  = $like;
+            $params[':search_modelo'] = $like;
+            $params[':search_cli']    = $like;
+            $params[':search_cedula'] = $like;
+        }
+
+        $sql .= "
+            GROUP BY v.placa, v.marca, v.modelo, v.anio, v.color, v.cliente_id, c.nombre, c.telefono, c.email
+            HAVING total_ordenes > 0
+            ORDER BY ultima_entrega DESC
+            LIMIT :limit OFFSET :offset
+        ";
+
+        $params[':limit']  = (int)$limit;
+        $params[':offset'] = (int)$offset;
+
+        $this->db->query($sql);
+        foreach ($params as $k => $v) $this->db->bind($k, $v);
+
+        return $this->db->resultSet() ?: [];
+    }
+
+    /**
+     * Contar total de vehículos que tienen órdenes cerradas
+     */
+    public function contarVehiculosConCerradas($search = null) {
+        $sql = "
+            SELECT COUNT(*) as total FROM (
+                SELECT v.placa
+                FROM table_vehiculos v
+                INNER JOIN table_clientes c ON v.cliente_id = c.id
+                LEFT JOIN table_ordenes_servicio os ON os.placa = v.placa AND os.estado = 'ENTREGADO'
+                WHERE 1=1
+        ";
+
+        $params = [];
+        if ($search) {
+            $sql .= " AND (v.placa LIKE :search_placa 
+                          OR v.marca LIKE :search_marca 
+                          OR v.modelo LIKE :search_modelo 
+                          OR c.nombre LIKE :search_cli 
+                          OR c.id LIKE :search_cedula)";
+            $like = "%{$search}%";
+            $params[':search_placa']  = $like;
+            $params[':search_marca']  = $like;
+            $params[':search_modelo'] = $like;
+            $params[':search_cli']    = $like;
+            $params[':search_cedula'] = $like;
+        }
+
+        $sql .= "
+                GROUP BY v.placa
+                HAVING COUNT(os.id) > 0
+            ) as subq
+        ";
+
+        $this->db->query($sql);
+        foreach ($params as $k => $v) $this->db->bind($k, $v);
+        return (int)$this->db->single()->total;
+    }
+
     public function obtenerUltimoKilometrajePorPlaca($placa) {
         $this->db->query("SELECT kilometraje FROM table_ordenes_servicio WHERE placa = :placa ORDER BY fecha_ingreso DESC LIMIT 1");
         $this->db->bind(':placa', mb_strtoupper($placa, 'UTF-8'));

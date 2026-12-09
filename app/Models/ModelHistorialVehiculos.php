@@ -10,9 +10,6 @@ class ModelHistorialVehiculos {
         $this->db = $db ?: new Database();
     }
 
-    /**
-     * Construye condiciones WHERE y HAVING compartidas
-     */
     private function buildFilterClauses($search = null, $tipoFiltro = null) {
         $whereParts = [];
         $params     = [];
@@ -54,9 +51,6 @@ class ModelHistorialVehiculos {
         return [$whereSql, $having, $params];
     }
 
-    /**
-     * Subconsulta base agregada por vehículo (evita productos cartesianos en JOINs)
-     */
     private function getBaseSubquery($whereSql) {
         return "
             SELECT 
@@ -140,9 +134,6 @@ class ModelHistorialVehiculos {
         ";
     }
 
-    /**
-     * Lista vehículos únicos con conteo de trabajos y resumen financiero
-     */
     public function listarVehiculos($limit = 20, $offset = 0, $search = null, $tipoFiltro = null) {
         [$whereSql, $having, $params] = $this->buildFilterClauses($search, $tipoFiltro);
         $base = $this->getBaseSubquery($whereSql);
@@ -164,9 +155,6 @@ class ModelHistorialVehiculos {
         return $this->db->resultSet();
     }
 
-    /**
-     * Cuenta total de vehículos que cumplen los filtros
-     */
     public function contarVehiculos($search = null, $tipoFiltro = null) {
         [$whereSql, $having, $params] = $this->buildFilterClauses($search, $tipoFiltro);
         $base = $this->getBaseSubquery($whereSql);
@@ -182,9 +170,6 @@ class ModelHistorialVehiculos {
         return (int)($result->total ?? 0);
     }
 
-    /**
-     * Estadísticas globales reales según el filtro activo
-     */
     public function obtenerEstadisticasGlobales($search = null, $tipoFiltro = null) {
         [$whereSql, $having, $params] = $this->buildFilterClauses($search, $tipoFiltro);
         $base = $this->getBaseSubquery($whereSql);
@@ -219,9 +204,6 @@ class ModelHistorialVehiculos {
         ];
     }
 
-    /**
-     * Busca vehículos por término (para autocompletado rápido)
-     */
     public function buscarVehiculos($term, $limit = 15) {
         $like      = "%{$term}%";
         $startLike = "{$term}%";
@@ -267,13 +249,9 @@ class ModelHistorialVehiculos {
         return $this->db->resultSet();
     }
 
-    /**
-     * Obtiene el historial completo y detallado de un vehículo por placa
-     */
     public function obtenerHistorialPorPlaca($placa) {
         $placa = strtoupper(trim($placa));
 
-        // 1. Información del vehículo y propietario
         $this->db->query("
             SELECT 
                 v.*,
@@ -310,40 +288,7 @@ class ModelHistorialVehiculos {
             'timeline'         => []
         ];
 
-        // 2. Órdenes de Servicio + sus tareas/servicios + factura asociada
-        $this->db->query("
-            SELECT 
-                os.*,
-                sm.nombre AS mecanico_nombre,
-                sm.cargo AS mecanico_cargo,
-                (SELECT f.id FROM table_facturas f WHERE f.orden_id = os.id ORDER BY f.id DESC LIMIT 1) AS factura_asociada_id,
-                (SELECT f.total FROM table_facturas f WHERE f.orden_id = os.id ORDER BY f.id DESC LIMIT 1) AS factura_asociada_total,
-                (SELECT f.status FROM table_facturas f WHERE f.orden_id = os.id ORDER BY f.id DESC LIMIT 1) AS factura_asociada_status
-            FROM table_ordenes_servicio os
-            LEFT JOIN table_staff sm ON os.mecanico_id = sm.id
-            WHERE os.placa = :placa
-            ORDER BY os.fecha_ingreso DESC, os.id DESC
-        ");
-        $this->db->bind(':placa', $placa);
-        $ordenes = $this->db->resultSet() ?: [];
-
-        foreach ($ordenes as $os) {
-            $this->db->query("
-                SELECT id, descripcion, estado 
-                FROM table_orden_servicios 
-                WHERE orden_id = :orden_id 
-                ORDER BY orden_visual ASC, id ASC
-            ");
-            $this->db->bind(':orden_id', $os->id);
-            $os->servicios = $this->db->resultSet() ?: [];
-
-            if (!$historial['resumen_financiero']['ultimo_km'] && !empty($os->kilometraje)) {
-                $historial['resumen_financiero']['ultimo_km'] = $os->kilometraje;
-            }
-        }
-        $historial['ordenes_servicio'] = $ordenes;
-
-        // 3. Facturas + sus ítems detallados (repuestos y mano de obra)
+        // 1. Facturas + ítems detallados, separando vinculadas a orden vs directas
         $this->db->query("
             SELECT 
                 f.*,
@@ -359,6 +304,9 @@ class ModelHistorialVehiculos {
         ");
         $this->db->bind(':placa', $placa);
         $facturas = $this->db->resultSet() ?: [];
+
+        $facturasPorOrden = [];
+        $facturasDirectas = [];
 
         foreach ($facturas as $f) {
             $this->db->query("
@@ -386,10 +334,53 @@ class ModelHistorialVehiculos {
                     $historial['resumen_financiero']['saldo_pendiente'] += (float)$f->saldo_pendiente;
                 }
             }
+
+            if (!empty($f->orden_id)) {
+                $facturasPorOrden[(int)$f->orden_id] = $f;
+            } else {
+                $facturasDirectas[] = $f;
+            }
         }
         $historial['facturas'] = $facturas;
 
-        // 4. Presupuestos + sus ítems cotizados
+        // 2. Órdenes de Servicio + tareas + factura asociada completa
+        $this->db->query("
+            SELECT 
+                os.*,
+                sm.nombre AS mecanico_nombre,
+                sm.cargo AS mecanico_cargo
+            FROM table_ordenes_servicio os
+            LEFT JOIN table_staff sm ON os.mecanico_id = sm.id
+            WHERE os.placa = :placa
+            ORDER BY os.fecha_ingreso DESC, os.id DESC
+        ");
+        $this->db->bind(':placa', $placa);
+        $ordenes = $this->db->resultSet() ?: [];
+
+        foreach ($ordenes as $os) {
+            $this->db->query("
+                SELECT id, descripcion, estado 
+                FROM table_orden_servicios 
+                WHERE orden_id = :orden_id 
+                ORDER BY orden_visual ASC, id ASC
+            ");
+            $this->db->bind(':orden_id', $os->id);
+            $os->servicios = $this->db->resultSet() ?: [];
+
+            $facVinculada = $facturasPorOrden[(int)$os->id] ?? null;
+            $os->factura_asociada = $facVinculada;
+            $os->factura_asociada_id = $facVinculada ? $facVinculada->id : null;
+            $os->factura_asociada_formateada = $facVinculada ? $facVinculada->id_formateado : null;
+            $os->factura_asociada_total = $facVinculada ? (float)$facVinculada->total : null;
+            $os->factura_asociada_status = $facVinculada ? $facVinculada->status : null;
+
+            if (!$historial['resumen_financiero']['ultimo_km'] && !empty($os->kilometraje)) {
+                $historial['resumen_financiero']['ultimo_km'] = $os->kilometraje;
+            }
+        }
+        $historial['ordenes_servicio'] = $ordenes;
+
+        // 3. Presupuestos
         $this->db->query("
             SELECT 
                 p.*,
@@ -422,7 +413,7 @@ class ModelHistorialVehiculos {
         }
         $historial['presupuestos'] = $presupuestos;
 
-        // 5. Garantías + detalle de ítems en garantía
+        // 4. Garantías
         $this->db->query("
             SELECT 
                 g.*,
@@ -450,7 +441,7 @@ class ModelHistorialVehiculos {
         }
         $historial['garantias'] = $garantias;
 
-        // 6. Devoluciones vinculadas a facturas de este vehículo
+        // 5. Devoluciones
         $this->db->query("
             SELECT 
                 d.*,
@@ -466,40 +457,52 @@ class ModelHistorialVehiculos {
         $this->db->bind(':placa', $placa);
         $historial['devoluciones'] = $this->db->resultSet() ?: [];
 
-        // 7. Construir timeline cronológico unificado con columnas reales del esquema
+        // 6. Timeline unificado: Orden + Factura vinculada en UNA sola tarjeta; facturas directas aparte
         $timeline = [];
 
         foreach ($historial['ordenes_servicio'] as $os) {
+            $fac = $os->factura_asociada ?? null;
             $subParts = [];
             if (!empty($os->kilometraje)) $subParts[] = 'Km: ' . $os->kilometraje;
             if (!empty($os->nivel_combustible)) $subParts[] = 'Comb.: ' . $os->nivel_combustible;
             $subParts[] = $os->diagnostico_entrada ?: 'Sin diagnóstico de entrada';
+            if ($fac) {
+                $subParts[] = 'Facturada en ' . $fac->id_formateado . ' (' . $fac->status . ')';
+            }
+
+            $tituloOs = 'Orden de Servicio #' . str_pad($os->id, 4, '0', STR_PAD_LEFT);
+            if ($fac) {
+                $tituloOs .= ' · ' . $fac->id_formateado;
+            }
 
             $timeline[] = [
-                'fecha'           => $os->fecha_ingreso,
+                'fecha'           => $fac ? $fac->fecha : $os->fecha_ingreso,
+                'fecha_orden'     => $os->fecha_ingreso,
                 'tipo'            => 'ORDEN_SERVICIO',
-                'titulo'          => 'Orden de Servicio #' . str_pad($os->id, 4, '0', STR_PAD_LEFT),
+                'consolidada'     => (bool)$fac,
+                'titulo'          => $tituloOs,
                 'subtitulo'       => implode(' · ', $subParts),
                 'estado'          => $os->estado ?: 'RECIBIDO',
+                'estado_factura'  => $fac ? ($fac->status ?: 'COMPLETADO') : null,
                 'mecanico'        => $os->mecanico_nombre,
-                'vendedor'        => null,
-                'monto'           => $os->factura_asociada_total !== null ? (float)$os->factura_asociada_total : null,
+                'vendedor'        => $fac ? $fac->vendedor_nombre : null,
+                'monto'           => $fac ? (float)$fac->total : null,
                 'id'              => $os->id,
-                'url'             => URLROOT . '/taller/historial/ORDEN/' . $os->id,
+                'url'             => $fac ? (URLROOT . '/facturas/ver/' . $fac->id) : (URLROOT . '/taller/historial/ORDEN/' . $os->id),
                 'datos_completos' => $os
             ];
         }
 
-        foreach ($historial['facturas'] as $f) {
+        foreach ($facturasDirectas as $f) {
             $origenLabel = $f->origen ?: 'MOSTRADOR';
-            $extra = $f->orden_id ? ' · OS #' . str_pad($f->orden_id, 4, '0', STR_PAD_LEFT) : '';
-            if ($f->presupuesto_numero) $extra .= ' · ' . $f->presupuesto_numero;
+            $extra = $f->presupuesto_numero ? ' · ' . $f->presupuesto_numero : '';
 
             $timeline[] = [
                 'fecha'           => $f->fecha,
                 'tipo'            => 'FACTURA',
+                'consolidada'     => false,
                 'titulo'          => 'Factura ' . $f->id_formateado,
-                'subtitulo'       => "Origen: {$origenLabel}{$extra}" . ($f->observaciones ? " · {$f->observaciones}" : ''),
+                'subtitulo'       => "Facturación directa · Origen: {$origenLabel}{$extra}" . ($f->observaciones ? " · {$f->observaciones}" : ''),
                 'estado'          => $f->status ?: 'COMPLETADO',
                 'mecanico'        => null,
                 'vendedor'        => $f->vendedor_nombre,
@@ -514,6 +517,7 @@ class ModelHistorialVehiculos {
             $timeline[] = [
                 'fecha'           => $p->fecha_creacion ?: $p->fecha_emision,
                 'tipo'            => 'PRESUPUESTO',
+                'consolidada'     => false,
                 'titulo'          => 'Presupuesto ' . ($p->numero ?: '#' . $p->id),
                 'subtitulo'       => ($p->observaciones ?: 'Cotización de repuestos/servicios') . ($p->fecha_vencimiento ? ' · Vence: ' . $p->fecha_vencimiento : ''),
                 'estado'          => $p->estado ?: 'BORRADOR',
@@ -530,6 +534,7 @@ class ModelHistorialVehiculos {
             $timeline[] = [
                 'fecha'           => $g->fecha,
                 'tipo'            => 'GARANTIA',
+                'consolidada'     => false,
                 'titulo'          => 'Garantía #' . str_pad($g->id, 4, '0', STR_PAD_LEFT) . ' (' . ($g->tipo_garantia ?? 'SERVICIO') . ')',
                 'subtitulo'       => 'Ref: ' . ($g->factura_formateada ?? 'N/A') . ' · Motivo: ' . ($g->motivo ?: 'Sin especificar'),
                 'estado'          => $g->tipo_garantia ?: 'SERVICIO',
@@ -546,6 +551,7 @@ class ModelHistorialVehiculos {
             $timeline[] = [
                 'fecha'           => $d->fecha,
                 'tipo'            => 'DEVOLUCION',
+                'consolidada'     => false,
                 'titulo'          => 'Devolución #' . str_pad($d->id, 4, '0', STR_PAD_LEFT) . ' (' . ($d->cantidad ?? 1) . 'x ' . ($d->descripcion ?? 'Ítem') . ')',
                 'subtitulo'       => 'Ref: ' . ($d->factura_formateada ?? 'N/A') . ' · Motivo: ' . ($d->motivo ?: 'Sin motivo'),
                 'estado'          => $d->destino ?: 'STOCK',

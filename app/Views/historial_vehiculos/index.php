@@ -147,7 +147,7 @@
         </div>
         
         <div id="vehiculos-pagination" class="px-5 py-3.5 bg-slate-50/70 flex flex-col sm:flex-row justify-between items-center gap-3 border-t border-slate-100 hidden">
-            <p id="vehiculos-info" class="text-xs text-slate-500 font-semibold"></p>
+            <p id="vehiculos-info" class="text-xs text-slate-500 font-semibold" style="padding: 5px;"></p>
             <div id="vehiculos-pagination-controls" class="flex items-center gap-1"></div>
         </div>
     </div>
@@ -176,6 +176,12 @@
             <button type="button" onclick="exportarHistorialVehiculo()" class="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5 border border-slate-700" title="Exportar expediente a CSV">
                 <i data-lucide="download" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">CSV</span>
             </button>
+            <a id="btnDescargarQrHistorial"
+                href="#"
+                download="QR_VEHICULO.png"
+                class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Descargar QR
+            </a>
             <button type="button" id="btnCloseDetalleVehiculo" class="p-2 rounded-xl bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white transition" title="Cerrar (ESC)">
                 <i data-lucide="x" class="w-5 h-5"></i>
             </button>
@@ -671,6 +677,15 @@
             vehiculoSeleccionado = h;
             tabTimelineActiva = 'TODOS';
 
+            // Configurar botón QR del historial
+            const btnQr = document.getElementById('btnDescargarQrHistorial');
+            if (btnQr && h.vehiculo && h.vehiculo.placa) {
+                const placaLimpia = String(h.vehiculo.placa).trim().toUpperCase();
+                btnQr.href = `${URLROOT}/consultas/generateVehicleQr/${encodeURIComponent(placaLimpia)}`;
+                btnQr.setAttribute('download', `QR_${placaLimpia}.png`);
+                btnQr.classList.remove('hidden');
+            }
+
             const v = h.vehiculo;
             const fin = h.resumen_financiero || {};
             const vehiculoNombre = `${v.marca || ''} ${v.modelo || ''}`.trim() || 'Vehículo sin marca/modelo';
@@ -693,7 +708,7 @@
             document.getElementById('fin-saldo-pendiente').textContent = formatMoney(fin.saldo_pendiente);
 
             const totalGarDev = (h.garantias?.length || 0) + (h.devoluciones?.length || 0);
-            document.getElementById('badge-tab-todos').textContent = h.timeline?.length || 0;
+            document.getElementById('badge-tab-todos').textContent = (h.timeline || []).length;
             document.getElementById('resumen-ordenes').textContent = h.ordenes_servicio?.length || 0;
             document.getElementById('resumen-facturas').textContent = h.facturas?.length || 0;
             document.getElementById('resumen-presupuestos').textContent = h.presupuestos?.length || 0;
@@ -764,6 +779,7 @@
         const d = item.datos_completos || {};
 
         if (item.tipo === 'ORDEN_SERVICIO') {
+            const fac = d.factura_asociada || null;
             const serviciosHtml = Array.isArray(d.servicios) && d.servicios.length
                 ? `<div class="mt-2">
                     <p class="text-[10px] font-black text-slate-400 uppercase mb-1">Trabajos / Servicios Solicitados</p>
@@ -771,32 +787,89 @@
                         ${d.servicios.map(s => `
                             <li class="flex items-center justify-between text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg">
                                 <span class="text-slate-700 font-medium">${escapeHtml(s.descripcion)}</span>
-                                <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600">${escapeHtml(s.estado)}</span>
                             </li>`).join('')}
                     </ul>
                    </div>`
                 : '';
 
+            const facturaBloqueHtml = fac ? `
+                <div class="mt-3 pt-3 border-t border-slate-200/80 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-[10px] font-black text-purple-700 uppercase tracking-wider">
+                            Datos de Facturación · ${escapeHtml(fac.id_formateado || ('FAC-' + String(fac.id).padStart(4, '0')))} (${escapeHtml(fac.status || 'COMPLETADO')})
+                        </span>
+                        ${fac.vendedor_nombre ? `<span class="text-[11px] text-slate-500">Responsable: <strong>${escapeHtml(fac.vendedor_nombre)}</strong></span>` : ''}
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs bg-purple-50/40 p-2.5 rounded-xl border border-purple-100">
+                        <div><span class="text-[10px] text-slate-400 uppercase font-bold block">Subtotal</span><strong>${formatMoney(fac.subtotal)}</strong></div>
+                        <div><span class="text-[10px] text-slate-400 uppercase font-bold block">IVA</span><strong>${formatMoney(fac.iva_monto)}</strong></div>
+                        <div><span class="text-[10px] text-slate-400 uppercase font-bold block">Efectivo / Transf.</span><strong>${formatMoney(fac.pago_efectivo)} / ${formatMoney(fac.pago_transferencia)}</strong></div>
+                        <div><span class="text-[10px] text-slate-400 uppercase font-bold block">Saldo Pend.</span><strong class="${parseFloat(fac.saldo_pendiente) > 0 ? 'text-amber-600' : 'text-emerald-600'}">${formatMoney(fac.saldo_pendiente)}</strong></div>
+                    </div>
+                    ${Array.isArray(fac.detalles) && fac.detalles.length ? `
+                        <div class="overflow-x-auto border border-slate-100 rounded-xl">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-100 text-[10px] font-black text-slate-500 uppercase">
+                                    <tr>
+                                        <th class="px-2.5 py-1.5">Descripción</th>
+                                        <th class="px-2 py-1.5 text-center">Tipo</th>
+                                        <th class="px-2 py-1.5 text-center">Cant.</th>
+                                        <th class="px-2.5 py-1.5 text-right">Precio</th>
+                                        <th class="px-2.5 py-1.5 text-right">Subtotal</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    ${fac.detalles.map(det => `
+                                        <tr>
+                                            <td class="px-2.5 py-1.5 font-medium text-slate-700">
+                                                ${escapeHtml(det.descripcion)}
+                                                ${det.mecanico_item_nombre ? `<span class="block text-[10px] text-blue-600">Téc: ${escapeHtml(det.mecanico_item_nombre)}</span>` : ''}
+                                            </td>
+                                            <td class="px-2 py-1.5 text-center text-[10px] font-bold text-slate-500">${escapeHtml(det.condicion_item || 'PROD')}</td>
+                                            <td class="px-2 py-1.5 text-center font-mono">${det.cantidad}</td>
+                                            <td class="px-2.5 py-1.5 text-right font-mono">${formatMoney(det.precio_unitario)}</td>
+                                            <td class="px-2.5 py-1.5 text-right font-bold font-mono">${formatMoney(det.cantidad * det.precio_unitario)}</td>
+                                        </tr>`).join('')}
+                                </tbody>
+                            </table>
+                        </div>` : ''}
+                </div>` : '';
+
+            // El subtítulo de la tarjeta principal ya muestra: Km, Combustible, Diagnóstico Entrada y "Facturada en..."
+            // En el detalle mostramos solo info adicional: fechas de entrega, diagnóstico salida y observaciones (si difiere)
+            const diagSalida = d.diagnostico_salida || '';
+            const obs = d.observaciones || '';
+            const mostrarObs = obs && obs !== diagSalida;
+            const placaVehiculo = escapeHtml(vehiculoSeleccionado?.vehiculo?.placa || '');
+
             return `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs bg-slate-50/80 p-3 rounded-xl border border-slate-100">
                     <div>
-                        <span class="text-[10px] font-black text-slate-400 uppercase block">Diagnóstico Entrada</span>
-                        <p class="text-slate-700 font-medium mt-0.5">${escapeHtml(d.diagnostico_entrada || 'No registrado')}</p>
+                        <span class="text-[10px] font-black text-slate-400 uppercase block">Diagnóstico Salida / Resultado</span>
+                        <p class="text-slate-700 font-medium mt-0.5">${escapeHtml(diagSalida || 'Pendiente / Sin observaciones')}</p>
                     </div>
                     <div>
-                        <span class="text-[10px] font-black text-slate-400 uppercase block">Diagnóstico Salida / Resultado</span>
-                        <p class="text-slate-700 font-medium mt-0.5">${escapeHtml(d.diagnostico_salida || 'Pendiente / Sin observaciones')}</p>
+                        <span class="text-[10px] font-black text-slate-400 uppercase block">${mostrarObs ? 'Observaciones Adicionales' : '&nbsp;'}</span>
+                        ${mostrarObs ? `<p class="text-slate-700 font-medium mt-0.5">${escapeHtml(obs)}</p>` : ''}
                     </div>
                     <div class="flex flex-wrap gap-3 sm:col-span-2 pt-1 border-t border-slate-200/60 text-[11px] text-slate-600">
-                        <span><strong>Km:</strong> ${escapeHtml(d.kilometraje || '—')}</span>
-                        <span><strong>Combustible:</strong> ${escapeHtml(d.nivel_combustible || '—')}</span>
+                        <span><strong>Ingreso:</strong> ${formatFecha(d.fecha_ingreso)}</span>
                         ${d.fecha_entrega_estimada ? `<span><strong>Entrega Est.:</strong> ${formatFecha(d.fecha_entrega_estimada)}</span>` : ''}
                         ${d.fecha_entrega_real ? `<span><strong>Entrega Real:</strong> ${formatFecha(d.fecha_entrega_real)}</span>` : ''}
-                        ${d.factura_asociada_id ? `<span class="text-purple-700 font-bold">Facturada (FAC-${String(d.factura_asociada_id).padStart(4, '0')})</span>` : ''}
                     </div>
                 </div>
-                ${d.observaciones ? `<p class="text-xs text-slate-500 mt-2 italic">Obs: ${escapeHtml(d.observaciones)}</p>` : ''}
                 ${serviciosHtml}
+                ${facturaBloqueHtml}
+                ${placaVehiculo ? `
+                <div class="mt-3 pt-3 border-t border-slate-200/80 flex items-center justify-between">
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Acceso Público por QR</span>
+                    <a href="${URLROOT}/consultas/generateVehicleQr/${encodeURIComponent(placaVehiculo)}"
+                       download="QR_${placaVehiculo}.png"
+                       target="_blank"
+                       class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-colors">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Descargar QR
+                    </a>
+                </div>` : ''}
             `;
         }
 
@@ -891,6 +964,7 @@
 
         return '';
     }
+    
 
     function renderTimeline(timeline) {
         const container = document.getElementById('timeline-container');

@@ -77,6 +77,7 @@ return [
     // Taller - Corrección de rutas con guiones bajos
     'taller/nueva_orden'              => 'Taller@nuevaOrden',
     'taller/buscarPresupuestosActivos' => 'Taller@buscarPresupuestosActivos',
+        'taller/listarVehiculosCerrados'  => 'Taller@listarVehiculosCerrados',
 
     // Catálogo público - rutas con guiones
     'catalogo/procesar-pedido'    => 'Catalogo@procesarPedido',

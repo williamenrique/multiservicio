@@ -1,16 +1,4 @@
 <?php
-/**
- * Controlador del Taller
- * 
- * v3.1 (2026-10-21) — CONDICIÓN + SNAPSHOT:
- *   • sincronizarItemsOrden() ahora persiste condicion_item en
- *     table_facturas_detalle (NUEVO|USADO para productos, SERVICIO para
- *     servicios). Si el item no trae condicion_item, se guarda NULL
- *     (el PDF y los listados caerán al fallback producto_condicion_actual).
- *   • obtenerDetalle() incluye condicion_item al devolver items.
- *   • El resto de la lógica (asignación de mecánicos, cambios de estado,
- *     entrega de la orden, etc.) queda idéntica.
- */
 class ControllerTaller extends Controller {
     private $ordenModel;
     private $vehiculoModel;
@@ -95,21 +83,101 @@ class ControllerTaller extends Controller {
         }
     }
 
-    public function listarCerradas() {
+public function listarCerradas() {
         $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 10;
         $offset = isset($_GET['offset']) ? (int)$_GET['offset'] : 0;
-        $search = $_GET['q'] ?? null;
+        $search = trim((string)($_GET['q'] ?? ''));
 
-        $items = $this->ordenModel->obtenerOrdenesCerradas($limit, $offset, $search);
-        $total = $this->ordenModel->contarCerradas();
-        $totalFiltrados = $search ? $this->ordenModel->contarCerradas($search) : $total;
+        $ordenes = $this->ordenModel->obtenerOrdenesCerradas(500, 0, $search !== '' ? $search : null) ?: [];
+        foreach ($ordenes as &$ord) {
+            $ord->es_factura_directa = false;
+            $ord->codigo_display = '#' . $ord->id;
+            $ord->fecha_referencia = $ord->fecha_entrega_real ?: $ord->fecha_ingreso;
+        }
+        unset($ord);
+
+        $db = new Database();
+        $sqlFac = "SELECT f.id, f.fecha, f.placa, f.total, f.status, f.origen, f.observaciones,
+                          v.marca, v.modelo,
+                          COALESCE(c.nombre, 'CLIENTE MOSTRADOR') AS cliente_nombre,
+                          COALESCE(s.nombre, u.username, 'MOSTRADOR') AS mecanico_nombre
+                   FROM table_facturas f
+                   LEFT JOIN table_vehiculos v ON f.placa = v.placa
+                   LEFT JOIN table_clientes c ON f.cliente_id = c.id
+                   LEFT JOIN table_usuarios u ON f.usuario_id = u.id
+                   LEFT JOIN table_staff s ON u.staff_id = s.id
+                   WHERE f.orden_id IS NULL
+                     AND f.placa IS NOT NULL AND f.placa != ''
+                     AND f.status IN ('COMPLETADO', 'CREDITO')";
+
+        $params = [];
+        if ($search !== '') {
+            $sqlFac .= " AND (f.id LIKE :q1 OR f.placa LIKE :q2 OR c.nombre LIKE :q3 OR f.observaciones LIKE :q4)";
+            $like = "%{$search}%";
+            $params[':q1'] = $like;
+            $params[':q2'] = $like;
+            $params[':q3'] = $like;
+            $params[':q4'] = $like;
+        }
+        $sqlFac .= " ORDER BY f.fecha DESC, f.id DESC";
+
+        $db->query($sqlFac);
+        foreach ($params as $k => $v) {
+            $db->bind($k, $v);
+        }
+        $facturasDirectas = $db->resultSet() ?: [];
+
+        foreach ($facturasDirectas as &$fd) {
+            $fd->es_factura_directa = true;
+            $fd->codigo_display = 'FAC-' . str_pad($fd->id, 4, '0', STR_PAD_LEFT);
+            $fd->fecha_referencia = $fd->fecha;
+            $fd->fecha_entrega_real = $fd->fecha;
+        }
+        unset($fd);
+
+        $combinado = array_merge($ordenes, $facturasDirectas);
+        usort($combinado, function($a, $b) {
+            return strtotime($b->fecha_referencia ?? '1970-01-01') - strtotime($a->fecha_referencia ?? '1970-01-01');
+        });
+
+        $totalFiltrados = count($combinado);
+        $pagina = array_slice($combinado, max(0, $offset), max(1, $limit));
 
         return $this->jsonResponse([
             'success' => true,
-            'data' => $items ?: [],
-            'total' => $total,
+            'data' => $pagina,
+            'total' => $totalFiltrados,
             'totalFiltrados' => $totalFiltrados
         ]);
+    }
+
+    /**
+     * API: Listar vehículos únicos con sus órdenes cerradas (agrupados por placa)
+     * Para la vista unificada de "Cerradas" - una fila por vehículo
+     */
+    public function listarVehiculosCerrados() {
+        $limit  = isset($_GET['limit']) ? max(1, min(100, (int)$_GET['limit'])) : 20;
+        $offset = isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
+        $search = trim((string)($_GET['q'] ?? ''));
+        $search = $search !== '' ? $search : null;
+
+        try {
+            $vehiculos = $this->ordenModel->obtenerVehiculosConCerradas($limit, $offset, $search);
+            $total = $this->ordenModel->contarVehiculosConCerradas($search);
+
+            return $this->jsonResponse([
+                'success' => true,
+                'data' => $vehiculos ?: [],
+                'total' => $total,
+                'totalFiltrados' => $total
+            ]);
+        } catch (Throwable $e) {
+            error_log('Error en Taller@listarVehiculosCerrados: ' . $e->getMessage());
+            return $this->jsonResponse([
+                'success' => false,
+                'mensaje' => 'Error al consultar vehículos con órdenes cerradas'
+            ], 500);
+        }
     }
 
     public function historial($tipo = 'placa', $valor = '') {
@@ -122,6 +190,7 @@ class ControllerTaller extends Controller {
         $vehiculo = null;
         $entidad = null;
         $historial = [];
+        $movimientosAdicionales = [];
 
         switch (strtoupper($tipo)) {
             case 'MECANICO':
@@ -153,28 +222,123 @@ class ControllerTaller extends Controller {
                 break;
         }
 
+        $facturasPorOrden = [];
+        if ($vehiculo && strtoupper($tipo) === 'PLACA') {
+            $placaUpper = strtoupper(trim($vehiculo->placa));
+            $db = new Database();
+            $facturaModel = $this->model('Facturacion');
+
+            $db->query("SELECT id, orden_id, origen, status, total, saldo_pendiente, observaciones, fecha
+                        FROM table_facturas
+                        WHERE placa = :placa AND status != 'PENDIENTE'
+                        ORDER BY fecha DESC, id DESC");
+            $db->bind(':placa', $placaUpper);
+            foreach ($db->resultSet() ?: [] as $f) {
+                $detalle = $facturaModel->obtenerVentaCompleta($f->id);
+                $f->items = $detalle->items ?? [];
+                if (!empty($f->orden_id)) {
+                    $facturasPorOrden[(int)$f->orden_id] = $f;
+                } else {
+                    $movimientosAdicionales[] = (object)[
+                        'fecha'   => $f->fecha,
+                        'tipo'    => 'FACTURA DIRECTA',
+                        'codigo'  => 'FAC-' . str_pad($f->id, 4, '0', STR_PAD_LEFT),
+                        'estado'  => $f->status,
+                        'resumen' => ($f->origen ?: 'MOSTRADOR') . (!empty($f->observaciones) ? ' · ' . $f->observaciones : ''),
+                        'monto'   => (float)$f->total,
+                        'url'     => URLROOT . '/facturas/ver/' . $f->id
+                    ];
+                }
+            }
+
+            $db->query("SELECT id, numero, estado, total, observaciones, fecha_creacion
+                        FROM table_presupuestos
+                        WHERE vehiculo_placa = :placa
+                        ORDER BY fecha_creacion DESC, id DESC");
+            $db->bind(':placa', $placaUpper);
+            foreach ($db->resultSet() ?: [] as $p) {
+                $movimientosAdicionales[] = (object)[
+                    'fecha'   => $p->fecha_creacion,
+                    'tipo'    => 'PRESUPUESTO',
+                    'codigo'  => $p->numero ?: ('PRE-' . $p->id),
+                    'estado'  => $p->estado,
+                    'resumen' => $p->observaciones ?: 'Presupuesto de vehículo',
+                    'monto'   => (float)$p->total,
+                    'url'     => URLROOT . '/presupuesto/ver/' . $p->id
+                ];
+            }
+
+            $db->query("SELECT id, factura_original_id, tipo_garantia, motivo, monto_total, fecha
+                        FROM table_garantias
+                        WHERE placa = :placa
+                        ORDER BY fecha DESC, id DESC");
+            $db->bind(':placa', $placaUpper);
+            foreach ($db->resultSet() ?: [] as $g) {
+                $movimientosAdicionales[] = (object)[
+                    'fecha'   => $g->fecha,
+                    'tipo'    => 'GARANTÍA',
+                    'codigo'  => 'GAR-' . str_pad($g->id, 4, '0', STR_PAD_LEFT),
+                    'estado'  => $g->tipo_garantia,
+                    'resumen' => 'Ref. FAC-' . str_pad($g->factura_original_id, 4, '0', STR_PAD_LEFT) . ' · ' . ($g->motivo ?: 'Garantía'),
+                    'monto'   => (float)($g->monto_total ?? 0),
+                    'url'     => URLROOT . '/garantia/detalle/' . $g->id
+                ];
+            }
+
+            $db->query("SELECT d.id, d.factura_id, d.descripcion, d.cantidad, d.monto_devuelto, d.destino, d.motivo, d.fecha
+                        FROM table_devoluciones d
+                        INNER JOIN table_facturas f ON d.factura_id = f.id
+                        WHERE f.placa = :placa
+                        ORDER BY d.fecha DESC, d.id DESC");
+            $db->bind(':placa', $placaUpper);
+            foreach ($db->resultSet() ?: [] as $d) {
+                $movimientosAdicionales[] = (object)[
+                    'fecha'   => $d->fecha,
+                    'tipo'    => 'DEVOLUCIÓN',
+                    'codigo'  => 'DEV-' . str_pad($d->id, 4, '0', STR_PAD_LEFT),
+                    'estado'  => $d->destino ?: 'STOCK',
+                    'resumen' => ($d->cantidad ? $d->cantidad . 'x ' : '') . ($d->descripcion ?: 'Ítem') . ($d->motivo ? ' · ' . $d->motivo : ''),
+                    'monto'   => (float)($d->monto_devuelto ?? 0),
+                    'url'     => URLROOT . '/devoluciones/detalle/' . $d->id
+                ];
+            }
+
+            usort($movimientosAdicionales, function($a, $b) {
+                return strtotime($b->fecha ?? '1970-01-01') - strtotime($a->fecha ?? '1970-01-01');
+            });
+        }
+
         if (!empty($historial)) {
             $facturaModel = $this->model('Facturacion');
             $db = new Database();
             foreach ($historial as &$itemH) {
                 $itemH->checklist_data = $this->ordenModel->obtenerChecklist($itemH->id);
-                $db->query("SELECT id FROM table_facturas WHERE orden_id = :oid AND status != 'ANULADO' ORDER BY id DESC LIMIT 1");
-                $db->bind(':oid', $itemH->id);
-                $resFac = $db->single();
+                $facVinculada = $facturasPorOrden[(int)$itemH->id] ?? null;
+                $itemH->factura_vinculada = $facVinculada;
                 $itemH->items_facturados = [];
-                if ($resFac) {
-                    $vDetalle = $facturaModel->obtenerVentaCompleta($resFac->id);
-                    $itemH->items_facturados = $vDetalle->items ?? [];
+
+                if ($facVinculada) {
+                    $itemH->items_facturados = $facVinculada->items ?? [];
+                } else {
+                    $db->query("SELECT id FROM table_facturas WHERE orden_id = :oid AND status != 'ANULADO' ORDER BY id DESC LIMIT 1");
+                    $db->bind(':oid', $itemH->id);
+                    $resFac = $db->single();
+                    if ($resFac) {
+                        $vDetalle = $facturaModel->obtenerVentaCompleta($resFac->id);
+                        $itemH->items_facturados = $vDetalle->items ?? [];
+                    }
                 }
             }
+            unset($itemH);
         }
 
         $this->view('taller/historial', [
-            'titulo' => $titulo,
-            'vehiculo' => $vehiculo,
-            'entidad' => $entidad,
-            'historial' => $historial,
-            'tipo' => strtoupper($tipo)
+            'titulo'                  => $titulo,
+            'vehiculo'                => $vehiculo,
+            'entidad'                 => $entidad,
+            'historial'               => $historial,
+            'movimientos_adicionales' => $movimientosAdicionales,
+            'tipo'                    => strtoupper($tipo)
         ]);
     }
 
@@ -262,60 +426,12 @@ class ControllerTaller extends Controller {
 
                 logAction('TALLER', 'CREATE_OS', "Nueva O.S. #$ordenId para placa {$input['placa']}");
 
-                try {
-                    $ordenCreada = $this->ordenModel->obtenerDetalleOrden($ordenId);
-                    if ($ordenCreada && !empty($ordenCreada->cliente_email)) {
-                        $emailService = new \App\Services\EmailService();
-                        $itemsEmail = [];
-                        $totalEmail = 0;
-                        if (!empty($input['items'])) {
-                            foreach ($input['items'] as $it) {
-                                $precio = (float)($it['precio'] ?? 0);
-                                $cant = (int)($it['cantidad'] ?? 0);
-                                if ($cant <= 0) continue;
-                                $sub = $precio * $cant;
-                                $itemsEmail[] = [
-                                    'descripcion' => $it['nombre'] ?? $it['descripcion'] ?? 'Ítem',
-                                    'cantidad' => $cant,
-                                    'precio' => $precio,
-                                    'subtotal' => $sub
-                                ];
-                                $totalEmail += $sub;
-                            }
-                        }
-                        $datosEmail = [
-                            'cliente_email' => $ordenCreada->cliente_email,
-                            'cliente_nombre' => $ordenCreada->cliente_nombre ?? 'Cliente',
-                            'orden_id' => $ordenId,
-                            'id_formateado' => str_pad($ordenId, 6, '0', STR_PAD_LEFT),
-                            'placa' => $input['placa'],
-                            'vehiculo' => ($ordenCreada->marca ?? '') . ' ' . ($ordenCreada->modelo ?? ''),
-                            'kilometraje' => $input['kilometraje'] ?? '',
-                            'nivel_combustible' => $input['nivel_combustible'] ?? '',
-                            'mecanico_nombre' => $ordenCreada->mecanico_nombre ?? 'Por asignar',
-                            'fecha_ingreso' => date('d/m/Y H:i'),
-                            'fecha_entrega_estimada' => !empty($input['fecha_entrega']) ? date('d/m/Y', strtotime($input['fecha_entrega'])) : 'No especificada',
-                            'observaciones' => $input['observaciones_entrada'] ?? '',
-                        ];
-                        if (!empty($itemsEmail)) {
-                            $datosEmail['items'] = $itemsEmail;
-                            $datosEmail['total'] = $totalEmail;
-                        }
-                        $emailService->notificarOrdenServicioCreada($datosEmail);
-                    }
-                } catch (\Exception $e) {
-                    error_log('Error enviando email de orden creada: ' . $e->getMessage());
-                }
-
                 return $this->jsonResponse(['success' => true, 'id' => $ordenId, 'mensaje' => 'Orden creada correctamente']);
             }
             return $this->jsonResponse(['success' => false, 'error' => 'No se pudo crear la orden']);
         }
     }
 
-    /**
-     * v3.1: persiste condicion_item (NUEVO|USADO|SERVICIO) en table_facturas_detalle.
-     */
     private function sincronizarItemsOrden($ordenId, $input) {
         try {
             $modelFacturacion = $this->model('Facturacion');
@@ -355,19 +471,13 @@ class ControllerTaller extends Controller {
 
             $ventaId = $modelFacturacion->guardarCabeceraVenta($datosFactura, 'PENDIENTE', $totales, $_SESSION['user_id']);
 
-            if (!$ventaId) {
-                error_log("sincronizarItemsOrden: No se pudo crear/actualizar la cabecera del borrador para OS #$ordenId");
-                return;
-            }
+            if (!$ventaId) return;
 
             if ($facturaId) {
                 $db->query("DELETE FROM table_facturas_detalle WHERE factura_id = :fid");
                 $db->bind(':fid', $ventaId);
                 $db->execute();
             }
-
-            $itemsInsertados = 0;
-            $itemsConError = 0;
 
             foreach ($itemsArr as $item) {
                 if (empty($item['nombre']) && empty($item['id'])) {
@@ -376,10 +486,8 @@ class ControllerTaller extends Controller {
 
                 $esProducto = (strtoupper($item['tipo'] ?? '') === 'PRODUCTO');
                 $descripcion = $item['nombre'] ?? $item['descripcion'] ?? 'Ítem';
-
                 $productoIdSanitizado = ($esProducto && !empty($item['id'])) ? (int)$item['id'] : null;
 
-                // v3.1: resolver condicion_item
                 if ($esProducto) {
                     $rawCond = strtoupper(trim((string)($item['condicion_item'] ?? '')));
                     $condicionItem = in_array($rawCond, ['NUEVO', 'USADO'], true) ? $rawCond : null;
@@ -398,16 +506,8 @@ class ControllerTaller extends Controller {
                 $db->bind(':pre', (float)($item['precio'] ?? 0));
                 $db->bind(':costo', $esProducto ? (float)($item['costo_promedio'] ?? $item['costo'] ?? 0) : 0);
                 $db->bind(':cond', $condicionItem);
-
-                if ($db->execute()) {
-                    $itemsInsertados++;
-                } else {
-                    $itemsConError++;
-                    error_log("sincronizarItemsOrden: Fallo INSERT item para factura #$ventaId - " . json_encode($item));
-                }
+                $db->execute();
             }
-
-            error_log("sincronizarItemsOrden: OS #$ordenId → Factura #$ventaId | Insertados: $itemsInsertados | Errores: $itemsConError");
         } catch (Exception $e) {
             error_log("Error sincronizando items de OS: " . $e->getMessage());
         }
@@ -440,7 +540,7 @@ class ControllerTaller extends Controller {
                             'precio' => (float)$it->precio_unitario,
                             'cantidad' => (int)$it->cantidad,
                             'tipo' => $it->producto_id ? 'PRODUCTO' : 'SERVICIO',
-                            'condicion_item' => $it->condicion_item ?? null // v3.1
+                            'condicion_item' => $it->condicion_item ?? null
                         ];
                     }, $venta->items);
                 }
@@ -500,38 +600,6 @@ class ControllerTaller extends Controller {
                 if (in_array($input['estado'], ['DIAGNOSTICANDO', 'EN_REPARACION', 'LISTO'])) {
                     $this->prepararBorradorDesdeOrden($input['id']);
                 }
-
-                try {
-                    $orden = $this->ordenModel->obtenerDetalleOrden($input['id']);
-                    if ($orden && !empty($orden->cliente_email)) {
-                        $logs = $this->ordenModel->obtenerLogsEstado($input['id']);
-                        $estadoAnterior = 'RECIBIDO';
-                        if (!empty($logs)) {
-                            $ultimoLog = end($logs);
-                            if (!empty($ultimoLog->estado_anterior)) {
-                                $estadoAnterior = $ultimoLog->estado_anterior;
-                            }
-                        }
-                        $emailService = new \App\Services\EmailService();
-                        $datosEmail = [
-                            'cliente_email' => $orden->cliente_email,
-                            'cliente_nombre' => $orden->cliente_nombre ?? 'Cliente',
-                            'orden_id' => $input['id'],
-                            'id_formateado' => str_pad($input['id'], 6, '0', STR_PAD_LEFT),
-                            'placa' => $orden->placa,
-                            'vehiculo' => ($orden->marca ?? '') . ' ' . ($orden->modelo ?? ''),
-                            'estado_anterior' => $estadoAnterior,
-                            'estado_nuevo' => $input['estado'],
-                            'fecha_cambio' => date('d/m/Y H:i'),
-                            'comentario' => 'Cambio de estado desde el panel de taller',
-                            'mecanico_nombre' => $orden->mecanico_nombre ?? 'No asignado'
-                        ];
-                        $emailService->notificarOrdenServicioCambioEstado($datosEmail);
-                    }
-                } catch (\Exception $e) {
-                    error_log('Error enviando email de cambio de estado: ' . $e->getMessage());
-                }
-
                 return $this->jsonResponse(['success' => true, 'mensaje' => 'Estado actualizado correctamente']);
             }
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al actualizar el estado']);
@@ -540,7 +608,6 @@ class ControllerTaller extends Controller {
 
     private function prepararBorradorDesdeOrden($ordenId) {
         $modelFacturacion = $this->model('Facturacion');
-
         $borrador = $modelFacturacion->obtenerBorradorPorOrden($ordenId);
         if ($borrador) return;
 
@@ -566,50 +633,9 @@ class ControllerTaller extends Controller {
             }
 
             $comentario = !empty($input['comentario']) ? $input['comentario'] : 'Vehículo entregado al cliente.';
-
             $this->ordenModel->completarServiciosPendientes($input['id']);
 
             if ($this->ordenModel->actualizarEstado($input['id'], 'ENTREGADO', $comentario)) {
-                try {
-                    $ordenado = $this->ordenModel->obtenerDetalleOrden($input['id']);
-                    if ($ordenado && !empty($ordenado->cliente_email)) {
-                        $db = new Database();
-                        $db->query("SELECT fd.descripcion, fd.cantidad, fd.precio_unitario, (fd.cantidad * fd.precio_unitario) as subtotal
-                                     FROM table_facturas_detalle fd
-                                     JOIN table_facturas f ON fd.factura_id = f.id
-                                     WHERE f.orden_id = :oid AND f.status = 'PENDIENTE'");
-                        $db->bind(':oid', $input['id']);
-                        $itemsFactura = $db->resultSet();
-                        $itemsEmail = [];
-                        $totalEmail = 0;
-                        foreach ($itemsFactura as $it) {
-                            $itemsEmail[] = [
-                                'descripcion' => $it->descripcion,
-                                'cantidad' => (int)$it->cantidad,
-                                'precio' => (float)$it->precio_unitario,
-                                'subtotal' => (float)$it->subtotal
-                            ];
-                            $totalEmail += (float)$it->subtotal;
-                        }
-                        $emailService = new \App\Services\EmailService();
-                        $datosEmail = [
-                            'cliente_email' => $ordenado->cliente_email,
-                            'cliente_nombre' => $ordenado->cliente_nombre ?? 'Cliente',
-                            'orden_id' => $input['id'],
-                            'id_formateado' => str_pad($input['id'], 6, '0', STR_PAD_LEFT),
-                            'placa' => $ordenado->placa,
-                            'vehiculo' => ($ordenado->marca ?? '') . ' ' . ($ordenado->modelo ?? ''),
-                            'fecha_entrega' => date('d/m/Y H:i'),
-                            'mecanico_nombre' => $ordenado->mecanico_nombre ?? 'No asignado',
-                            'items' => $itemsEmail,
-                            'total' => $totalEmail
-                        ];
-                        $emailService->notificarOrdenServicioLista($datosEmail);
-                    }
-                } catch (\Exception $e) {
-                    error_log('Error enviando email de orden lista: ' . $e->getMessage());
-                }
-
                 return $this->jsonResponse(['success' => true, 'mensaje' => 'Orden finalizada correctamente']);
             }
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al procesar la entrega']);
@@ -638,79 +664,52 @@ class ControllerTaller extends Controller {
                     WHERE os.estado NOT IN ('ENTREGADO', 'ANULADO')
                     ORDER BY minutos_restantes ASC");
 
-        $alertas = $db->resultSet();
-
         return $this->jsonResponse([
             'success' => true,
-            'total' => count($alertas),
-            'data' => $alertas
+            'total' => count($db->resultSet() ?: []),
+            'data' => $db->resultSet() ?: []
         ]);
     }
 
     public function asignarMecanico() {
         if ($_SERVER['REQUEST_METHOD'] != 'POST') return;
-
         header('Content-Type: application/json');
 
         try {
-            $raw = file_get_contents('php://input');
-            $input = json_decode($raw, true) ?: [];
-
+            $input = json_decode(file_get_contents('php://input'), true) ?: [];
             $ordenId = $input['id'] ?? $input['orden_id'] ?? null;
             $mecanicoId = $input['mecanico_id'] ?? null;
 
-            error_log('[asignarMecanico] Payload recibido: ' . $raw);
-
             if (empty($ordenId)) {
-                return $this->jsonResponse([
-                    'success' => false,
-                    'error' => 'ID de orden requerido',
-                    'debug_payload' => $input
-                ], 400);
+                return $this->jsonResponse(['success' => false, 'error' => 'ID de orden requerido'], 400);
             }
 
             $mecanicoIdFinal = (!empty($mecanicoId) && $mecanicoId !== '0') ? $mecanicoId : null;
-
             $db = new Database();
             $db->query("UPDATE table_ordenes_servicio SET mecanico_id = :mid WHERE id = :id");
             $db->bind(':mid', $mecanicoIdFinal);
             $db->bind(':id', (int)$ordenId);
 
             if ($db->execute()) {
-                logAction('TALLER', 'ASIGNAR_MECANICO',
-                    "O.S. #{$ordenId} → " . ($mecanicoIdFinal ?: 'SIN ASIGNAR'));
-
-                return $this->jsonResponse([
-                    'success' => true,
-                    'mensaje' => $mecanicoIdFinal ? 'Mecánico asignado correctamente' : 'Mecánico removido'
-                ]);
+                logAction('TALLER', 'ASIGNAR_MECANICO', "O.S. #{$ordenId} → " . ($mecanicoIdFinal ?: 'SIN ASIGNAR'));
+                return $this->jsonResponse(['success' => true, 'mensaje' => 'Mecánico actualizado correctamente']);
             }
-
             return $this->jsonResponse(['success' => false, 'error' => 'Error al actualizar el registro']);
         } catch (\Throwable $e) {
-            error_log('[asignarMecanico] Excepción: ' . $e->getMessage());
             return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
         }
     }
 
     public function obtenerServicios($id) {
-        $servicios = $this->ordenModel->obtenerServicios($id);
-        return $this->jsonResponse(['success' => true, 'data' => $servicios]);
+        return $this->jsonResponse(['success' => true, 'data' => $this->ordenModel->obtenerServicios($id)]);
     }
 
     public function actualizarEstadoServicio() {
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $input = json_decode(file_get_contents('php://input'), true);
-
             if (empty($input['id']) || empty($input['estado'])) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos incompletos'], 400);
             }
-
-            $estadosValidos = ['PENDIENTE', 'EN_PROCESO', 'COMPLETADO', 'CANCELADO'];
-            if (!in_array($input['estado'], $estadosValidos)) {
-                return $this->jsonResponse(['success' => false, 'mensaje' => 'Estado inválido'], 400);
-            }
-
             if ($this->ordenModel->actualizarEstadoServicio($input['id'], $input['estado'])) {
                 return $this->jsonResponse(['success' => true, 'mensaje' => 'Estado del servicio actualizado']);
             }
@@ -721,17 +720,10 @@ class ControllerTaller extends Controller {
     public function guardarServicio() {
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $input = json_decode(file_get_contents('php://input'), true);
-
             if (empty($input['orden_id']) || empty($input['descripcion'])) {
                 return $this->jsonResponse(['success' => false, 'error' => 'Datos incompletos'], 400);
             }
-
-            $servicio = [
-                'descripcion' => $input['descripcion'],
-                'estado' => $input['estado'] ?? 'PENDIENTE'
-            ];
-
-            if ($this->ordenModel->agregarServicio($input['orden_id'], $servicio)) {
+            if ($this->ordenModel->agregarServicio($input['orden_id'], ['descripcion' => $input['descripcion'], 'estado' => $input['estado'] ?? 'PENDIENTE'])) {
                 return $this->jsonResponse(['success' => true, 'mensaje' => 'Servicio agregado correctamente']);
             }
             return $this->jsonResponse(['success' => false, 'error' => 'Error al agregar el servicio']);
@@ -741,11 +733,9 @@ class ControllerTaller extends Controller {
     public function eliminarServicio() {
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $input = json_decode(file_get_contents('php://input'), true);
-
             if (empty($input['id'])) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de servicio requerido'], 400);
             }
-
             if ($this->ordenModel->eliminarServicio($input['id'])) {
                 return $this->jsonResponse(['success' => true, 'mensaje' => 'Servicio eliminado correctamente']);
             }
@@ -757,12 +747,7 @@ class ControllerTaller extends Controller {
         try {
             $search = $_GET['q'] ?? '';
             $presupuestoModel = $this->model('Presupuesto');
-            $presupuestos = $presupuestoModel->buscarActivos($search);
-
-            return $this->jsonResponse([
-                'success' => true,
-                'data' => $presupuestos
-            ]);
+            return $this->jsonResponse(['success' => true, 'data' => $presupuestoModel->buscarActivos($search)]);
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
         }
@@ -772,37 +757,22 @@ class ControllerTaller extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'error' => 'Método no permitido'], 405);
         }
-
         RoleGuard::hasAccess(['ADMINISTRADOR']);
-
         header('Content-Type: application/json');
 
         try {
             if (!$id || !is_numeric($id)) {
                 return $this->jsonResponse(['success' => false, 'error' => 'ID de orden inválido'], 400);
             }
-
-            $raw = file_get_contents('php://input');
-            $input = json_decode($raw, true) ?: [];
+            $input = json_decode(file_get_contents('php://input'), true) ?: [];
             $motivo = trim((string)($input['motivo'] ?? ''));
-
             if ($motivo === '') {
                 return $this->jsonResponse(['success' => false, 'error' => 'El motivo es obligatorio'], 400);
             }
-
             $this->ordenModel->eliminarOrdenCompleta((int)$id, $motivo);
-
-            return $this->jsonResponse([
-                'success' => true,
-                'mensaje' => "Orden #{$id} eliminada correctamente"
-            ]);
-
+            return $this->jsonResponse(['success' => true, 'mensaje' => "Orden #{$id} eliminada correctamente"]);
         } catch (Throwable $e) {
-            error_log('[eliminarOrden] Excepción: ' . $e->getMessage());
-            return $this->jsonResponse([
-                'success' => false,
-                'error' => $e->getMessage()
-            ], 400);
+            return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 400);
         }
     }
 
@@ -810,86 +780,36 @@ class ControllerTaller extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'error' => 'Método no permitido'], 405);
         }
-
         RoleGuard::hasAccess(['ADMINISTRADOR']);
-
         header('Content-Type: application/json');
 
         try {
-            $raw = file_get_contents('php://input');
-            $input = json_decode($raw, true) ?: [];
-
+            $input = json_decode(file_get_contents('php://input'), true) ?: [];
             $ordenId = $input['id'] ?? $input['orden_id'] ?? null;
             if (empty($ordenId)) {
-                return $this->jsonResponse([
-                    'success' => false,
-                    'error' => 'ID de orden requerido'
-                ], 400);
+                return $this->jsonResponse(['success' => false, 'error' => 'ID de orden requerido'], 400);
             }
-
             $datos = [];
-            if (array_key_exists('mecanico_id', $input)) {
-                $mid = $input['mecanico_id'];
-                $datos['mecanico_id'] = (!empty($mid) && $mid !== '0') ? $mid : null;
+            foreach (['mecanico_id', 'fecha_entrega_estimada', 'observaciones', 'diagnostico_salida'] as $campo) {
+                if (array_key_exists($campo, $input)) {
+                    $datos[$campo] = ($campo === 'mecanico_id' && (empty($input[$campo]) || $input[$campo] === '0')) ? null : $input[$campo];
+                }
             }
-            if (array_key_exists('fecha_entrega_estimada', $input)) {
-                $datos['fecha_entrega_estimada'] = $input['fecha_entrega_estimada'];
-            }
-            if (array_key_exists('observaciones', $input)) {
-                $datos['observaciones'] = $input['observaciones'];
-            }
-            if (array_key_exists('diagnostico_salida', $input)) {
-                $datos['diagnostico_salida'] = $input['diagnostico_salida'];
-            }
-
-            if (empty($datos)) {
-                return $this->jsonResponse([
-                    'success' => false,
-                    'error' => 'No hay campos para actualizar'
-                ], 400);
-            }
-
             $persistido = $this->ordenModel->actualizarOrden((int)$ordenId, $datos);
-
-            logAction('TALLER', 'UPDATE_OS', "O.S. #{$ordenId} actualizada: " . implode(', ', array_keys($datos)));
-
-            return $this->jsonResponse([
-                'success' => true,
-                'mensaje' => 'Orden actualizada correctamente',
-                'data' => [
-                    'mecanico_id' => $persistido['mecanico_id'] ?? null,
-                    'fecha_entrega_estimada' => $persistido['fecha_entrega_estimada'] ?? null,
-                ]
-            ]);
-
+            return $this->jsonResponse(['success' => true, 'mensaje' => 'Orden actualizada correctamente', 'data' => $persistido]);
         } catch (Throwable $e) {
-            error_log('[actualizarOrden] Excepción: ' . $e->getMessage());
-            return $this->jsonResponse([
-                'success' => false,
-                'error' => $e->getMessage()
-            ], 400);
+            return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 400);
         }
     }
 
     public function contarActivas() {
         try {
             $db = new Database();
-            $db->query("SELECT COUNT(*) as total
-                        FROM table_ordenes_servicio
-                        WHERE estado NOT IN ('ENTREGADO', 'CANCELADO', 'ANULADO')");
+            $db->query("SELECT COUNT(*) as total FROM table_ordenes_servicio WHERE estado NOT IN ('ENTREGADO', 'CANCELADO', 'ANULADO')");
             $row = $db->single();
-            $total = (int)($row->total ?? 0);
-
-            return $this->jsonResponse([
-                'success' => true,
-                'total' => $total
-            ]);
+            return $this->jsonResponse(['success' => true, 'total' => (int)($row->total ?? 0)]);
         } catch (\Throwable $e) {
-            return $this->jsonResponse([
-                'success' => false,
-                'total' => 0,
-                'error' => $e->getMessage()
-            ], 500);
+            return $this->jsonResponse(['success' => false, 'total' => 0, 'error' => $e->getMessage()], 500);
         }
     }
 }

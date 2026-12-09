@@ -28,32 +28,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     <td class="px-8 py-5 font-mono text-sm font-bold text-slate-400 text-center">#${venta.id}</td>
                     <td class="px-8 py-5 text-base font-bold text-slate-600 uppercase text-center">${new Date(venta.fecha).toLocaleDateString('es-CO', { year: 'numeric', month: 'short', day: 'numeric' })}</td>
                     <td class="px-8 py-5">
-                        <div class="font-bold text-slate-700 uppercase flex items-center gap-2">
                         <div class="font-bold text-base text-slate-800 uppercase flex items-center gap-2 leading-tight">
                             ${venta.modelo_vehiculo || 'N/A'}
                             ${isCredit ? '<span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>' : ''}
                         </div>
-                        <div class="text-[10px] font-black ${venta.placa ? 'text-slate-400' : (venta.origen === 'CATALOGO' ? 'text-emerald-500' : 'text-blue-500')}">${venta.placa ? 'PLACA: ' + venta.placa : (venta.origen === 'CATALOGO' ? 'VENTA CATÁLOGO' : 'VENTA MOSTRADOR')}</div>
                         <div class="text-xs font-black ${venta.placa ? 'text-slate-500' : (venta.origen === 'CATALOGO' ? 'text-emerald-600' : 'text-blue-600')} uppercase tracking-tight">${venta.placa ? 'PLACA: ' + venta.placa : (venta.origen === 'CATALOGO' ? 'VENTA CATÁLOGO' : 'VENTA MOSTRADOR')}</div>
                     </td>
-                    <td class="px-8 py-5">${venta.cliente_nombre || 'Sin Cliente'}</td>
-                    <td class="px-8 py-5 font-bold text-navy-blue">${AppUtils.formatCurrency(venta.total)}</td>
                     <td class="px-8 py-5 text-base font-bold text-slate-700 uppercase">${venta.cliente_nombre || 'Sin Cliente'}</td>
                     <td class="px-8 py-5 font-black text-lg text-navy-blue">${AppUtils.formatCurrency(venta.total)}</td>
                     <td class="px-8 py-5 text-right">
-                        <button onclick="openSaleDetailModal(${venta.id})" class="p-2 bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-xl transition-all" title="Ver Detalles"><i data-lucide="eye" class="w-4 h-4"></i></button>
+                        <button type="button" onclick="openSaleDetailModal(${venta.id})" class="p-2 bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-xl transition-all" title="Ver Detalles"><i data-lucide="eye" class="w-4 h-4"></i></button>
                     </td>
                 </tr>`;
         }
     });
 
-    /**
-     * Abre un modal con los detalles de una venta específica.
-     * @param {number} ventaId ID de la venta a mostrar.
-     */
     window.openSaleDetailModal = async (ventaId) => {
         try {
-            // Llama al método detalle($id) en ControllerHistorial
             const res = await fetch(`${URLROOT}/historial/detalle/${ventaId}`);
             if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
             const venta = await res.json();
@@ -127,7 +118,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    ${venta.items.map(item => `
+                                    ${(venta.items || []).map(item => `
                                         <tr class="border-b border-slate-100 last:border-b-0">
                                             <td class="text-left p-1">${item.descripcion}</td>
                                             <td class="text-center p-1">${item.cantidad}</td>
@@ -166,7 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                         <div class="flex justify-between text-sm font-bold text-emerald-600">
                             <p>Total Abonado:</p>
-                            <p>${AppUtils.formatCurrency(parseFloat(venta.pago_efectivo) + parseFloat(venta.pago_transferencia))}</p>
+                            <p>${AppUtils.formatCurrency(parseFloat(venta.pago_efectivo || 0) + parseFloat(venta.pago_transferencia || 0))}</p>
                         </div>
                         <div class="flex justify-between text-lg font-black text-navy-blue">
                             <p>TOTAL:</p>
