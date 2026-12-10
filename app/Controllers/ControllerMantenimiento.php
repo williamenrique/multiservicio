@@ -2761,4 +2761,168 @@ class ControllerMantenimiento extends Controller {
         $bytes /= (1 << (10 * $pow));
         return round($bytes, $precision) . ' ' . $units[$pow];
     }
+
+        // =====================================================================
+    // GESTIÓN DE LICENCIAS
+    // =====================================================================
+
+    public function actionGetLicencia() {
+        $authError = $this->requireAdmin();
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        try {
+            $pdo = $this->pdo();
+            $stmt = $pdo->query("SELECT * FROM table_licencias ORDER BY id DESC LIMIT 1");
+            $licencia = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if ($licencia) {
+                // Decodificar payload para enviar datos limpios al frontend
+                $licencia['payload'] = json_decode($licencia['payload_json'], true);
+            }
+
+            return $this->jsonResponse(['success' => true, 'data' => $licencia]);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+        public function actionSubirLicencia() {
+        $input = $this->getRequestInput();
+        
+        // --- VALIDACIÓN DE SEGURIDAD (CSRF y Admin) ---
+        $authError = $this->requireAdmin();
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Token CSRF inválido o expirado.'], 403);
+        }
+
+        if (!isset($_FILES['archivo_lic']) || $_FILES['archivo_lic']['error'] !== UPLOAD_ERR_OK) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Error al subir el archivo.'], 400);
+        }
+
+        $file = $_FILES['archivo_lic']['tmp_name'];
+        
+        try {
+            $svc = new \App\Services\LicenseService();
+            $payload = $svc->verifyLicenseFile($file);
+
+            $db = $this->pdo();
+            
+            // 1. Validar Install ID (para renovaciones)
+            if ($payload['type'] === 'RENOVACION') {
+                $actual = $db->query("SELECT install_id FROM table_licencias WHERE tipo != 'TRIAL' ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+                if ($actual && $actual['install_id'] !== $payload['install_id']) {
+                    throw new \RuntimeException("El archivo de licencia no pertenece a esta instalación.");
+                }
+            }
+
+            // 2. VALIDACIÓN ANTIDUPLICADOS: Evitar reutilizar licencias viejas
+            $stmtMax = $db->query("SELECT MAX(renewal_counter) FROM table_licencias");
+            $maxCounter = (int)$stmtMax->fetchColumn();
+
+            if ((int)$payload['renewal_counter'] <= $maxCounter) {
+                throw new \RuntimeException("Esta licencia ya ha sido utilizada o es obsoleta. Genere una nueva licencia con el proveedor.");
+            }
+
+            // 3. Guardar en BD
+            $db->beginTransaction();
+            
+            // Marcar anteriores como REEMPLAZADAS
+            $db->exec("UPDATE table_licencias SET estado = 'REEMPLAZADA' WHERE estado = 'VIGENTE'");
+
+            $json = json_decode(file_get_contents($file), true);
+            $signature = $json['signature'];
+
+            $stmt = $db->prepare("INSERT INTO table_licencias 
+                (install_id, tipo, renewal_counter, payload_json, signature, fecha_inicio, fecha_vencimiento, estado, subida_por) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'VIGENTE', ?)");
+            
+            $stmt->execute([
+                $payload['install_id'],
+                $payload['type'],
+                $payload['renewal_counter'],
+                json_encode($payload, JSON_UNESCAPED_UNICODE),
+                $signature,
+                $payload['fecha_inicio'],
+                $payload['fecha_vencimiento'],
+                $_SESSION['user_id'] ?? null
+            ]);
+            
+            $db->commit();
+            
+            logAction('MANTENIMIENTO', 'LICENCIA_SUBIDA', 'Se ha instalado una nueva licencia: ' . $payload['type']);
+
+            return $this->jsonResponse([
+                'success' => true, 
+                'message' => '✅ Licencia instalada correctamente. Vence: ' . $payload['fecha_vencimiento']
+            ]);
+
+        } catch (\Throwable $e) {
+            if (isset($db) && $db->inTransaction()) $db->rollBack();
+            return $this->jsonResponse(['success' => false, 'message' => '❌ Error: ' . $e->getMessage()], 400);
+        }
+    }
+    public function actionGetTrialDays() {
+        $authError = $this->requireAdmin();
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        try {
+            $db = $this->pdo();
+            $stmt = $db->prepare("SELECT valor FROM table_system_flags WHERE clave = 'setup_fecha_instalacion' LIMIT 1");
+            $stmt->execute();
+            $fechaInstalacion = $stmt->fetchColumn();
+
+            if (!$fechaInstalacion) {
+                return $this->jsonResponse(['success' => false, 'message' => 'Fecha de instalación no encontrada.']);
+            }
+
+            $fechaInst = new DateTime($fechaInstalacion);
+            $fechaHoy = new DateTime(date('Y-m-d'));
+            $diasTranscurridos = $fechaInst->diff($fechaHoy)->days;
+            $diasRestantes = max(0, 30 - $diasTranscurridos);
+
+            return $this->jsonResponse([
+                'success' => true, 
+                'dias_restantes' => $diasRestantes,
+                'fecha_instalacion' => $fechaInstalacion
+            ]);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+    public function actionGenerarCertificado() {
+        // 1. Validar Admin (pero sin devolver JSON si falla, sino redirigir o mostrar error)
+        if (!isset($_SESSION['user_role_id']) || (int)$_SESSION['user_role_id'] !== 1) {
+            http_response_code(403);
+            die("Acceso denegado. Debe ser administrador.");
+        }
+
+        try {
+            $db = $this->pdo();
+            $stmt = $db->query("SELECT * FROM table_licencias WHERE estado = 'VIGENTE' ORDER BY id DESC LIMIT 1");
+            $licencia = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$licencia) {
+                http_response_code(404);
+                die("No hay ninguna licencia vigente para generar el certificado. Suba una licencia primero.");
+            }
+
+            $payload = json_decode($licencia['payload_json'], true);
+            $signature = $licencia['signature'];
+
+            // Cargar la vista con los datos
+            $data = [
+                'payload' => $payload,
+                'signature' => $signature,
+            ];
+
+            require APPROOT . '/Views/licencia/certificado.php';
+            exit;
+
+        } catch (Throwable $e) {
+            http_response_code(500);
+            die("Error al generar el certificado: " . $e->getMessage());
+        }
+    }
 }

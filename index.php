@@ -2,6 +2,7 @@
 /**
  * PUNTO DE ENTRADA ÚNICO (Front Controller)
  * v3.1 — Agregado MaintenanceGuard antes del router.
+ * v3.2 — Agregado LicenseGuard para validación de licencias.
  */
 
 // 1. Sesión y CSRF
@@ -86,14 +87,31 @@ try {
     $instalado = false;
 }
 
-if ($instalado && !$esRutaSetup && !$esRutaMantenimiento) {
-    $maintenanceResult = MaintenanceGuard::handle();
-    if ($maintenanceResult !== null) {
-        MaintenanceGuard::renderBlockedPage($maintenanceResult);
+// 7. MAINTENANCE GUARD
+// Si estamos en el panel de mantenimiento, IGNORAMOS el MaintenanceGuard
+// para que el admin siempre pueda entrar a subir la licencia o arreglar el sistema.
+if (!$esRutaMantenimiento) {
+    if ($instalado && !$esRutaSetup) {
+        $maintenanceResult = MaintenanceGuard::handle();
+        if ($maintenanceResult !== null) {
+            MaintenanceGuard::renderBlockedPage($maintenanceResult);
+        }
     }
 }
 
-// 8. Detección del modo Setup (redirecciones)
+// 8. LICENSE GUARD - Verificar licencia ANTES de que el sistema siga
+// (Se ejecuta solo si está instalado y no es la ruta de mantenimiento ni setup)
+if ($instalado && !$esRutaSetup && !$esRutaMantenimiento) {
+    try {
+        //\App\Middleware\LicenseGuard::check();
+        LicenseGuard::check();
+    } catch (Throwable $e) {
+        logSystemEvent('ERROR', 'LICENSE_GUARD', $e->getMessage());
+        // Si falla el guardián, no bloqueamos la app por completo, pero dejamos registro.
+    }
+}
+
+// 9. Detección del modo Setup (redirecciones)
 if (!$instalado && !$esRutaSetup) {
     header('Location: ' . URLROOT . '/setup');
     exit;
@@ -104,7 +122,7 @@ if ($instalado && $esRutaSetup) {
     exit;
 }
 
-// 9. Validación CSRF + Router
+// 10. Validación CSRF + Router
 try {
     if (in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT', 'DELETE'])) {
         $token = $_POST['csrf_token'] ?? null;

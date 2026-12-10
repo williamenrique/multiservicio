@@ -1,18 +1,18 @@
 ============================================
 ESTRUCTURA DE ARCHIVOS (RAÍZ DEL SISTEMA)
 ============================================
-Fecha: 2026-12-08 21:54:17
+Fecha: 2026-12-10 13:06:49
 Raíz: C:\xampp\htdocs\multiservicio
-Total Items: 281
+Total Items: 284
 Directorios: 64
-Archivos: 217
-Tamaño Total: 7.2 MB
+Archivos: 220
+Tamaño Total: 8.8 MB
 ============================================
 
 📁 app
   📁 Config
     📄 config.php (5.2 KB)
-    📄 routes.php (9.2 KB)
+    📄 routes.php (9.7 KB)
     📄 schema.sql (39.7 KB)
   📁 Controllers
     📄 ControllerAudit.php (1.7 KB)
@@ -20,7 +20,7 @@ Tamaño Total: 7.2 MB
     📄 ControllerCaja.php (491 B)
     📄 ControllerCatalogo.php (34.1 KB)
     📄 ControllerClientes.php (6.7 KB)
-    📄 ControllerConsultas.php (6.7 KB)
+    📄 ControllerConsultas.php (16.5 KB)
     📄 ControllerDashboard.php (6.2 KB)
     📄 ControllerDevoluciones.php (9 KB)
     📄 ControllerEmail.php (21.5 KB)
@@ -28,10 +28,10 @@ Tamaño Total: 7.2 MB
     📄 ControllerErrores.php (654 B)
     📄 ControllerFacturacion.php (36.8 KB)
     📄 ControllerFacturas.php (3.1 KB)
-    📄 ControllerGarantia.php (8.9 KB)
+    📄 ControllerGarantia.php (9.5 KB)
     📄 ControllerGastos.php (1.8 KB)
     📄 ControllerHistorial.php (1.8 KB)
-    📄 ControllerHistorial_vehiculos.php (4.2 KB)
+    📄 ControllerHistorial_vehiculos.php (4.3 KB)
     📄 ControllerInventario.php (23.9 KB)
     📄 ControllerMantenimiento.php (122.1 KB)
     📄 ControllerPerfil.php (4.9 KB)
@@ -42,10 +42,10 @@ Tamaño Total: 7.2 MB
     📄 ControllerReportes.php (12 KB)
     📄 ControllerSearch.php (5 KB)
     📄 ControllerSetup.php (20.6 KB)
-    📄 ControllerTaller.php (39.1 KB)
+    📄 ControllerTaller.php (36.8 KB)
     📄 ControllerVenta.php (4 KB)
   📁 Core
-    📄 App.php (5.1 KB)
+    📄 App.php (5.2 KB)
     📄 AppException.php (388 B)
     📄 Controller.php (3.1 KB)
     📄 Database.php (5.2 KB)
@@ -55,7 +55,7 @@ Tamaño Total: 7.2 MB
     📄 StockException.php (113 B)
     📄 Validator.php (11.4 KB)
   📁 Helpers
-    📄 helpers.php (10.7 KB)
+    📄 helpers.php (10.8 KB)
     📄 NotificationChecker.php (8.3 KB)
     📄 SetupHelper.php (2.5 KB)
   📁 Middleware
@@ -76,9 +76,9 @@ Tamaño Total: 7.2 MB
     📄 ModelGarantia.php (38.5 KB)
     📄 ModelGasto.php (3.7 KB)
     📄 ModelHistorial.php (5.1 KB)
-    📄 ModelHistorialVehiculos.php (23.6 KB)
+    📄 ModelHistorialVehiculos.php (24.4 KB)
     📄 ModelInventario.php (37.2 KB)
-    📄 ModelOrden.php (22.5 KB)
+    📄 ModelOrden.php (26.6 KB)
     📄 ModelPerfil.php (2.1 KB)
     📄 Modelpersonal.php (10.6 KB)
     📄 ModelPresupuesto.php (66.5 KB)
@@ -107,7 +107,7 @@ Tamaño Total: 7.2 MB
       📄 pedidos_procesados.php (6.1 KB)
       📄 ver_pedido.php (14 KB)
     📁 cliente
-      📄 index.php (10.6 KB)
+      📄 index.php (12.6 KB)
     📁 dashboard
       📄 index.php (10 KB)
     📁 devoluciones
@@ -143,13 +143,13 @@ Tamaño Total: 7.2 MB
       📄 index.php (19.9 KB)
     📁 facturas
       📄 index.php (6.4 KB)
-      📄 ver.php (33 KB)
+      📄 ver.php (33.4 KB)
     📁 garantia
-      📄 index.php (56.9 KB)
+      📄 index.php (64.5 KB)
     📁 gastos
       📄 index.php (5 KB)
     📁 historial_vehiculos
-      📄 index.php (62.2 KB)
+      📄 index.php (68.8 KB)
     📁 inc
       📄 footer.php (57 B)
       📄 header.php (19.5 KB)
@@ -194,7 +194,7 @@ Tamaño Total: 7.2 MB
         📄 confirmacion.php (12.6 KB)
         📄 detalle.php (13.2 KB)
         📄 index.php (20.8 KB)
-      📄 vehicle_history_qr.php (16.7 KB)
+      📄 vehicle_history_qr.php (21.4 KB)
     📁 recuperar
       📄 index.php (853 B)
     📁 reportes
@@ -202,8 +202,8 @@ Tamaño Total: 7.2 MB
     📁 setup
       📄 index.php (27 KB)
     📁 taller
-      📄 cerradas.php (17.4 KB)
-      📄 historial.php (17.8 KB)
+      📄 cerradas.php (26.2 KB)
+      📄 historial.php (20 KB)
       📄 index.php (24.6 KB)
       📄 nueva_orden.php (34.7 KB)
     📁 venta
@@ -211,9 +211,10 @@ Tamaño Total: 7.2 MB
 📁 assets
   📁 css
     📄 app-alert.css (7.6 KB)
-    📄 styles.css (12.5 KB)
-    📄 styles.min.css (5.8 KB)
+    📄 styles.min - copia.css (5.8 KB)
+    📄 styles.min.css (9.8 KB)
     📄 styles_catalogo.css (14.8 KB)
+    📄 stylesd.css (12.5 KB)
     📄 tailwind.min.css (70.2 KB)
   📁 img
     📄 default.png (941 B)
@@ -232,7 +233,7 @@ Tamaño Total: 7.2 MB
     📄 facturas.js (14.7 KB)
     📄 form-validation.js (6.4 KB)
     📄 gastos.js (7.2 KB)
-    📄 historial.js (12 KB)
+    📄 historial.js (11.3 KB)
     📄 inventario.js (34.7 KB)
     📄 login.js (5.1 KB)
     📄 perfil.js (2.2 KB)
@@ -240,7 +241,7 @@ Tamaño Total: 7.2 MB
     📄 polling.js (4.6 KB)
     📄 proveedores.js (47.4 KB)
     📄 recuperar.js (0 B)
-    📄 reportes.js (116.1 KB)
+    📄 reportes.js (115.2 KB)
     📄 taller_nueva_orden.js (26.9 KB)
     📄 utils.js (12 KB)
   📁 sound
@@ -267,7 +268,9 @@ Tamaño Total: 7.2 MB
       📁 backups
         📄 audit_2026-12-08__backup_20261208_155335_afb57b8d.log (1.2 MB)
         📄 audit_2026-12-08__backup_20261208_163924_23873c57.log (272.3 KB)
-      📄 audit_2026-12-08.log (138.4 KB)
+        📄 audit_2026-12-09__backup_20261209_164521_21409b70.log (1.2 MB)
+      📄 audit_2026-12-08.log (332.1 KB)
+      📄 audit_2026-12-09.log (124.2 KB)
       📄 monitor_history.json (3.4 KB)
     📁 perfiles
       📄 14607920_avatar_1796739358.png (64.6 KB)
@@ -275,7 +278,7 @@ Tamaño Total: 7.2 MB
     📁 tmp_pdf
 📁 doc
   📄 descripcion_interfaces_funcionalidad.txt (19.8 KB)
-  📄 ESTRUCTURA_MULTISERVICIO_3.0.txt (10.4 KB)
+  📄 ESTRUCTURA_MULTISERVICIO_3.0.txt (9.6 KB)
   📄 EVALUACION_SISTEMA.md (26.4 KB)
   📄 MANUAL_INSTALACION.txt (28.6 KB)
 📁 sql
@@ -289,4 +292,4 @@ Tamaño Total: 7.2 MB
   📄 input.css (566 B)
   📄 tailwind.config.js (604 B)
 📄 estructura.php (24.5 KB)
-📄 index.php (6.9 KB)
+📄 index.php (7 KB)

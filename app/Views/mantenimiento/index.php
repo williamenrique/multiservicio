@@ -311,21 +311,22 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                         <h1 class="text-3xl font-extrabold tracking-tight"><?php echo s($titulo); ?></h1>
                         <p class="text-mut text-sm mt-2">Inicia sesión para administrar el sistema</p>
                     </div>
-                    <form id="loginForm" class="relative z-10" action="<?php echo URLROOT; ?>/auth/login" method="POST">
-                        <input type="hidden" name="csrf_token" value="<?php echo s($csrfToken); ?>">
+                    <form id="formLogin" class="relative z-10" action="<?php echo URLROOT; ?>/auth/login" method="POST">
+                        <input type="hidden" name="csrf_token" id="csrf_token" value="<?php echo s($csrfToken); ?>">
+                        <input type="hidden" id="redirect_to" value="<?php echo URLROOT; ?>/mantenimiento">
                         <div class="login-input-group">
                             <i data-lucide="user" class="login-icon"></i>
-                            <input type="text" name="usuario" id="loginUsuario" required autocomplete="username"
+                            <input type="text" name="usuario" id="usuario" required autocomplete="username"
                                    class="login-input" placeholder=" ">
-                            <label for="loginUsuario" class="login-label">Usuario</label>
+                            <label for="usuario" class="login-label">Usuario</label>
                         </div>
                         <div class="login-input-group">
                             <i data-lucide="lock" class="login-icon"></i>
-                            <input type="password" name="password" id="loginPassword" required autocomplete="current-password"
+                            <input type="password" name="password" id="password" required autocomplete="current-password"
                                    class="login-input" placeholder=" ">
-                            <label for="loginPassword" class="login-label">Contraseña</label>
+                            <label for="password" class="login-label">Contraseña</label>
                         </div>
-                        <button type="submit" id="btnLoginSubmit"
+                        <button type="submit" id="btnSubmit"
                                 class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl uppercase text-sm flex items-center justify-center gap-2 transition-all shadow-lg hover:shadow-blue-500/30 transform hover:-translate-y-0.5 cursor-pointer mt-6">
                             <i data-lucide="log-in" class="w-5 h-5"></i> Acceder al Panel
                         </button>
@@ -385,6 +386,9 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                 </button>
                 <button type="button" class="tab-btn" data-tab="email" title="Atajo: Alt+7">
                     <i data-lucide="mail" class="w-4 h-4"></i> Correo
+                </button>
+                <button type="button" class="tab-btn" data-tab="licencia" title="Atajo: Alt+8">
+                    <i data-lucide="key" class="w-4 h-4"></i> Licencia
                 </button>
                 <button type="button" class="tab-btn" data-tab="files" title="Atajo: Alt+4">
                     <i data-lucide="folder-tree" class="w-4 h-4"></i> Archivos
@@ -889,6 +893,53 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
                     </div>
                 </div>
             </div>
+            
+            <!-- ============ TAB: LICENCIA DE USO ============ -->
+            <div class="tab-panel" data-panel="licencia">
+                <div class="panel-card p-6 mb-6">
+                    <div class="mb-5">
+                        <h2 class="text-sm font-bold uppercase tracking-wide flex items-center gap-2.5">
+                            <i data-lucide="shield-check" class="w-5 h-5 text-indigo-500"></i> Estado de la Licencia
+                        </h2>
+                        <p class="text-xs text-mut mt-1">Información de la licencia activa en el sistema.</p>
+                    </div>
+                    
+                    <div id="licencia-estado-container">
+                        <div class="flex items-center gap-3 text-mut">
+                            <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Cargando estado de la licencia...
+                        </div>
+                    </div>
+                    <!-- Agregar dentro de la TAB LICENCIA, debajo del form de subida -->
+                    <div class="mt-4 pt-4 border-t" style="border-color: var(--border-color);">
+                        <h3 class="text-sm font-bold uppercase tracking-wide flex items-center gap-2.5 mb-3">
+                            <i data-lucide="file-badge" class="w-5 h-5 text-blue-500"></i> Certificado Oficial
+                        </h3>
+                        <p class="text-xs text-mut mb-3">Descargue el certificado PDF para sus registros.</p>
+                        <a href="<?php echo URLROOT; ?>/mantenimiento/actionGenerarCertificado?print=1" 
+                        target="_blank"
+                        class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl uppercase text-xs transition shadow-sm">
+                            <i data-lucide="printer" class="w-4 h-4"></i> Imprimir Certificado
+                        </a>
+                    </div>
+                </div>
+
+                <div class="panel-card p-6">
+                    <h2 class="text-sm font-bold uppercase tracking-wide flex items-center gap-2.5 mb-4">
+                        <i data-lucide="upload-cloud" class="w-5 h-5 text-emerald-500"></i> Instalar Nueva Licencia
+                    </h2>
+                    <p class="text-xs text-mut mb-4">Sube el archivo <code>.lic</code> generado por el proveedor (Llave 1 para activación, Llave 2 para renovación).</p>
+                    
+                    <form id="form-licencia" enctype="multipart/form-data" class="flex flex-col sm:flex-row gap-3">
+                        <input type="hidden" name="csrf_token" value="<?php echo s($csrfToken); ?>">
+                        <input type="file" name="archivo_lic" id="archivo_lic" accept=".lic" required
+                            class="input-control px-3 py-2.5 text-sm flex-1 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                        <button type="submit" id="btn-subir-licencia"
+                                class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-2.5 rounded-xl uppercase text-xs inline-flex items-center justify-center gap-2 transition cursor-pointer shadow-sm">
+                            <i data-lucide="key" class="w-4 h-4"></i> Instalar Licencia
+                        </button>
+                    </form>
+                </div>
+            </div>
 
             <!-- ============ TAB: LOGS ============ -->
             <div class="tab-panel" data-panel="logs">
@@ -1030,6 +1081,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
     <script src="<?php echo URL_JS; ?>form-validation.js"></script>
     <script src="<?php echo URL_JS; ?>app-alert.js"></script>
     <script src="<?php echo URL_JS; ?>utils.js"></script>
+    <script src="<?php echo URL_JS; ?>login.js"></script>
     <script>
     const URLROOT = <?php echo json_encode(URLROOT, $jsonFlags); ?>;
     const PANEL_URL = <?php echo json_encode(URLROOT . '/mantenimiento', $jsonFlags); ?>;
@@ -1117,7 +1169,7 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
             if (e.altKey && !e.ctrlKey && !e.metaKey) {
                 const map = {
                     '1': 'dashboard', '2': 'mantenimiento', '3': 'database',
-                    '4': 'files', '5': 'logs', '6': 'tools', '7': 'email'
+                    '4': 'files', '5': 'logs', '6': 'tools', '7': 'email', '8': 'licencia'
                 };
                 if (map[e.key]) {
                     e.preventDefault();
@@ -1613,1524 +1665,151 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         notifyToast('Panel reiniciado: suiche apagado y fechas limpiadas.', 'success');
     }
 
-    /* ===================== TABLAS PROTEGIDAS, BACKUPS & GESTIÓN ===================== */
-    let loadedTables = [];
-    let protectedTableNames = [];
-
-    function renderBackupsTable(items) {
-        const tbody = document.getElementById('backupsTableBody');
-        if (!tbody) return;
-        if (!Array.isArray(items) || items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="py-5 px-4 text-center text-mut">No hay respaldos guardados en el servidor.</td></tr>';
-            return;
-        }
-        tbody.innerHTML = items.map(b => `
-            <tr class="border-b last:border-b-0 hover:bg-black/5" style="border-color: var(--border-color);">
-                <td class="py-3 px-4 font-mono whitespace-nowrap">${escapeHtml(b.created_at)}</td>
-                <td class="py-3 px-4 font-mono font-semibold break-all">${escapeHtml(b.file)}</td>
-                <td class="py-3 px-4 whitespace-nowrap"><span class="ext-chip btn-surface text-mut" style="margin:0">${escapeHtml(b.tipo)}</span></td>
-                <td class="py-3 px-4 font-mono whitespace-nowrap">${escapeHtml(b.size_human)}</td>
-                <td class="py-3 px-4 text-right whitespace-nowrap">
-                    <div class="inline-flex items-center gap-2">
-                        <button type="button" data-backup-action="restore" data-backup-file="${escapeAttribute(b.file)}"
-                                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase text-xs inline-flex items-center gap-1 cursor-pointer transition">
-                            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Restaurar
-                        </button>
-                        <button type="button" data-backup-action="delete" data-backup-file="${escapeAttribute(b.file)}"
-                                class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold uppercase text-xs inline-flex items-center gap-1 cursor-pointer transition">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Eliminar
-                        </button>
-                    </div>
-                </td>
-            </tr>
-        `).join('');
-        tbody.querySelectorAll('[data-backup-action]').forEach(button => {
-            button.addEventListener('click', () => {
-                const file = button.dataset.backupFile;
-                if (button.dataset.backupAction === 'restore') restoreServerBackup(file);
-                else if (button.dataset.backupAction === 'delete') deleteServerBackup(file);
-            });
-        });
-        if (window.lucide) lucide.createIcons();
-    }
-
-    async function loadBackupsList() {
-        const tbody = document.getElementById('backupsTableBody');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="py-5 px-4 text-center text-mut">Cargando respaldos...</td></tr>';
-        try {
-            const res = await fetch(`${URLROOT}/mantenimiento/actionListBackups?_t=${Date.now()}`, {
-                cache: 'no-store',
-                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-            });
-            const resp = await res.json();
-            if (resp.success) renderBackupsTable(resp.data || []);
-            else if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="py-5 px-4 text-center text-rose-500">${escapeHtml(resp.message || 'Error')}</td></tr>`;
-        } catch (e) {
-            if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="py-5 px-4 text-center text-rose-500">Error de conexión.</td></tr>';
-        }
-    }
-
-    async function createServerBackup() {
-        const selected = getSelectedTables();
-        const msg = selected.length > 0
-            ? `Se generará un respaldo en servidor con ${selected.length} tabla(s) seleccionada(s).`
-            : 'Se generará un respaldo completo en servidor de todas las tablas de la base de datos.';
-        const ok = await openConfirmModal('¿Crear respaldo en servidor?', msg, 'Crear Backup');
-        if (!ok) return;
-
-        setLoading(true, 'Generando respaldo...');
-        try {
-            const res = await fetch(`${URLROOT}/mantenimiento/actionCreateServerBackup`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ tables: selected.length > 0 ? selected : null, csrf_token: CSRF_TOKEN })
-            });
-            const resp = await res.json();
-            setLoading(false);
-            notifyToast(resp.message || 'Respaldo creado', resp.success ? 'success' : 'error');
-            if (resp.success) {
-                loadBackupsList();
-                fetchMonitor();
-            }
-        } catch (e) {
-            setLoading(false);
-            notifyToast('Error al crear respaldo', 'error');
-        }
-    }
-
-    async function restoreServerBackup(fileName) {
-        const ok = await openConfirmModal(
-            '¿Restaurar este respaldo y reemplazar datos actuales?',
-            `Se sobrescribirán las tablas con "${fileName}". Las llaves foráneas se desactivarán temporalmente durante la carga y se creará un pre-respaldo automático antes de empezar.`,
-            'Sí, restaurar'
-        );
-        if (!ok) return;
-
-        setLoading(true, 'Restaurando base de datos...');
-        try {
-            const res = await fetch(`${URLROOT}/mantenimiento/actionRestoreBackup`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ file: fileName, csrf_token: CSRF_TOKEN })
-            });
-            const resp = await res.json();
-            setLoading(false);
-            notifyToast(resp.message || 'Restauración completada', resp.success ? 'success' : 'error');
-            if (resp.success) {
-                loadBackupsList();
-                loadProtectedTablesStatus();
-                if (loadedTables.length) loadDatabaseTables();
-                fetchMonitor();
-            }
-        } catch (e) {
-            setLoading(false);
-            notifyToast('Error al restaurar respaldo', 'error');
-        }
-    }
-
-    async function deleteServerBackup(fileName) {
-        const ok = await openConfirmModal(
-            '¿Eliminar respaldo?',
-            `Se eliminará permanentemente "${fileName}" del servidor.`,
-            'Sí, eliminar'
-        );
-        if (!ok) return;
-
-        setLoading(true, 'Eliminando respaldo...');
-        try {
-            const res = await fetch(`${URLROOT}/mantenimiento/actionDeleteBackup`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ file: fileName, csrf_token: CSRF_TOKEN })
-            });
-            const resp = await res.json();
-            setLoading(false);
-            notifyToast(resp.message || 'Respaldo eliminado', resp.success ? 'success' : 'error');
-            if (resp.success) {
-                loadBackupsList();
-                fetchMonitor();
-            }
-        } catch (e) {
-            setLoading(false);
-            notifyToast('Error al eliminar respaldo', 'error');
-        }
-    }
-
-    function renderProtectedTablesCards(items) {
-        const container = document.getElementById('protectedTablesContainer');
+    /* ===================== LICENCIA ===================== */
+    function cargarEstadoLicencia() {
+        const container = document.getElementById('licencia-estado-container');
         if (!container) return;
-        if (!Array.isArray(items) || items.length === 0) {
-            container.innerHTML = '<div class="col-span-full text-sm text-mut py-4">No hay tablas protegidas configuradas.</div>'; return;
-        }
-        container.innerHTML = items.map(item => {
-            const ok = Boolean(item.exists);
-            const statusBadge = ok
-                ? '<span class="status-badge bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">Activa</span>'
-                : '<span class="status-badge bg-rose-500/15 text-rose-500 border border-rose-500/30">No encontrada</span>';
-            const borderClass = ok ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-rose-500/30 bg-rose-500/5';
-            return `<div class="border ${borderClass} rounded-xl p-4">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="min-w-0"><div class="font-mono text-sm font-bold truncate">${escapeHtml(item.table)}</div>
-                    <p class="text-xs text-sec mt-0.5">${escapeHtml(item.description || '')}</p></div>
-                    ${statusBadge}
-                </div>
-                <div class="flex items-center gap-5 text-xs text-mut pt-2.5 mt-2.5 border-t" style="border-color: var(--border-color);">
-                    <span><strong>Filas:</strong> ${Number(item.rows ?? 0)}</span>
-                    <span><strong>Motor:</strong> ${escapeHtml(item.engine || 'N/A')}</span>
-                    <span><strong>Tamaño:</strong> ${Number(item.size_kb ?? 0)} KB</span>
-                </div>
-            </div>`;
-        }).join('');
-    }
 
-    async function loadProtectedTablesStatus() {
-        const container = document.getElementById('protectedTablesContainer');
-        if (container) container.innerHTML = '<div class="col-span-full text-sm text-mut py-4 text-center">Verificando...</div>';
-        try {
-            const res = await fetch(`${URLROOT}/mantenimiento/actionProtectedTablesStatus?_t=${Date.now()}`, {
-                cache: 'no-store',
-                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-            });
-            const resp = await res.json();
-            if (resp.success && Array.isArray(resp.data)) {
-                protectedTableNames = resp.data.map(i => i.table);
-                renderProtectedTablesCards(resp.data);
-            } else if (container) {
-                container.innerHTML = `<div class="col-span-full text-sm text-rose-500 py-4">${escapeHtml(resp.message || 'No se pudo obtener el estado.')}</div>`;
-            }
-        } catch (e) { if (container) container.innerHTML = '<div class="col-span-full text-sm text-rose-500 py-4">Error de conexión.</div>'; }
-    }
-
-    function loadDatabaseTables() {
-        const list = document.getElementById('tablesList');
-        if (list) list.innerHTML = '<div class="py-4 text-center text-mut">Cargando tablas...</div>';
-        fetch(`${URLROOT}/mantenimiento/actionGetTables`, {
-            method: 'GET',
-            headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-        })
-        .then(res => res.json())
-        .then(resp => {
-            if (resp.success && Array.isArray(resp.data)) {
-                loadedTables = resp.data;
-                if (Array.isArray(resp.protected_tables)) protectedTableNames = resp.protected_tables;
-                if (Array.isArray(resp.protected_status)) renderProtectedTablesCards(resp.protected_status);
-                renderTablesList();
-            } else {
-                notifyToast(resp.message || 'No se pudieron obtener las tablas.', 'warning');
-            }
-        })
-        .catch(() => notifyToast('No se pudo conectar con el servidor.', 'error'));
-    }
-
-    function renderTablesList() {
-        const $list = document.getElementById('tablesList');
-        if (!$list) return;
-        const query = (document.getElementById('tableSearchInput')?.value || '').trim().toLowerCase();
-        const filtered = loadedTables.filter(t => !query || t.toLowerCase().includes(query));
-        if (filtered.length === 0) {
-            $list.innerHTML = '<div class="py-4 text-center text-mut">No hay tablas que coincidan.</div>';
-            const bar = document.getElementById('selectBar'); if (bar) { bar.classList.add('hidden'); bar.classList.remove('flex'); }
-            return;
-        }
-        $list.innerHTML = filtered.map(t => {
-            const isProtected = protectedTableNames.includes(t);
-            return `<div class="flex items-center justify-between gap-3 px-3 py-2.5 border-b last:border-b-0" style="border-color: var(--border-color);">
-                <label class="flex items-center gap-3 cursor-pointer min-w-0">
-                    <input type="checkbox" class="table-check cursor-pointer shrink-0 w-4 h-4" value="${escapeHtml(t)}">
-                    <span class="font-mono font-medium truncate text-xs">${escapeHtml(t)}</span>
-                </label>
-                ${isProtected
-                    ? '<span class="status-badge bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">Protegida</span>'
-                    : '<span class="status-badge surface-box text-mut">Normal</span>'}
-            </div>`;
-        }).join('');
-        const bar = document.getElementById('selectBar'); if (bar) { bar.classList.remove('hidden'); bar.classList.add('flex'); }
-    }
-
-    function getSelectedTables() { return Array.from(document.querySelectorAll('.table-check:checked')).map(cb => cb.value); }
-
-    function submitSqlDownload(url, fields) {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = url;
-        form.style.display = 'none';
-        const allFields = { ...fields, csrf_token: CSRF_TOKEN };
-        Object.entries(allFields).forEach(([k, v]) => {
-            const input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = k;
-            input.value = String(v);
-            form.appendChild(input);
-        });
-        document.body.appendChild(form);
-        form.submit();
-        form.remove();
-    }
-
-    function downloadFullBackup() {
-        openConfirmModal('¿Descargar respaldo completo (.sql)?', 'Se exportará estructura y datos de todas las tablas.', 'Descargar .sql')
-        .then(confirmed => {
-            if (!confirmed) return;
-            notifyToast('Generando descarga .sql...', 'info');
-            submitSqlDownload(`${URLROOT}/mantenimiento/actionFullBackup`, {});
-        });
-    }
-
-    function exportTables(withData) {
-        const selected = getSelectedTables();
-        if (selected.length === 0) { notifyToast('Selecciona al menos una tabla.', 'info'); return; }
-        submitSqlDownload(`${URLROOT}/mantenimiento/actionExportTables`, {
-            tables: JSON.stringify(selected),
-            withData: withData ? '1' : '0'
-        });
-    }
-
-    function analyzeSelectedTables() {
-        const selected = getSelectedTables();
-        if (selected.length === 0) { notifyToast('Selecciona al menos una tabla.', 'info'); return; }
-        setLoading(true, 'Analizando tablas...');
-        fetch(`${URLROOT}/mantenimiento/actionAnalyzeTables`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-            body: JSON.stringify({ tables: selected, csrf_token: CSRF_TOKEN })
-        }).then(res => res.json()).then(resp => {
-            setLoading(false);
-            notifyToast(resp.message || 'Análisis completado', resp.success ? 'success' : 'error');
-        }).catch(() => { setLoading(false); notifyToast('No se pudieron analizar.', 'error'); });
-    }
-
-    function optimizeSelectedTables() {
-        const selected = getSelectedTables();
-        if (selected.length === 0) { notifyToast('Selecciona al menos una tabla.', 'info'); return; }
-        setLoading(true, 'Optimizando tablas...');
-        fetch(`${URLROOT}/mantenimiento/actionOptimizeTables`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-            body: JSON.stringify({ tables: selected, csrf_token: CSRF_TOKEN })
-        }).then(res => res.json()).then(resp => {
-            setLoading(false); notifyToast(resp.message, resp.success ? 'success' : 'error');
-            if (resp.success) loadProtectedTablesStatus();
-        }).catch(() => { setLoading(false); notifyToast('No se pudieron optimizar.', 'error'); });
-    }
-
-    function deleteTablesSubmit() {
-        const selected = getSelectedTables();
-        if (selected.length === 0) { notifyToast('Selecciona al menos una tabla.', 'info'); return; }
-        openConfirmModal('¿Eliminar tablas seleccionadas?', 'Las protegidas serán omitidas automáticamente.', 'Sí, eliminar')
-        .then(confirmed => {
-            if (!confirmed) return;
-            setLoading(true, 'Eliminando...');
-            fetch(`${URLROOT}/mantenimiento/actionDeleteTables`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ tables: selected, csrf_token: CSRF_TOKEN })
-            }).then(res => res.json()).then(resp => {
-                setLoading(false); notifyToast(resp.message, resp.success ? 'success' : 'error');
-                if (resp.success) { loadDatabaseTables(); loadProtectedTablesStatus(); }
-            }).catch(() => { setLoading(false); notifyToast('No se pudo completar.', 'error'); });
-        });
-    }
-
-    /* ===================== EXPLORADOR & EDITOR DE ARCHIVOS ===================== */
-    let currentPath = "";
-    let currentNodes = [];
-    let dirCache = {};
-    let editingFilePath = null;
-
-    function updateBreadcrumb(path) {
-        const $bc = document.getElementById('breadcrumb');
-        $bc.innerHTML = '';
-        const $home = document.createElement('a');
-        $home.href = '#'; $home.dataset.path = '';
-        $home.textContent = 'Raíz del proyecto';
-        $home.className = 'text-blue-500 hover:underline cursor-pointer font-semibold mx-0.5';
-        $home.onclick = function(e) { e.preventDefault(); navigateTo(''); };
-        $bc.appendChild($home);
-        if (path) {
-            const parts = path.split('/');
-            let acc = '';
-            parts.forEach(function(p) {
-                acc = acc ? acc + '/' + p : p;
-                const sep = document.createElement('span');
-                sep.className = 'text-mut mx-1'; sep.textContent = '/';
-                $bc.appendChild(sep);
-                const $a = document.createElement('a');
-                $a.href = '#'; $a.dataset.path = acc; $a.textContent = p;
-                $a.className = 'text-blue-500 hover:underline cursor-pointer mx-0.5';
-                $a.onclick = function(e) { e.preventDefault(); navigateTo(acc); };
-                $bc.appendChild($a);
-            });
-        }
-    }
-
-    function navigateTo(relPath) {
-        currentPath = relPath || '';
-        updateBreadcrumb(currentPath);
-        loadDir(currentPath);
-    }
-
-    function loadDir(relPath) {
-        const $explorer = document.getElementById('fileExplorer');
-        $explorer.innerHTML = '<div class="py-5 text-center text-mut text-sm">Cargando directorio...</div>';
-        fetch(`${URLROOT}/mantenimiento/actionList?path=${encodeURIComponent(relPath)}`, {
-            headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-        })
-        .then(res => res.json())
-        .then(resp => {
-            if (resp.success && Array.isArray(resp.data)) {
-                currentNodes = resp.data;
-                dirCache[relPath || ''] = resp.data;
-                renderTree(currentNodes, $explorer);
-            } else {
-                $explorer.innerHTML = '';
-                notifyToast(resp.message || 'No se pudo listar.', 'warning');
-            }
-        })
-        .catch(() => { $explorer.innerHTML = ''; notifyToast('No se pudo cargar el directorio.', 'error'); });
-    }
-
-    function renderTree(nodes, $container) {
-        $container.innerHTML = '';
-        if (!nodes || nodes.length === 0) {
-            $container.innerHTML = '<div class="py-7 text-center text-mut text-sm">Esta carpeta está vacía.</div>';
-            return;
-        }
-        const fragment = document.createDocumentFragment();
-        nodes.forEach(function(node, idx) {
-            const row = createTreeRow(node);
-            row.style.animationDelay = `${Math.min(idx * 12, 120)}ms`;
-            fragment.appendChild(row);
-        });
-        $container.appendChild(fragment);
-        if (window.lucide) lucide.createIcons();
-    }
-
-    function getFileIcon(filename) {
-        const ext = filename.split('.').pop().toLowerCase();
-        const iconMap = {
-            php: { icon: 'file-code', color: 'text-indigo-500' },
-            js: { icon: 'file-code-2', color: 'text-amber-500' },
-            html: { icon: 'file-code-2', color: 'text-orange-500' },
-            css: { icon: 'file-code-2', color: 'text-blue-500' },
-            json: { icon: 'file-json', color: 'text-yellow-500' },
-            sql: { icon: 'database', color: 'text-purple-500' },
-            txt: { icon: 'file-text', color: 'text-slate-400' },
-            md: { icon: 'file-text', color: 'text-slate-400' },
-            pdf: { icon: 'file-text', color: 'text-rose-500' },
-            jpg: { icon: 'image', color: 'text-emerald-500' },
-            jpeg: { icon: 'image', color: 'text-emerald-500' },
-            png: { icon: 'image', color: 'text-emerald-500' },
-            svg: { icon: 'image', color: 'text-emerald-500' },
-            default: { icon: 'file', color: 'text-slate-400' }
-        };
-        return iconMap[ext] || iconMap.default;
-    }
-
-    function openFileModal(node) {
-        setLoading(true, 'Cargando archivo...');
-        fetch(`${URLROOT}/mantenimiento/actionReadFile?path=${encodeURIComponent(node.path)}`, {
-            headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-        })
-        .then(r => r.json())
-        .then(resp => {
-            setLoading(false);
-            if (!resp.success || !resp.data) {
-                notifyToast(resp.message || 'No se puede abrir el archivo', 'warning');
-                return;
-            }
-            const d = resp.data;
-            editingFilePath = d.editable ? d.path : null;
-            document.getElementById('fileEditorTitle').textContent = d.name;
-            document.getElementById('fileEditorMeta').textContent =
-                `${d.path} · ${d.size_human} · ${d.editable ? 'Editable (con respaldo automático)' : 'Solo lectura'}`;
-            const ta = document.getElementById('fileEditorTextarea');
-            ta.value = d.content ?? '';
-            ta.readOnly = !d.editable;
-            document.getElementById('btnSaveFileEditor').classList.toggle('hidden', !d.editable);
-            const modal = document.getElementById('fileEditorModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            if (window.lucide) lucide.createIcons();
-        })
-        .catch(() => { setLoading(false); notifyToast('Error al leer el archivo', 'error'); });
-    }
-
-    function saveEditedFile() {
-        if (!editingFilePath) return;
-        const content = document.getElementById('fileEditorTextarea').value;
-        setLoading(true, 'Guardando...');
-        fetch(`${URLROOT}/mantenimiento/actionSaveFile`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-            body: JSON.stringify({ path: editingFilePath, content, csrf_token: CSRF_TOKEN })
-        })
-        .then(r => r.json())
-        .then(resp => {
-            setLoading(false);
-            notifyToast(resp.message || 'Guardado', resp.success ? 'success' : 'error');
-            if (resp.success) {
-                document.getElementById('fileEditorModal').classList.add('hidden');
-                document.getElementById('fileEditorModal').classList.remove('flex');
-                loadDir(currentPath);
-            }
-        })
-        .catch(() => { setLoading(false); notifyToast('Error al guardar archivo', 'error'); });
-    }
-
-    function createTreeRow(node) {
-        const wrapper = document.createElement('div');
-        wrapper.style.animation = 'fadeSlideIn .18s ease both';
-
-        const row = document.createElement('div');
-        row.className = 'file-tree-row';
-        row.style.borderBottom = '1px solid var(--border-color)';
-
-        const iconSpan = document.createElement('span');
-        iconSpan.className = 'w-5 text-center shrink-0 flex items-center justify-center';
-
-        if (node.type === 'folder') {
-            iconSpan.innerHTML = '<i data-lucide="chevron-right" class="w-4 h-4 text-mut folder-icon"></i>';
-        } else {
-            const fileIcon = getFileIcon(node.name);
-            iconSpan.innerHTML = `<i data-lucide="${fileIcon.icon}" class="w-4 h-4 ${fileIcon.color}"></i>`;
-        }
-
-        const nameSpan = document.createElement('span');
-        nameSpan.className = 'flex-1 break-all flex items-center flex-wrap gap-2 text-sm';
-        const label = document.createElement('span');
-        label.textContent = node.name;
-        if (node.type === 'folder') label.classList.add('font-semibold');
-        nameSpan.appendChild(label);
-
-        if (node.type === 'file') {
-            const ext = node.name.split('.').pop().toLowerCase();
-            const extBadge = document.createElement('span');
-            extBadge.className = 'ext-chip btn-surface text-mut';
-            extBadge.textContent = ext;
-            nameSpan.appendChild(extBadge);
-        }
-
-        const actions = document.createElement('span');
-        actions.className = 'actions flex items-center gap-2 ml-2 shrink-0';
-
-        if (node.protected) {
-            const badge = document.createElement('span');
-            badge.className = 'status-badge bg-rose-500/15 text-rose-500 border border-rose-500/30';
-            badge.textContent = 'Protegido';
-            badge.style.fontSize = '.65rem';
-            badge.style.padding = '.2rem .6rem';
-            badge.style.margin = '0';
-            actions.appendChild(badge);
-        } else {
-            if (node.type === 'file' && node.editable) {
-                const editBtn = document.createElement('button');
-                editBtn.type = 'button';
-                editBtn.className = 'px-2.5 py-1 text-xs rounded-md bg-blue-500/15 text-blue-500 hover:bg-blue-500/25 font-semibold cursor-pointer transition';
-                editBtn.textContent = 'Editar';
-                editBtn.onclick = (e) => { e.stopPropagation(); openFileModal(node); };
-                actions.appendChild(editBtn);
-            }
-            const renameBtn = document.createElement('button');
-            renameBtn.type = 'button';
-            renameBtn.className = 'px-2.5 py-1 text-xs rounded-md bg-amber-500/15 text-amber-500 hover:bg-amber-500/25 font-semibold cursor-pointer transition';
-            renameBtn.textContent = 'Renombrar';
-            renameBtn.onclick = (e) => { e.stopPropagation(); handleRename(node); };
-            const delBtn = document.createElement('button');
-            delBtn.type = 'button';
-            delBtn.className = 'px-2.5 py-1 text-xs rounded-md bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 font-semibold cursor-pointer transition';
-            delBtn.textContent = 'Eliminar';
-            delBtn.onclick = (e) => { e.stopPropagation(); handleDelete(node); };
-            actions.append(renameBtn, delBtn);
-        }
-
-        row.appendChild(iconSpan);
-        row.appendChild(nameSpan);
-        row.appendChild(actions);
-
-        if (node.type === 'file') {
-            row.addEventListener('click', (e) => {
-                if (e.target.closest('.actions')) return;
-                openFileModal(node);
-            });
-        }
-
-        wrapper.appendChild(row);
-
-        if (node.type === 'folder') {
-            const childrenContainer = document.createElement('div');
-            childrenContainer.className = 'file-tree-children';
-            childrenContainer.style.marginLeft = '1.1rem';
-            const inner = document.createElement('div');
-            inner.className = 'file-tree-children-inner';
-            childrenContainer.appendChild(inner);
-            wrapper.appendChild(childrenContainer);
-
-            row.addEventListener('click', (e) => {
-                if (e.target.closest('.actions')) return;
-                const isOpen = childrenContainer.classList.contains('open');
-                if (isOpen) {
-                    childrenContainer.classList.remove('open');
-                    row.classList.remove('open');
-                } else {
-                    childrenContainer.classList.add('open');
-                    row.classList.add('open');
-                    if (!inner.dataset.loaded) {
-                        inner.innerHTML = '<div class="text-xs text-mut py-1.5 px-3">Cargando...</div>';
-                        fetch(`${URLROOT}/mantenimiento/actionList?path=${encodeURIComponent(node.path)}`, {
-                            headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-                        })
-                        .then(r => r.json())
-                        .then(resp => {
-                            if (resp.success && Array.isArray(resp.data)) {
-                                inner.innerHTML = '';
-                                dirCache[node.path] = resp.data;
-                                resp.data.forEach(child => {
-                                    inner.appendChild(createTreeRow(child));
-                                });
-                                inner.dataset.loaded = '1';
-                                if (window.lucide) lucide.createIcons();
-                            } else {
-                                inner.innerHTML = '<div class="text-xs text-rose-500 py-1.5 px-3">Error al cargar</div>';
-                            }
-                        })
-                        .catch(() => { inner.innerHTML = '<div class="text-xs text-rose-500 py-1.5 px-3">Error de conexión</div>'; });
-                    }
-                }
-            });
-        }
-
-        return wrapper;
-    }
-
-    function handleDelete(node) {
-        openConfirmModal(
-            '¿Eliminar ' + (node.type === 'folder' ? 'carpeta' : 'archivo') + '?',
-            node.path, 'Sí, eliminar'
-        ).then(function(confirmed) {
-            if (!confirmed) return;
-            const endpoint = node.type === 'folder' ? 'actionDeleteDirectory' : 'actionDeleteFile';
-            setLoading(true, 'Eliminando...');
-            fetch(`${URLROOT}/mantenimiento/${endpoint}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ path: node.path, csrf_token: CSRF_TOKEN })
-            })
+        fetch(`${URLROOT}/mantenimiento/actionGetLicencia?_t=${Date.now()}`)
             .then(res => res.json())
-            .then(resp => {
-                setLoading(false);
-                notifyToast(resp.message, resp.success ? 'success' : 'error');
-                if (resp.success) loadDir(currentPath);
-            }).catch(() => { setLoading(false); notifyToast('No se pudo completar.', 'error'); });
-        });
-    }
+            .then(data => {
+                if (data.success && data.data) {
+                    const lic = data.data;
+                    const p = lic.payload;
+                    const hoy = new Date();
+                    const vence = new Date(lic.fecha_vencimiento);
+                    const diasRestantes = Math.ceil((vence - hoy) / (1000 * 60 * 60 * 24));
+                    
+                    let badgeClass = 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20';
+                    if (diasRestantes <= 0) badgeClass = 'bg-red-500/10 text-red-500 border border-red-500/20';
+                    else if (diasRestantes <= 30) badgeClass = 'bg-yellow-500/10 text-yellow-500 border border-yellow-500/20';
 
-    async function handleRename(node) {
-        const { value: newName } = await AppAlert.fire({
-            title: 'Renombrar elemento',
-            text: 'Escribe el nuevo nombre para "' + node.name + '".',
-            input: 'text',
-            inputValue: node.name,
-            showCancelButton: true,
-            confirmButtonText: 'Continuar',
-            cancelButtonText: 'Cancelar'
-        });
-        if (!newName) return;
-        const cleanName = newName.trim();
-        if (!cleanName || cleanName === node.name) return;
-        if (/[\\/]/.test(cleanName)) { notifyToast('El nombre no puede contener barras', 'error'); return; }
-        openConfirmModal('Confirmar renombrado', `¿Renombrar "${node.name}" a "${cleanName}"?`, 'Renombrar')
-        .then(function(confirmed) {
-            if (!confirmed) return;
-            setLoading(true, 'Renombrando...');
-            fetch(`${URLROOT}/mantenimiento/actionRename`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ oldPath: node.path, newName: cleanName, csrf_token: CSRF_TOKEN })
+                    container.innerHTML = `
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <span class="block text-xs font-bold text-sec uppercase mb-1">Empresa</span>
+                                <p class="font-medium">${p.razon_social || 'N/A'}</p>
+                            </div>
+                            <div>
+                                <span class="block text-xs font-bold text-sec uppercase mb-1">RIF</span>
+                                <p class="font-medium">${p.rif || 'N/A'}</p>
+                            </div>
+                            <div>
+                                <span class="block text-xs font-bold text-sec uppercase mb-1">Tipo de Licencia</span>
+                                <p class="font-medium"><span class="px-2 py-0.5 rounded text-xs font-bold bg-blue-500/10 text-blue-500 border border-blue-500/20">${lic.tipo}</span></p>
+                            </div>
+                            <div>
+                                <span class="block text-xs font-bold text-sec uppercase mb-1">Fecha de Vencimiento</span>
+                                <p class="font-medium">
+                                    <span class="px-2 py-0.5 rounded text-xs font-bold ${badgeClass}">
+                                        ${lic.fecha_vencimiento} (${diasRestantes} días)
+                                    </span>
+                                </p>
+                            </div>
+                            <div class="md:col-span-2">
+                                <span class="block text-xs font-bold text-sec uppercase mb-1">Install ID</span>
+                                <p class="font-mono text-xs text-mut bg-black/20 p-2 rounded">${lic.install_id}</p>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    container.innerHTML = `
+                        <div class="flex items-center gap-3 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-xl text-yellow-500">
+                            <i data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i>
+                            <div>
+                                <strong class="block text-sm">Modo Trial Activo</strong>
+                                <span class="text-xs">No se ha detectado ninguna licencia oficial. El sistema expirará en 30 días.</span>
+                            </div>
+                        </div>
+                    `;
+                }
+                if (window.lucide) lucide.createIcons();
             })
-            .then(res => res.json())
-            .then(resp => {
-                setLoading(false);
-                notifyToast(resp.message, resp.success ? 'success' : 'error');
-                if (resp.success) loadDir(currentPath);
-            }).catch(() => { setLoading(false); notifyToast('No se pudo completar.', 'error'); });
-        });
-    }
-
-    /* ===================== LOGS ===================== */
-    let currentLogPath = null;
-    let rawLogLines = [];
-    let renderedLogEntries = [];
-    let logInterval = null;
-
-    function loadLogsList() {
-        const sel = document.getElementById('logFileSelect');
-        if (!sel) return;
-        fetch(`${URLROOT}/mantenimiento/actionListLogs`, {
-            headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-        })
-        .then(r => r.json())
-        .then(resp => {
-            if (!resp.success || !Array.isArray(resp.data)) return;
-            const prev = sel.value;
-            sel.innerHTML = '<option value="">Archivo más reciente</option>' + resp.data.map(f =>
-                `<option value="${escapeHtml(f.path)}">${escapeHtml(f.name)} (${escapeHtml(f.size_human)})</option>`
-            ).join('');
-            if (prev && Array.from(sel.options).some(o => o.value === prev)) {
-                sel.value = prev;
-            }
-        })
-        .catch(() => {});
-    }
-
-    function loadLogBackups() {
-        const list = document.getElementById('logBackupList');
-        if (!list) return;
-        list.innerHTML = '<p class="text-mut text-center py-6 text-sm">Cargando respaldos...</p>';
-
-        fetch(`${URLROOT}/mantenimiento/actionListLogBackups`, {
-            headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-        })
-        .then(res => {
-            if (!res.ok) throw new Error('No se pudieron cargar los respaldos.');
-            return res.json();
-        })
-        .then(resp => {
-            if (!resp.success || !Array.isArray(resp.data)) {
-                throw new Error(resp.message || 'No se pudieron cargar los respaldos.');
-            }
-            if (!resp.data.length) {
-                list.innerHTML = '<p class="text-mut text-center py-6 text-sm">No hay respaldos guardados.</p>';
-                return;
-            }
-            list.innerHTML = resp.data.map(backup => `
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border-b last:border-b-0" style="border-color: var(--border-color);">
-                    <div class="min-w-0">
-                        <p class="text-xs font-semibold text-sec break-all font-mono">${escapeHtml(backup.name)}</p>
-                        <p class="mt-1 text-xs text-mut">${escapeHtml(backup.modified)} · ${escapeHtml(backup.size_human)}</p>
-                    </div>
-                    <div class="flex flex-wrap shrink-0 gap-2">
-                        <button type="button" data-log-backup-action="preview" data-backup-file="${escapeHtml(backup.name)}"
-                                class="btn-surface font-bold px-3 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer">
-                            <i data-lucide="eye" class="w-4 h-4"></i> Vista previa
-                        </button>
-                        <button type="button" data-log-backup-action="download" data-backup-file="${escapeHtml(backup.name)}"
-                                class="btn-surface font-bold px-3 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer">
-                            <i data-lucide="download" class="w-4 h-4"></i> Descargar
-                        </button>
-                        <button type="button" data-log-backup-action="delete" data-backup-file="${escapeHtml(backup.name)}"
-                                class="bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-2 rounded-lg uppercase text-xs inline-flex items-center gap-1.5 transition cursor-pointer">
-                            <i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar
-                        </button>
-                    </div>
-                </div>
-            `).join('');
-            if (window.lucide) lucide.createIcons();
-        })
-        .catch(error => {
-            list.innerHTML = `<p class="text-rose-500 text-center py-6 text-sm">${escapeHtml(error.message || 'No se pudieron cargar los respaldos.')}</p>`;
-        });
-    }
-
-    function previewLogBackup(filename) {
-        const path = `assets/uploads/logs/backups/${filename}`;
-        setLoading(true, 'Cargando vista previa...');
-        fetch(`${URLROOT}/mantenimiento/actionReadFile?path=${encodeURIComponent(path)}`, {
-            headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-        })
-        .then(response => response.json())
-        .then(result => {
-            setLoading(false);
-            if (!result.success || !result.data) {
-                notifyToast(result.message || 'No se pudo abrir la vista previa.', 'warning');
-                return;
-            }
-
-            const backup = result.data;
-            editingFilePath = null;
-            document.getElementById('fileEditorTitle').textContent = `Vista previa · ${backup.name}`;
-            document.getElementById('fileEditorMeta').textContent = `${backup.path} · ${backup.size_human} · Solo lectura`;
-            const textarea = document.getElementById('fileEditorTextarea');
-            textarea.value = backup.content ?? '';
-            textarea.readOnly = true;
-            document.getElementById('btnSaveFileEditor').classList.add('hidden');
-            const modal = document.getElementById('fileEditorModal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-            if (window.lucide) lucide.createIcons();
-        })
-        .catch(() => {
-            setLoading(false);
-            notifyToast('No se pudo cargar la vista previa del respaldo.', 'error');
-        });
-    }
-
-    function getLogHeaderLine(lines) {
-        return lines.find(line => /^\[(?:\d{4}-\d{2}-\d{2}|\d{2}-[A-Za-z]{3}-\d{4})[^\]]*\]/.test(line)) || lines[0] || '';
-    }
-
-    function logEntrySignature(entry) {
-        if (!entry.hasHeader) return null;
-        const lines = entry.lines.filter(line => !/^={10,}\s*$/.test(line));
-        const headerIndex = lines.findIndex(line => /^\[(?:\d{4}-\d{2}-\d{2}|\d{2}-[A-Za-z]{3}-\d{4})[^\]]*\]/.test(line));
-        if (headerIndex === -1) return null;
-        lines[headerIndex] = lines[headerIndex].replace(/^\[[^\]]+\]/, '[TIMESTAMP]');
-        return lines.join('\n').trim();
-    }
-
-    function renderFilteredLogs() {
-        const $viewer = document.getElementById('logViewer');
-        if (!$viewer) return;
-        const level = document.getElementById('logLevelFilter')?.value || 'ALL';
-        const q = (document.getElementById('logSearchFilter')?.value || '').trim().toLowerCase();
-
-        const entries = [];
-        rawLogLines.forEach(line => {
-            const isSeparator = /^={10,}\s*$/.test(line);
-            const isTimestampHeader = /^\[(?:\d{4}-\d{2}-\d{2}|\d{2}-[A-Za-z]{3}-\d{4})[^\]]*\]/.test(line);
-            const lastEntry = entries[entries.length - 1];
-
-            if (isSeparator && (!lastEntry || lastEntry.hasHeader)) {
-                entries.push({ lines: [line], timestamp: 0, hasHeader: false });
-            } else if (isTimestampHeader) {
-                if (lastEntry && !lastEntry.hasHeader && /^={10,}\s*$/.test(lastEntry.lines[0])) {
-                    lastEntry.lines.push(line);
-                    lastEntry.timestamp = parseLogTime(line);
-                    lastEntry.hasHeader = true;
-                } else {
-                    entries.push({ lines: [line], timestamp: parseLogTime(line), hasHeader: true });
-                }
-            } else {
-                if (lastEntry) {
-                    lastEntry.lines.push(line);
-                } else {
-                    entries.push({ lines: [line], timestamp: 0, hasHeader: false });
-                }
-            }
-        });
-        entries.sort((a, b) => b.timestamp - a.timestamp);
-
-        const logEntries = entries.filter(entry =>
-            entry.lines.some(line => !/^={10,}\s*$/.test(line))
-        );
-        const totalEntries = logEntries.length;
-        const groupedBySignature = new Map();
-        const groupedEntries = [];
-        logEntries.forEach(entry => {
-            const signature = logEntrySignature(entry);
-            const existing = signature ? groupedBySignature.get(signature) : null;
-            if (existing) {
-                existing.records.push({ lines: entry.lines, timestamp: entry.timestamp });
-                existing.count++;
-                return;
-            }
-
-            entry.records = [{ lines: entry.lines, timestamp: entry.timestamp }];
-            entry.count = 1;
-            groupedEntries.push(entry);
-            if (signature) groupedBySignature.set(signature, entry);
-        });
-
-        const filtered = groupedEntries.filter(entry => {
-            const text = entry.records.map(record => record.lines.join('\n')).join('\n');
-            const entryLevel = detectLogLevel(entry.lines);
-            if (level === 'ERROR' && entryLevel !== 'ERROR') return false;
-            if (level === 'WARNING' && entryLevel !== 'WARNING') return false;
-            if (level === 'INFO' && entryLevel !== 'INFO') return false;
-            if (level === 'DEBUG' && entryLevel !== 'DEBUG') return false;
-            if (q && !text.toLowerCase().includes(q)) return false;
-            return true;
-        });
-
-        renderedLogEntries = filtered;
-        const html = filtered.map((entry, index) => {
-            const headerLine = getLogHeaderLine(entry.lines);
-            const timestampMatch = headerLine.match(/^\[([^\]]+)\]/);
-            const timestamp = timestampMatch ? timestampMatch[1] : 'Sin fecha';
-            const rest = timestampMatch ? headerLine.slice(timestampMatch[0].length).trim() : headerLine;
-            const tokens = [];
-            let remainder = rest;
-            while (remainder.startsWith('[')) {
-                const tokenMatch = remainder.match(/^\[([^\]]+)\]\s*/);
-                if (!tokenMatch) break;
-                tokens.push(tokenMatch[1]);
-                remainder = remainder.slice(tokenMatch[0].length);
-            }
-            const levelName = detectLogLevel(entry.lines);
-            const levelClass = levelName === 'ERROR'
-                ? 'log-level-error'
-                : levelName === 'WARNING'
-                    ? 'log-level-warning'
-                    : levelName === 'DEBUG'
-                        ? 'log-level-debug'
-                        : 'log-level-info';
-            const sourceTokens = tokens.filter(token => !/^(ERROR|EXCEPTION|CRITICAL|FATAL|WARNING|WARN|INFO|DEBUG)$/i.test(token));
-            const source = sourceTokens.slice(0, 2).join(' / ') || 'SISTEMA';
-            const fields = parseLogFields(entry.lines, headerLine);
-            const primaryFields = ['Usuario', 'IP', 'URI']
-                .map(key => fields.find(field => field.key.toLowerCase() === key.toLowerCase()))
-                .filter(Boolean);
-            const messageField = fields.find(field => field.key.toLowerCase() === 'mensaje');
-            const metadataFields = fields.filter(field =>
-                !['usuario', 'ip', 'uri', 'mensaje'].includes(field.key.toLowerCase())
-            );
-            const message = messageField ? messageField.value : '';
-            const summary = remainder || message || sourceTokens.slice(2).join(' · ') || source;
-            const primaryDetails = primaryFields.map(field => `
-                <div class="min-w-0 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
-                    <div class="text-[10px] font-bold uppercase tracking-wide text-slate-400">${escapeHtml(field.key)}</div>
-                    <div class="mt-1 break-all font-mono text-xs font-semibold text-slate-100">${escapeHtml(field.value || '—')}</div>
-                </div>`).join('');
-            const occurrenceTimes = entry.records.map(record => {
-                const occurrenceHeader = getLogHeaderLine(record.lines);
-                const occurrenceTimestamp = occurrenceHeader.match(/^\[([^\]]+)\]/);
-                return occurrenceTimestamp ? occurrenceTimestamp[1] : 'Sin fecha';
+            .catch(err => {
+                container.innerHTML = `<div class="text-red-500 text-sm">Error al cargar el estado de la licencia.</div>`;
             });
-            const visibleOccurrenceTimes = occurrenceTimes.slice(0, 8);
-            const remainingOccurrences = occurrenceTimes.length - visibleOccurrenceTimes.length;
-            const occurrenceDetails = entry.count > 1 ? `
-                <div class="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2.5">
-                    <div class="text-[10px] font-bold uppercase tracking-wide text-slate-400">Ocurrencias (${entry.count})</div>
-                    <div class="mt-1 break-words font-mono text-xs leading-5 text-slate-300">
-                        ${visibleOccurrenceTimes.map(time => `<div>${escapeHtml(time)}</div>`).join('')}
-                        ${remainingOccurrences > 0 ? `<div class="text-slate-500">y ${remainingOccurrences} más</div>` : ''}
-                    </div>
-                </div>` : '';
-            const metadataDetails = metadataFields.map(field => `
-                <div class="min-w-0 rounded-lg border border-white/10 bg-slate-900/40 px-3 py-2 ${field.key.toLowerCase() === 'traza' ? 'sm:col-span-2' : ''}">
-                    <div class="text-[10px] font-bold uppercase tracking-wide text-slate-400">${escapeHtml(field.key)}</div>
-                    <div class="mt-1 break-all whitespace-pre-wrap font-mono text-xs leading-5 text-slate-200">${escapeHtml(field.value || '—')}</div>
-                </div>`).join('');
-            return `<details class="log-entry">
-                <summary class="flex items-center gap-2 sm:gap-4 px-4 py-2.5 hover:bg-white/5 transition">
-                    <span class="log-level-badge ${levelClass}">${escapeHtml(levelName)}</span>
-                    <time class="shrink-0 font-mono text-[10px] text-slate-400">${escapeHtml(timestamp)}</time>
-                    <span class="shrink-0 text-[10px] font-semibold text-teal-300">${escapeHtml(source)}</span>
-                    <span class="min-w-0 flex-1 truncate text-xs text-slate-300">${escapeHtml(summary)}</span>
-                    ${entry.count > 1 ? `<span class="shrink-0 rounded-full border border-white/10 bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200" title="${entry.count} registros iguales">×${entry.count}</span>` : ''}
-                    <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 text-slate-400 transition-transform"></i>
-                </summary>
-                <div class="border-t border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-slate-300">
-                    <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
-                        <div class="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-3">${primaryDetails}</div>
-                        <button type="button" data-log-copy-index="${index}" class="btn-surface inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold" aria-label="${entry.count > 1 ? 'Copiar grupo de logs' : 'Copiar bloque de log'}">
-                            <i data-lucide="copy" class="h-3.5 w-3.5"></i> ${entry.count > 1 ? 'Copiar grupo' : 'Copiar bloque'}
-                        </button>
-                    </div>
-                    ${occurrenceDetails}
-                    ${messageField ? `<div class="mb-3 rounded-lg border border-indigo-400/20 bg-indigo-400/5 px-3 py-2.5">
-                        <div class="text-[10px] font-bold uppercase tracking-wide text-indigo-300">Mensaje</div>
-                        <div class="mt-1 whitespace-pre-wrap break-words text-sm text-slate-100">${escapeHtml(messageField.value)}</div>
-                    </div>` : ''}
-                    ${metadataDetails ? `<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">${metadataDetails}</div>` : ''}
-                    ${!primaryDetails && !messageField && !metadataDetails ? `<pre class="m-0 whitespace-pre-wrap break-all font-mono text-xs leading-6 text-slate-300">${escapeHtml(entry.lines.join('\n'))}</pre>` : ''}
-                </div>
-            </details>`;
-        }).join('');
-
-        $viewer.innerHTML = html || '<div class="text-mut text-center py-5 text-sm">Sin líneas que coincidan con el filtro</div>';
-        const countLabel = document.getElementById('logEntriesCount');
-        if (countLabel) {
-            const filteredRecords = filtered.reduce((total, entry) => total + entry.count, 0);
-            const groupedCount = filteredRecords - filtered.length;
-            const repetitionLabel = groupedCount === 1 ? 'repetición agrupada' : 'repeticiones agrupadas';
-            countLabel.textContent = `Mostrando ${filtered.length} grupos (${filteredRecords} registros); ${groupedCount} ${repetitionLabel}, de ${totalEntries} registros (más recientes primero).`;
-        }
-        if (window.lucide) lucide.createIcons();
     }
 
-    function detectLogLevel(lines) {
-        const text = lines.join('\n');
-        const explicit = text.match(/^\[[^\]]+\]\s*\[(ERROR|EXCEPTION|CRITICAL|FATAL|WARNING|WARN|INFO|DEBUG)\]/im);
-        if (explicit) {
-            const level = explicit[1].toUpperCase();
-            if (level === 'CRITICAL' || level === 'FATAL' || level === 'EXCEPTION') return 'ERROR';
-            if (level === 'WARN') return 'WARNING';
-            return level;
-        }
-        if (/\b(?:PHP\s+)?(?:Fatal error|Parse error|Uncaught (?:\w+\s+)?(?:Exception|Error)|Exception:|Error(?:\s+\[\d+\])?:)/i.test(text)) {
-            return 'ERROR';
-        }
-        if (/\b(?:PHP\s+)?(?:Warning|Notice|Deprecated)\b/i.test(text)) {
-            return 'WARNING';
-        }
-        return 'INFO';
-    }
+    function initLicenciaForm() {
+        const formLicencia = document.getElementById('form-licencia');
+        if (formLicencia) {
+            formLicencia.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const formData = new FormData(this);
+                
+                // FORZAR EL TOKEN CSRF EN EL FORM DATA
+                const csrfInput = this.querySelector('input[name="csrf_token"]');
+                if (csrfInput) {
+                    formData.set('csrf_token', csrfInput.value);
+                } else {
+                    formData.set('csrf_token', CSRF_TOKEN);
+                }
 
-    function parseLogFields(lines, headerLine) {
-        const fields = [];
-        lines.forEach(line => {
-            const trimmed = line.trim();
-            if (!trimmed || /^={10,}$/.test(trimmed) || /^-{10,}$/.test(trimmed)) return;
-            if (line === headerLine) {
-                const headerDetail = line
-                    .replace(/^\[[^\]]+\]\s*/, '')
-                    .replace(/^(?:\[[^\]]+\]\s*)+/, '')
-                    .trim();
-                if (headerDetail) fields.push({ key: 'Evento', value: headerDetail });
-                return;
-            }
+                const btn = document.getElementById('btn-subir-licencia');
+                const originalHtml = btn.innerHTML;
+                
+                btn.disabled = true;
+                btn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Verificando...';
+                if (window.lucide) lucide.createIcons();
 
-            const segments = trimmed.split(/\s+\|\s+(?=[A-Za-z_][A-Za-z0-9 _-]*\s*:)/);
-            segments.forEach(segment => {
-                const match = segment.match(/^([A-Za-z][A-Za-z0-9 _-]*)\s*:\s*(.*)$/);
-                if (!match) {
-                    if (fields.length && fields[fields.length - 1].key.toLowerCase() === 'traza') {
-                        fields[fields.length - 1].value += '\n' + segment;
+                fetch(`${URLROOT}/mantenimiento/actionSubirLicencia`, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': CSRF_TOKEN }, // Enviar también por cabecera
+                    body: formData
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        notifyToast(data.message, 'success');
+                        cargarEstadoLicencia(); 
+                        formLicencia.reset(); 
+                    } else {
+                        notifyToast(data.message, 'error');
                     }
-                    return;
-                }
-
-                const key = match[1].trim();
-                const value = match[2].trim();
-                const existing = fields.find(field => field.key.toLowerCase() === key.toLowerCase());
-                if (!existing) {
-                    fields.push({ key, value });
-                } else if (existing.value !== value && key.toLowerCase() === 'traza') {
-                    existing.value += '\n' + value;
-                }
+                })
+                .catch(err => {
+                    notifyToast('Error de conexión al subir la licencia.', 'error');
+                })
+                .finally(() => {
+                    btn.disabled = false;
+                    btn.innerHTML = originalHtml;
+                    if (window.lucide) lucide.createIcons();
+                });
             });
-        });
-        return fields;
-    }
-
-    async function copyLogBlock(index) {
-        const entry = renderedLogEntries[index];
-        if (!entry) return;
-        const text = entry.records
-            ? entry.records.map(record => record.lines.join('\n')).join('\n\n')
-            : entry.lines.join('\n');
-
-        try {
-            if (navigator.clipboard && window.isSecureContext) {
-                await navigator.clipboard.writeText(text);
-            } else {
-                const textarea = document.createElement('textarea');
-                textarea.value = text;
-                textarea.setAttribute('readonly', '');
-                textarea.style.position = 'fixed';
-                textarea.style.opacity = '0';
-                document.body.appendChild(textarea);
-                let copied = false;
-                try {
-                    textarea.select();
-                    copied = document.execCommand('copy');
-                } finally {
-                    textarea.remove();
-                }
-                if (!copied) throw new Error('El navegador no permitió copiar el log.');
-            }
-            notifyToast('Copiado al portapapeles', 'success');
-        } catch (error) {
-            notifyToast('No se pudo copiar el log al portapapeles', 'error');
         }
     }
 
-    function loadLog() {
-        const $viewer = document.getElementById('logViewer');
-        if (!$viewer) return;
-        const selectedPath = document.getElementById('logFileSelect')?.value || '';
-        const limit = document.getElementById('logLinesLimit')?.value || '500';
-        try { localStorage.setItem('mantenimiento_log_limit', limit); } catch (e) {}
-
-        if (!logInterval) {
-            $viewer.innerHTML = '<div class="text-mut text-center py-5 text-sm">Cargando log...</div>';
-        }
-        const endpoint = selectedPath
-            ? `${URLROOT}/mantenimiento/actionReadLog?path=${encodeURIComponent(selectedPath)}&limit=${encodeURIComponent(limit)}&_t=${Date.now()}`
-            : `${URLROOT}/mantenimiento/actionReadLatestLog?limit=${encodeURIComponent(limit)}&_t=${Date.now()}`;
-
-        fetch(endpoint, {
-            cache: 'no-store',
-            headers: { 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-        })
-        .then(res => res.json())
-        .then(resp => {
-            if (!resp.success) {
-                $viewer.innerHTML = '<div class="text-rose-500 text-center py-5 text-sm">' + escapeHtml(resp.message || 'Error') + '</div>'; return;
-            }
-            currentLogPath = resp.path || null;
-            const label = document.getElementById('logFileLabel');
-            if (label) {
-                const filePath = resp.path ? `assets/uploads/${resp.path}` : resp.file;
-                const sizeText = resp.size_human ? ` · Tamaño actual: ${resp.size_human}` : '';
-                label.textContent = resp.file ? `${filePath}${sizeText}` : 'Sin archivos';
-            }
-            rawLogLines = Array.isArray(resp.data) ? resp.data : [];
-            renderFilteredLogs();
-        })
-        .catch(() => { $viewer.innerHTML = '<div class="text-rose-500 text-center py-5 text-sm">Error al leer log</div>'; });
-    }
-
-    function toggleAutoRefreshLog() {
-        const btn = document.getElementById('btnAutoRefreshLog');
-        if (logInterval) {
-            clearInterval(logInterval);
-            logInterval = null;
-            if (btn) {
-                btn.innerHTML = '<i data-lucide="play" class="w-4 h-4"></i> Auto-Refresco';
-                if (window.lucide) lucide.createIcons();
-            }
-            notifyToast('Auto-refresco de logs desactivado', 'info');
-        } else {
-            logInterval = setInterval(loadLog, 5000);
-            if (btn) {
-                btn.innerHTML = '<i data-lucide="square" class="w-4 h-4"></i> Detener Auto';
-                if (window.lucide) lucide.createIcons();
-            }
-            notifyToast('Auto-refresco de logs activado cada 5s', 'success');
-        }
-    }
-
-    function clearLog() {
-        if (!currentLogPath) { notifyToast('No hay log cargado', 'warning'); return; }
-        openConfirmModal('¿Limpiar log actual?', 'Primero se guardará un respaldo en esta sección y luego se vaciará el log.', 'Sí, respaldar y limpiar')
-        .then(function(confirmed) {
-            if (!confirmed) return;
-            setLoading(true, 'Limpiando...');
-            fetch(`${URLROOT}/mantenimiento/actionClearLog`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ path: currentLogPath, csrf_token: CSRF_TOKEN })
-            }).then(res => res.json()).then(resp => {
-                setLoading(false);
-                notifyToast(resp.message, resp.success ? 'success' : 'error');
-                loadLogBackups();
-                if (resp.success) { loadLog(); loadLogsList(); }
-            }).catch(() => { setLoading(false); notifyToast('No se pudo completar.', 'error'); });
-        });
-    }
-
-    async function createLogBackup() {
-        if (!currentLogPath) { notifyToast('No hay log cargado', 'warning'); return; }
-        setLoading(true, 'Creando respaldo...');
-        try {
-            const response = await fetch(`${URLROOT}/mantenimiento/actionCreateLogBackup`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ path: currentLogPath, csrf_token: CSRF_TOKEN })
-            });
-            const result = await response.json();
-            setLoading(false);
-            notifyToast(result.message || 'No se pudo crear el respaldo.', result.success ? 'success' : 'error');
-            if (result.success) loadLogBackups();
-        } catch (error) {
-            setLoading(false);
-            notifyToast('No se pudo crear el respaldo.', 'error');
-        }
-    }
-
-    function downloadLogBackup(filename) {
-        window.location.href = `${URLROOT}/mantenimiento/actionDownloadLogBackup?file=${encodeURIComponent(filename)}`;
-    }
-
-    async function deleteLogBackup(filename) {
-        const confirmed = await openConfirmModal(
-            '¿Eliminar respaldo?',
-            `Se eliminará permanentemente ${filename}.`,
-            'Sí, eliminar'
-        );
-        if (!confirmed) return;
-
-        setLoading(true, 'Eliminando respaldo...');
-        try {
-            const response = await fetch(`${URLROOT}/mantenimiento/actionDeleteLogBackup`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ file: filename, csrf_token: CSRF_TOKEN })
-            });
-            const result = await response.json();
-            setLoading(false);
-            notifyToast(result.message || 'No se pudo eliminar el respaldo.', result.success ? 'success' : 'error');
-            if (result.success) loadLogBackups();
-        } catch (error) {
-            setLoading(false);
-            notifyToast('No se pudo eliminar el respaldo.', 'error');
-        }
-    }
-
-    function exportLog() {
-        if (!currentLogPath) { notifyToast('No hay log cargado', 'warning'); return; }
-        window.location.href = `${URLROOT}/mantenimiento/actionExportLog?path=${encodeURIComponent(currentLogPath)}`;
-    }
-
-    function parseLogTime(line) {
-        const m = String(line || '').match(/^\[([^\]]+)\]/);
-        if (!m) return 0;
-        const iso = m[1].includes('T') ? m[1] : m[1].replace(' ', 'T');
-        const d = new Date(iso);
-        return isNaN(d.getTime()) ? 0 : d.getTime();
-    }
-
-    /* ===================== LIMPIEZA DIRIGIDA ===================== */
-    async function runCleanup(payload, confirmTitle, confirmText) {
-        const confirmed = await openConfirmModal(confirmTitle, confirmText, 'Sí, ejecutar');
-        if (!confirmed) return null;
-        setLoading(true, 'Ejecutando limpieza...');
-        try {
-            const res = await fetch(`${URLROOT}/mantenimiento/actionCleanTemp`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ ...payload, csrf_token: CSRF_TOKEN })
-            });
-            const resp = await res.json();
-            setLoading(false);
-            notifyToast(resp.message || 'Limpieza completada', resp.success ? 'success' : 'error');
-            if (resp.success) {
-                fetchMonitor();
-                if (currentNodes.length) loadDir(currentPath);
-                loadLogsList();
-            }
-            return resp;
-        } catch (e) {
-            setLoading(false);
-            notifyToast('Error al ejecutar limpieza.', 'error');
-            return null;
-        }
-    }
-
-    async function scanOrphanUploads() {
-        setLoading(true, 'Analizando uploads...');
-        try {
-            const res = await fetch(`${URLROOT}/mantenimiento/actionCleanOrphanUploads`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ dry_run: true, min_age_hours: 24, csrf_token: CSRF_TOKEN })
-            });
-            const resp = await res.json();
-            setLoading(false);
-            if (!resp.success) { notifyToast(resp.message || 'Error en análisis', 'error'); return; }
-            if (resp.candidates_count === 0) {
-                notifyToast('No se encontraron archivos huérfanos con más de 24h.', 'info');
-                return;
-            }
-            const confirmed = await openConfirmModal(
-                `Eliminar ${resp.candidates_count} archivos sin uso?`,
-                `Se liberarán aprox. ${resp.total_size_human}. Ejemplos: ${(resp.samples || []).slice(0, 4).map(s => s.path).join(', ')}`,
-                'Eliminar huérfanos'
-            );
-            if (!confirmed) return;
-            setLoading(true, 'Eliminando huérfanos...');
-            const r2 = await fetch(`${URLROOT}/mantenimiento/actionCleanOrphanUploads`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ dry_run: false, min_age_hours: 24, csrf_token: CSRF_TOKEN })
-            });
-            const resp2 = await r2.json();
-            setLoading(false);
-            notifyToast(resp2.message || 'Limpieza finalizada', resp2.success ? 'success' : 'error');
-            fetchMonitor();
-        } catch (e) {
-            setLoading(false);
-            notifyToast('Error en análisis de uploads', 'error');
-        }
-    }
-
-    function emailFormPayload() {
-        return {
-            smtp_host: document.getElementById('emailSmtpHost').value.trim(),
-            smtp_port: document.getElementById('emailSmtpPort').value,
-            smtp_username: document.getElementById('emailSmtpUsername').value.trim(),
-            smtp_password: document.getElementById('emailSmtpPassword').value,
-            smtp_encryption: document.getElementById('emailSmtpEncryption').value,
-            from_address: document.getElementById('emailFromAddress').value.trim(),
-            from_name: document.getElementById('emailFromName').value.trim(),
-            admin_email: document.getElementById('emailAdminAddress').value.trim(),
-            csrf_token: CSRF_TOKEN
-        };
-    }
-
-    async function postEmailSettings(endpoint, payload) {
-        const response = await fetch(`${URLROOT}/mantenimiento/${endpoint}`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': CSRF_TOKEN,
-                'X-Requested-With': 'XMLHttpRequest',
-                'Accept': 'application/json'
-            },
-            body: JSON.stringify(payload)
-        });
-        const result = await response.json();
-        if (!response.ok && !result.message) {
-            throw new Error('La solicitud de correo no pudo completarse.');
-        }
-        return result;
-    }
-
-    async function saveEmailConfig(event) {
-        event.preventDefault();
-        setLoading(true, 'Guardando configuración de correo...');
-        try {
-            const result = await postEmailSettings('actionSaveEmailConfig', emailFormPayload());
-            if (result.success) {
-                document.getElementById('emailSmtpPassword').value = '';
-                setEmailPasswordVisibility(false);
-                document.getElementById('emailPasswordState').textContent = result.data && result.data.password_set
-                    ? 'Hay una contraseña configurada; no se muestra y se conserva si dejas el campo vacío.'
-                    : 'No hay una contraseña configurada.';
-            }
-            notifyToast(result.message || 'No se pudo guardar la configuración.', result.success ? 'success' : 'error');
-        } catch (e) {
-            notifyToast(e.message || 'No se pudo guardar la configuración.', 'error');
-        } finally {
-            setLoading(false);
-        }
-    }
-
-    async function testEmailConnection() {
-        setLoading(true, 'Guardando configuración y probando conexión SMTP...');
-        try {
-            const saveResult = await postEmailSettings('actionSaveEmailConfig', emailFormPayload());
-            if (!saveResult.success) {
-                notifyToast(saveResult.message || 'No se pudo guardar la configuración.', 'error');
-                return;
-            }
-
-            document.getElementById('emailSmtpPassword').value = '';
-            setEmailPasswordVisibility(false);
-            document.getElementById('emailPasswordState').textContent = saveResult.data && saveResult.data.password_set
-                ? 'Hay una contraseña configurada; no se muestra y se conserva si dejas el campo vacío.'
-                : 'No hay una contraseña configurada.';
-
-            const result = await postEmailSettings('actionTestEmailConnection', { csrf_token: CSRF_TOKEN });
-            notifyToast(result.message || 'No se pudo probar la conexión.', result.success ? 'success' : 'error');
-        } catch (e) {
-            notifyToast(e.message || 'No se pudo probar la conexión.', 'error');
-        } finally {
-            setLoading(false);
-        }
-    }
-
-    async function sendTestEmail() {
-        const recipient = document.getElementById('emailTestRecipient');
-        if (!recipient.reportValidity()) return;
-
-        setLoading(true, 'Guardando configuración y enviando correo de prueba...');
-        try {
-            const saveResult = await postEmailSettings('actionSaveEmailConfig', emailFormPayload());
-            if (!saveResult.success) {
-                notifyToast(saveResult.message || 'No se pudo guardar la configuración.', 'error');
-                return;
-            }
-
-            document.getElementById('emailSmtpPassword').value = '';
-            setEmailPasswordVisibility(false);
-            document.getElementById('emailPasswordState').textContent = saveResult.data && saveResult.data.password_set
-                ? 'Hay una contraseña configurada; no se muestra y se conserva si dejas el campo vacío.'
-                : 'No hay una contraseña configurada.';
-
-            const result = await postEmailSettings('actionSendTestEmail', {
-                csrf_token: CSRF_TOKEN,
-                test_recipient: recipient.value.trim()
-            });
-            notifyToast(result.message || 'No se pudo enviar el correo.', result.success ? 'success' : 'error');
-        } catch (e) {
-            notifyToast(e.message || 'No se pudo enviar el correo.', 'error');
-        } finally {
-            setLoading(false);
-        }
-    }
-
-    function setEmailPasswordVisibility(visible) {
-        const passwordInput = document.getElementById('emailSmtpPassword');
-        const toggle = document.getElementById('toggleEmailPasswordVisibility');
-        if (!passwordInput || !toggle) return;
-
-        passwordInput.type = visible ? 'text' : 'password';
-        toggle.setAttribute('aria-pressed', visible ? 'true' : 'false');
-        toggle.setAttribute('aria-label', visible ? 'Ocultar contraseña' : 'Mostrar contraseña');
-        toggle.title = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
-        const icon = toggle.querySelector('[data-lucide]');
-        if (icon) icon.setAttribute('data-lucide', visible ? 'eye-off' : 'eye');
-        if (window.lucide) lucide.createIcons();
-    }
-
-    /* ===================== INIT ===================== */
+    // === INICIALIZACIÓN GLOBAL ===
     document.addEventListener('DOMContentLoaded', () => {
         initThemeToggle();
-        initTabs();
         initClock();
-        document.getElementById('toggleEmailPasswordVisibility')?.addEventListener('click', () => {
-            const passwordInput = document.getElementById('emailSmtpPassword');
-            setEmailPasswordVisibility(passwordInput && passwordInput.type === 'password');
-        });
-        if (window.lucide) lucide.createIcons();
-
-        const loginForm = document.getElementById('loginForm');
-        if (loginForm) {
-            loginForm.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                const usuario = document.getElementById('loginUsuario').value.trim();
-                const password = document.getElementById('loginPassword').value;
-                const btn = document.getElementById('btnLoginSubmit');
-                const originalHtml = btn ? btn.innerHTML : '';
-                if (btn) { btn.disabled = true; btn.innerHTML = 'Validando...'; }
-                setLoading(true, 'Iniciando sesión...');
-                try {
-                    const res = await fetch(`${URLROOT}/auth/login`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
-                        body: JSON.stringify({ usuario, password, force: false, csrf_token: CSRF_TOKEN })
-                    });
-                    const result = await res.json();
-                    setLoading(false);
-                    if (result.success) {
-                        notifyToast('Sesión iniciada', 'success');
-                        window.location.href = PANEL_URL;
-                    } else if (result.session_exists) {
-                        const force = await openConfirmModal('Sesión activa', result.error || 'Ya hay una sesión abierta.', 'Continuar');
-                        if (force) {
-                            setLoading(true, 'Iniciando...');
-                            const res2 = await fetch(`${URLROOT}/auth/login`, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN, 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
-                                body: JSON.stringify({ usuario, password, force: true, csrf_token: CSRF_TOKEN })
-                            });
-                            const r2 = await res2.json();
-                            setLoading(false);
-                            if (r2.success) { window.location.href = PANEL_URL; }
-                            else notifyToast(r2.error || 'Error', 'error');
-                        }
-                    } else {
-                        notifyToast(result.error || 'Credenciales inválidas', 'error');
-                    }
-                } catch (err) { setLoading(false); notifyToast('Error de conexión', 'error'); }
-                finally {
-                    if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; if (window.lucide) lucide.createIcons(); }
-                }
-            });
-            return;
-        }
-
-        const msgMant = document.getElementById('msgMantenimiento');
-        const msgSusp = document.getElementById('msgSuspendido');
-        if (msgMant) msgMant.value = initialConfig.mensaje_mantenimiento || '';
-        if (msgSusp) msgSusp.value = initialConfig.mensaje_suspendido || '';
-        const scheduleInputs = [
-            ['inicioMantenimiento', initialConfig.inicio_mantenimiento],
-            ['finMantenimiento', initialConfig.fin_mantenimiento],
-            ['inicioSuspendido', initialConfig.inicio_suspendido_pago],
-            ['finSuspendido', initialConfig.fin_suspendido_pago],
-        ];
-        scheduleInputs.forEach(([id, value]) => {
-            const input = document.getElementById(id);
-            if (input && value) input.value = String(value).replace(' ', 'T').slice(0, 16);
-        });
-        if (!initialConfig.programacion_disponible) {
-            document.getElementById('mantenimientoScheduleMigration')?.classList.remove('hidden');
-            document.getElementById('suspendidoScheduleMigration')?.classList.remove('hidden');
-        }
-
-        const intervalSel = document.getElementById('monitorIntervalSelect');
-        if (intervalSel) {
-            intervalSel.value = String(monitorMs);
-            intervalSel.addEventListener('change', () => {
-                monitorMs = parseInt(intervalSel.value, 10) || 5000;
-                try { localStorage.setItem('mantenimiento_monitor_ms', String(monitorMs)); } catch (e) {}
-                restartMonitorInterval();
-            });
-        }
-
-        const logLimitSel = document.getElementById('logLinesLimit');
-        if (logLimitSel) {
-            try {
-                const savedLim = localStorage.getItem('mantenimiento_log_limit');
-                if (savedLim && ['100', '500', '1000'].includes(savedLim)) logLimitSel.value = savedLim;
-            } catch (e) {}
-            logLimitSel.addEventListener('change', loadLog);
-        }
-
-        renderStatus(initialConfig);
+        initTabs();
         initCharts();
+        initLicenciaForm();
+        cargarEstadoLicencia(); // Cargar estado inicial
+        loadStatus();
         startMonitor();
+        
+        // Attach listeners to buttons
+        const btnToggleMonitor = document.getElementById('btnToggleMonitor');
+        if (btnToggleMonitor) btnToggleMonitor.addEventListener('click', toggleMonitor);
+        
+        // Asignación de eventos para los botones de la UI que faltaban
+        const btnSaveMsgMant = document.getElementById('btnSaveMsgMantenimiento');
+        if (btnSaveMsgMant) btnSaveMsgMant.addEventListener('click', () => saveMessage('mantenimiento'));
+        
+        const btnSaveMsgSusp = document.getElementById('btnSaveMsgSuspendido');
+        if (btnSaveMsgSusp) btnSaveMsgSusp.addEventListener('click', () => saveMessage('suspendido'));
 
-        document.getElementById('btnToggleMonitor')?.addEventListener('click', toggleMonitor);
-        document.getElementById('btnResetMantenimientoPanel')?.addEventListener('click', resetMaintenancePanel);
-        document.getElementById('btnToggleBypass')?.addEventListener('click', toggleBypassSession);
-        document.getElementById('btnSaveMsgMantenimiento')?.addEventListener('click', () => saveMessage('mantenimiento'));
-        document.getElementById('btnSaveMsgSuspendido')?.addEventListener('click', () => saveMessage('suspendido'));
-        document.getElementById('btnCleanTemp')?.addEventListener('click', () =>
-            runCleanup({ mode: 'temp_files' }, '¿Limpiar .tmp y .cache?', 'Se eliminarán archivos temporales fuera de carpetas protegidas.')
-        );
-        document.getElementById('btnCleanTmpPdf')?.addEventListener('click', () =>
-            runCleanup({ mode: 'tmp_pdf' }, '¿Vaciar uploads/tmp_pdf?', 'Se eliminarán los PDF temporales generados.')
-        );
-        document.getElementById('btnCleanOldLogs')?.addEventListener('click', () =>
-            runCleanup({ mode: 'old_logs', older_days: 14 }, '¿Purgar logs antiguos (+14 días)?', 'Se eliminarán archivos de log con más de 14 días.')
-        );
-        document.getElementById('btnScanOrphans')?.addEventListener('click', scanOrphanUploads);
-        document.getElementById('btnRefreshProtectedTables')?.addEventListener('click', loadProtectedTablesStatus);
+        const btnResetMant = document.getElementById('btnResetMantenimientoPanel');
+        if (btnResetMant) btnResetMant.addEventListener('click', resetMaintenancePanel);
+        
+        const btnToggleBypass = document.getElementById('btnToggleBypass');
+        if (btnToggleBypass) btnToggleBypass.addEventListener('click', toggleBypassSession);
 
-        document.getElementById('btnCreateServerBackup')?.addEventListener('click', createServerBackup);
-        document.getElementById('btnRefreshBackups')?.addEventListener('click', loadBackupsList);
-        document.getElementById('btnLoadTables')?.addEventListener('click', loadDatabaseTables);
-        document.getElementById('btnFullBackup')?.addEventListener('click', downloadFullBackup);
-        document.getElementById('btnExportData')?.addEventListener('click', () => exportTables(true));
-        document.getElementById('btnExportEmpty')?.addEventListener('click', () => exportTables(false));
-        document.getElementById('btnAnalyzeTables')?.addEventListener('click', analyzeSelectedTables);
-        document.getElementById('btnOptimizeTables')?.addEventListener('click', optimizeSelectedTables);
-        document.getElementById('btnDeleteTables')?.addEventListener('click', deleteTablesSubmit);
-        document.getElementById('selectAllTables')?.addEventListener('click', e => { e.preventDefault(); document.querySelectorAll('.table-check:not(:disabled)').forEach(cb => cb.checked = true); });
-        document.getElementById('deselectAllTables')?.addEventListener('click', e => { e.preventDefault(); document.querySelectorAll('.table-check').forEach(cb => cb.checked = false); });
-        document.getElementById('tableSearchInput')?.addEventListener('input', renderTablesList);
+        
 
-        document.getElementById('fileSearchInput')?.addEventListener('input', () => {
-            const q = document.getElementById('fileSearchInput').value.trim().toLowerCase();
-            const $explorer = document.getElementById('fileExplorer');
-            if (!q) { renderTree(currentNodes, $explorer); return; }
-            const pool = [...currentNodes];
-            Object.entries(dirCache).forEach(([k, arr]) => {
-                if (k !== (currentPath || '') && Array.isArray(arr)) pool.push(...arr);
-            });
-            const seen = new Set();
-            const matches = pool.filter(n => {
-                if (seen.has(n.path)) return false;
-                seen.add(n.path);
-                return n.name.toLowerCase().includes(q) || n.path.toLowerCase().includes(q);
-            });
-            renderTree(matches, $explorer);
-        });
-
-        document.getElementById('btnCloseFileEditor')?.addEventListener('click', () => {
-            const m = document.getElementById('fileEditorModal');
-            m.classList.add('hidden');
-            m.classList.remove('flex');
-        });
-        document.getElementById('btnSaveFileEditor')?.addEventListener('click', saveEditedFile);
-
-        document.getElementById('logFileSelect')?.addEventListener('change', loadLog);
-        document.getElementById('logLevelFilter')?.addEventListener('change', renderFilteredLogs);
-        document.getElementById('logSearchFilter')?.addEventListener('input', renderFilteredLogs);
-        document.getElementById('logViewer')?.addEventListener('click', event => {
-            const button = event.target.closest('[data-log-copy-index]');
-            if (!button) return;
-            event.preventDefault();
-            event.stopPropagation();
-            copyLogBlock(Number(button.dataset.logCopyIndex));
-        });
-        document.getElementById('btnRefreshLogs')?.addEventListener('click', () => { loadLogsList(); loadLog(); loadLogBackups(); });
-        document.getElementById('btnRefreshLogBackups')?.addEventListener('click', loadLogBackups);
-        document.getElementById('btnAutoRefreshLog')?.addEventListener('click', toggleAutoRefreshLog);
-        document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
-        document.getElementById('btnCreateLogBackup')?.addEventListener('click', createLogBackup);
-        document.getElementById('btnClearLog')?.addEventListener('click', clearLog);
-        document.getElementById('logBackupList')?.addEventListener('click', event => {
-            const button = event.target.closest('[data-log-backup-action]');
-            if (!button) return;
-            const filename = button.dataset.backupFile;
-            if (!filename) return;
-            if (button.dataset.logBackupAction === 'preview') previewLogBackup(filename);
-            if (button.dataset.logBackupAction === 'download') downloadLogBackup(filename);
-            if (button.dataset.logBackupAction === 'delete') deleteLogBackup(filename);
-        });
-
-        document.getElementById('emailConfigForm')?.addEventListener('submit', saveEmailConfig);
-        document.getElementById('btnTestEmailConnection')?.addEventListener('click', testEmailConnection);
-        document.getElementById('btnSendTestEmail')?.addEventListener('click', sendTestEmail);
-
-        loadProtectedTablesStatus();
-        loadBackupsList();
-        loadDir('');
+        // Los demás listeners se pueden agregar según sea necesario...
     });
     </script>
 </body>

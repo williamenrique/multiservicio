@@ -211,6 +211,23 @@ CREATE TABLE IF NOT EXISTS `table_kardex` (
 ALTER TABLE `table_kardex` ADD COLUMN IF NOT EXISTS `proveedor_id` varchar(50) DEFAULT NULL AFTER `producto_id`;
 ALTER TABLE `table_kardex` ADD KEY IF NOT EXISTS `proveedor_id` (`proveedor_id`);
 
+CREATE TABLE `table_licencias` (
+  `id` int AUTO_INCREMENT PRIMARY KEY,
+  `install_id` char(36) NOT NULL,
+  `tipo` enum('TRIAL','ACTIVACION','RENOVACION') NOT NULL,
+  `renewal_counter` int NOT NULL DEFAULT 0,
+  `payload_json` longtext NOT NULL,
+  `signature` text,
+  `fecha_inicio` date NOT NULL,
+  `fecha_vencimiento` date NOT NULL,
+  `estado` enum('VIGENTE','VENCIDA','REEMPLAZADA') DEFAULT 'VIGENTE',
+  `archivo_original` varchar(255),
+  `subida_por` int,
+  `creado_en` timestamp DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_estado` (`estado`),
+  INDEX `idx_vencimiento` (`fecha_vencimiento`)
+);
+
 CREATE TABLE IF NOT EXISTS `table_compras` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `proveedor_id` varchar(50) DEFAULT NULL,

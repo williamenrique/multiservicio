@@ -47,6 +47,7 @@
     <!-- Núcleo: utils.js → app.js (orden obligatorio) -->
     <script defer src="<?php echo URL_JS; ?>utils.js"></script>
     <script defer src="<?php echo URL_JS; ?>app.js"></script>
+    <script src="<?php echo URL_JS; ?>license-warning.js"></script>
 </head>
 <body class="bg-main-dark text-slate-800 font-sans">
 

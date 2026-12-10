@@ -168,4 +168,10 @@ return [
     'historial_vehiculos/listar'  => 'Historial_vehiculos@listar',
     'historial_vehiculos/obtener' => 'Historial_vehiculos@obtener',
     'historial_vehiculos/buscar'  => 'Historial_vehiculos@buscar',
+    
+    // Gestión de Licencias
+    'mantenimiento/actionGetLicencia'    => 'Mantenimiento@actionGetLicencia',
+    'mantenimiento/actionSubirLicencia'  => 'Mantenimiento@actionSubirLicencia',
+    'mantenimiento/actionGetTrialDays' => 'Mantenimiento@actionGetTrialDays',
+    'mantenimiento/actionGenerarCertificado' => 'Mantenimiento@actionGenerarCertificado',
 ];

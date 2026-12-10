@@ -42,84 +42,90 @@ class ControllerAuth extends Controller {
      *     fastcgi_finish_request() para liberar al navegador antes aún.
      */
     public function login() {
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+    if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
-            $input = json_decode(file_get_contents('php://input'), true);
+        $input = json_decode(file_get_contents('php://input'), true);
 
-            // 1. Validación de Campos (CSRF ahora se maneja en index.php)
-            $v = new Validator($input);
-            $v->required(['usuario', 'password']);
+        // 1. Validación de Campos (CSRF ahora se maneja en index.php)
+        $v = new Validator($input);
+        $v->required(['usuario', 'password']);
 
-            if (!$v->success()) {
-                return $this->jsonResponse(['success' => false, 'errors' => $v->getErrors()], 400);
-            }
+        if (!$v->success()) {
+            return $this->jsonResponse(['success' => false, 'errors' => $v->getErrors()], 400);
+        }
 
-            // Limpiamos entradas de posibles espacios accidentales
-            $usuarioInput = trim($input['usuario']);
-            $password = trim($input['password']);
-            $force = isset($input['force']) ? (bool)$input['force'] : false;
+        // Limpiamos entradas de posibles espacios accidentales
+        $usuarioInput = trim($input['usuario']);
+        $password = trim($input['password']);
+        $force = isset($input['force']) ? (bool)$input['force'] : false;
 
-            $userFound = $this->userModel->buscarPorIdentificador($usuarioInput);
+        $userFound = $this->userModel->buscarPorIdentificador($usuarioInput);
 
-            if ($userFound) {
-                $isPlainTextMatch = ($password === $userFound->password);
-                $isHashMatch = password_verify($password, $userFound->password);
+        if ($userFound) {
+            $isPlainTextMatch = ($password === $userFound->password);
+            $isHashMatch = password_verify($password, $userFound->password);
 
-                if ($isHashMatch || $isPlainTextMatch) {
+            if ($isHashMatch || $isPlainTextMatch) {
 
-                    // AUTO-MIGRACIÓN: Si entró con texto plano, lo hasheamos ahora mismo
-                    if ($isPlainTextMatch && !$isHashMatch) {
-                        $newHash = password_hash($password, PASSWORD_BCRYPT);
-                        $this->userModel->actualizarPassword($userFound->id, $newHash);
-                    }
-
-                    $tipoCliente = detectarTipoCliente();
-                    $sesionActiva = $this->userModel->obtenerSesionActiva($userFound->id, $tipoCliente);
-
-                    if ($sesionActiva && !$force) {
-                        return $this->jsonResponse([
-                            'success' => false,
-                            'session_exists' => true,
-                            'error' => 'Ya tienes una sesión abierta en otro dispositivo (' . $tipoCliente . ').'
-                        ]);
-                    }
-
-                    // Credenciales válidas: Definir variables de sesión de PHP
-                    $_SESSION['user_id'] = $userFound->id;
-                    $_SESSION['user_nick'] = $userFound->username;
-                    $_SESSION['user_email'] = $userFound->email;
-                    $_SESSION['user_nombre'] = $userFound->nombre;
-                    $_SESSION['user_role'] = $userFound->nombre_rol ?? 'Sin Rol';
-                    $_SESSION['user_role_id'] = (int)$userFound->role_id;
-                    $_SESSION['user_staff_id'] = $userFound->staff_id ?? null;
-                    $_SESSION['user_foto'] = $userFound->foto;
-                    $_SESSION['tipo_cliente'] = $tipoCliente;
-
-                    $this->userModel->registrarSesion([
-                        'session_id' => session_id(),
-                        'usuario_id' => $userFound->id,
-                        'tipo' => $tipoCliente,
-                        'ip_address' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
-                        'usuario_agent' => $_SERVER['HTTP_USER_AGENT'] ?? 'Desconocido'
-                    ]);
-
-                    logAction('AUTH', 'LOGIN', "El usuario {$userFound->username} ha ingresado al sistema.");
-
-                    // ─── PERFORMANCE FIX ─────────────────────────────
-                    // Encolar notificaciones en segundo plano (post-response).
-                    // NO se ejecutan antes de responder al navegador.
-                    $this->_encolarNotificacionesPostLogin();
-
-                    return $this->jsonResponse(['success' => true, 'redirect' => URLROOT . '/dashboard']);
-                } else {
-                    return $this->jsonResponse(['success' => false, 'error' => 'Contraseña incorrecta.'], 401);
+                // AUTO-MIGRACIÓN: Si entró con texto plano, lo hasheamos ahora mismo
+                if ($isPlainTextMatch && !$isHashMatch) {
+                    $newHash = password_hash($password, PASSWORD_BCRYPT);
+                    $this->userModel->actualizarPassword($userFound->id, $newHash);
                 }
+
+                $tipoCliente = detectarTipoCliente();
+                $sesionActiva = $this->userModel->obtenerSesionActiva($userFound->id, $tipoCliente);
+
+                if ($sesionActiva && !$force) {
+                    return $this->jsonResponse([
+                        'success' => false,
+                        'session_exists' => true,
+                        'error' => 'Ya tienes una sesión abierta en otro dispositivo (' . $tipoCliente . ').'
+                    ]);
+                }
+
+                // Credenciales válidas: Definir variables de sesión de PHP
+                $_SESSION['user_id'] = $userFound->id;
+                $_SESSION['user_nick'] = $userFound->username;
+                $_SESSION['user_email'] = $userFound->email;
+                $_SESSION['user_nombre'] = $userFound->nombre;
+                $_SESSION['user_role'] = $userFound->nombre_rol ?? 'Sin Rol';
+                $_SESSION['user_role_id'] = (int)$userFound->role_id;
+                $_SESSION['user_staff_id'] = $userFound->staff_id ?? null;
+                $_SESSION['user_foto'] = $userFound->foto;
+                $_SESSION['tipo_cliente'] = $tipoCliente;
+
+                $this->userModel->registrarSesion([
+                    'session_id' => session_id(),
+                    'usuario_id' => $userFound->id,
+                    'tipo' => $tipoCliente,
+                    'ip_address' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
+                    'usuario_agent' => $_SERVER['HTTP_USER_AGENT'] ?? 'Desconocido'
+                ]);
+
+                logAction('AUTH', 'LOGIN', "El usuario {$userFound->username} ha ingresado al sistema.");
+
+                // ─── PERFORMANCE FIX ─────────────────────────────
+                // Encolar notificaciones en segundo plano (post-response).
+                // NO se ejecutan antes de responder al navegador.
+                $this->_encolarNotificacionesPostLogin();
+
+                // Determinar la URL de redirección (Dashboard por defecto o la enviada por el frontend)
+                $redirectUrl = URLROOT . '/dashboard';
+                if (!empty($input['redirect_to'])) {
+                    $redirectUrl = $input['redirect_to'];
+                }
+
+                return $this->jsonResponse(['success' => true, 'redirect' => $redirectUrl]);
             } else {
-                return $this->jsonResponse(['success' => false, 'error' => 'Usuario no encontrado o inactivo.'], 404);
+                return $this->jsonResponse(['success' => false, 'error' => 'Contraseña incorrecta.'], 401);
             }
         } else {
-            redirect('auth');
+            return $this->jsonResponse(['success' => false, 'error' => 'Usuario no encontrado o inactivo.'], 404);
         }
+    } else {
+        redirect('auth');
+    }
     }
 
     /**

@@ -76,6 +76,9 @@ document.addEventListener('DOMContentLoaded', function () {
     async function realizarLogin(usuario, password, csrf_token, force = false) {
         btnSubmit.disabled = true;
         btnSubmit.textContent = "Verificando...";
+        // Leer si hay una redirección forzada (para el panel de mantenimiento)
+        const redirectInput = document.getElementById('redirect_to');
+        const redirect_to = redirectInput ? redirectInput.value : null;
 
         try {
             const response = await fetch(`${URLROOT}/auth/login`, {
@@ -87,7 +90,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     usuario,
                     password,
                     csrf_token,
-                    force
+                    force,
+                    redirect_to // <--- Enviar al backend
                 })
             });
 
