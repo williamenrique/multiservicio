@@ -73,6 +73,16 @@ class ControllerReportes extends Controller {
     }
 
     /**
+     * Endpoint para el reporte de Ganancias por Producto
+     */
+    public function gananciasProductos() {
+        $desde = $_GET['desde'] ?? date('Y-m-01');
+        $hasta = $_GET['hasta'] ?? date('Y-m-d');
+        $res = $this->reporteModel->obtenerReporteGananciasProductos($desde, $hasta);
+        return $this->jsonResponse(['success' => true, 'data' => $res]);
+    }
+
+    /**
      * Endpoint para el reporte de nómina de empleados
      */
     public function nomina() {
@@ -238,6 +248,36 @@ class ControllerReportes extends Controller {
             'hasta' => $hasta,
             'usuario_actual' => $_SESSION['user_nombre']
         ], 'Reporte_Auditoria_' . date('Ymd_His') . '.pdf');
+        exit;
+    }
+
+    /**
+     * Genera el reporte PDF de Ganancias por Producto
+     */
+    public function imprimirGananciasProductos() {
+        RoleGuard::isAdmin();
+        $desde = $_GET['desde'] ?? date('Y-m-01');
+        $hasta = $_GET['hasta'] ?? date('Y-m-d');
+
+        $res = $this->reporteModel->obtenerReporteGananciasProductos($desde, $hasta);
+        $meses = $res['meses'] ?? [];
+        $totales = $res['totales_generales'] ?? [];
+
+        $empresa = $this->model('Empresa')->obtenerConfiguracion();
+        $pdfService = new PdfService();
+        $pdfService->generarDocumento('reporte_ganancias_productos', [
+            'titulo_pestaña' => 'GANANCIAS POR PRODUCTO',
+            'titulo_documento' => 'REPORTE DE GANANCIAS POR PRODUCTO',
+            'documento_numero' => 'GNP-' . date('Ymd'),
+            'fecha_documento' => date('d/m/Y'),
+            'doc_color' => '#10b981',
+            'empresa' => $empresa,
+            'meses' => $meses,
+            'totales' => $totales,
+            'desde' => $desde,
+            'hasta' => $hasta,
+            'usuario_actual' => $_SESSION['user_nombre']
+        ], 'Reporte_Ganancias_Productos_' . date('Ymd') . '.pdf');
         exit;
     }
 

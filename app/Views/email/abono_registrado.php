@@ -18,7 +18,7 @@
  *   $pago_transferencia (float)
  *   $saldo_pendiente    (float)
  */
-$fmt = fn($n) => '$' . number_format((float)$n, 0, ',', '.');
+$fmt = fn($n) => '$' . number_format((float)$n, 2, ',', '.');
 $metodoLabel = ($metodo_pago ?? '') === 'TRANSFERENCIA' ? 'Transferencia' : 'Efectivo';
 ?>
 <!DOCTYPE html>

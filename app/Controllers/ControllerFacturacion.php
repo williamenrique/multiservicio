@@ -34,6 +34,9 @@ class ControllerFacturacion extends Controller {
                     $orden->observaciones_factura = $borrador->observaciones;
                 }
 
+                        // Cargar servicios de la orden para mostrar en la vista
+                        $orden->servicios_os = $ordenModel->obtenerServicios($_GET['orden_id']);
+
                 $data['orden'] = $orden;
             }
         }
@@ -66,12 +69,52 @@ class ControllerFacturacion extends Controller {
         }
     }
 
+        public function obtenerServiciosOrden($ordenId) {
+            try {
+                $ordenModel = $this->model('Orden');
+                $servicios = $ordenModel->obtenerServicios($ordenId);
+                return $this->jsonResponse(['success' => true, 'data' => $servicios]);
+            } catch (\Throwable $e) {
+                return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
+            }
+        }
+
+        public function actualizarEstadoServicio() {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+            }
+            try {
+                $input = json_decode(file_get_contents('php://input'), true);
+                $servicioId = $input['servicio_id'] ?? null;
+                $estado = $input['estado'] ?? null;
+            
+                if (!$servicioId || !$estado) {
+                    return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos incompletos'], 400);
+                }
+            
+                $estadosValidos = ['PENDIENTE', 'EN_PROCESO', 'COMPLETADO', 'CANCELADO'];
+                if (!in_array($estado, $estadosValidos)) {
+                    return $this->jsonResponse(['success' => false, 'mensaje' => 'Estado no válido'], 400);
+                }
+            
+                $ordenModel = $this->model('Orden');
+                $resultado = $ordenModel->actualizarEstadoServicio($servicioId, $estado);
+            
+                if ($resultado) {
+                    return $this->jsonResponse(['success' => true, 'mensaje' => 'Estado actualizado']);
+                }
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al actualizar'], 500);
+            } catch (\Throwable $e) {
+                return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
+            }
+        }
+
     public function procesar() {
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             header('Content-Type: application/json');
             try {
                 $datos = json_decode(file_get_contents('php://input'), true);
-                
+
                 if (!$datos) {
                     throw new Exception('Payload inválido o vacío');
                 }
@@ -83,12 +126,6 @@ class ControllerFacturacion extends Controller {
                 $datos['iva_activo'] = $datos['iva_activo'] ?? false;
                 $datos['placa'] = !empty($datos['placa']) ? strtoupper(trim($datos['placa'])) : '';
                 // ─── FIX v3.14: Determinación correcta del ORIGEN ───
-                // Reglas de prioridad:
-                //   1. Viene del catálogo público       → CATALOGO
-                //   2. Tiene orden_id                   → TALLER (viene de O.S.)
-                //   3. Tiene presupuesto_activo_id      → PRESUPUESTO
-                //   4. Tiene placa (sin orden)          → TALLER
-                //   5. Sin nada de lo anterior          → MOSTRADOR
                 if (!empty($datos['es_catalogo']) || !empty($datos['desde_catalogo'])) {
                     $datos['origen'] = 'CATALOGO';
                 } elseif (!empty($datos['orden_id'])) {
@@ -121,9 +158,9 @@ class ControllerFacturacion extends Controller {
 
                 if (!empty($datos['orden_id'])) {
                     $dbCheck = new Database();
-                    $dbCheck->query("SELECT id FROM table_facturas 
-                                     WHERE orden_id = :oid 
-                                     AND status IN ('COMPLETADO', 'CREDITO') 
+                    $dbCheck->query("SELECT id FROM table_facturas
+                                     WHERE orden_id = :oid
+                                     AND status IN ('COMPLETADO', 'CREDITO')
                                      AND id != :current_id");
                     $dbCheck->bind(':oid', $datos['orden_id']);
                     $dbCheck->bind(':current_id', $datos['id_db'] ?? 0);
@@ -201,15 +238,12 @@ class ControllerFacturacion extends Controller {
 
     /**
      * Sincroniza un borrador de factura.
-     * 
-     * v2.1 (2026-10-09) — P3-09:
-     *   • Antes de insertar en table_facturas_detalle, se valida que cada
-     *     `producto_id` y `mecanico_id` exista realmente en BD. Si no, se
-     *     manda NULL para evitar que la FK falle silenciosamente (por
-     *     ejemplo, si un producto fue eliminado mientras el POS tenía un
-     *     borrador abierto en otra pestaña).
-     *   • Validación en una sola query agrupada (IN (...)) para no hacer N
-     *     SELECTs por item.
+     *
+     * v2.1 (2026-10-09) — P3-09: validación de FKs.
+     * v2.2 (2026-12-11) — FIX COSTO HISTÓRICO:
+     *   • El costo_unitario del borrador ya NO se toma del payload del
+     *     frontend. Se resuelve en BD con obtenerCostoRealProducto() para
+     *     que el reporte de Ganancias siempre tenga el costo real.
      */
     public function sincronizarBorrador() {
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
@@ -288,7 +322,7 @@ class ControllerFacturacion extends Controller {
                 $db->bind(':fid', $ventaId);
                 $db->execute();
 
-                // ─── Insertar detalles con FK sanitizadas ───
+                // ─── Insertar detalles con FK sanitizadas y COSTO REAL desde BD ───
                 if (!empty($datos['items'])) {
                     foreach ($datos['items'] as $item) {
                         $esProducto = (strtoupper($item['tipo'] ?? '') === 'PRODUCTO');
@@ -300,7 +334,13 @@ class ControllerFacturacion extends Controller {
                         $mecanicoIdRaw = !empty($datos['mecanico_id']) ? $datos['mecanico_id'] : null;
                         $mecanicoId = ($mecanicoIdRaw !== null && isset($validMecanicoIds[$mecanicoIdRaw])) ? $mecanicoIdRaw : null;
 
-                        $db->query("INSERT INTO table_facturas_detalle 
+                        // ─── v2.2: Resolver costo_unitario REAL desde BD ───
+                        $costoUnitario = 0.0;
+                        if ($productoId) {
+                            $costoUnitario = $this->resolverCostoRealProducto($db, $productoId, $proveedorId !== '' ? $proveedorId : null);
+                        }
+
+                        $db->query("INSERT INTO table_facturas_detalle
                                     (factura_id, producto_id, proveedor_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario)
                                     VALUES (:fid, :pid, :prov, :mid, :desc, :cant, :pre, :costo)");
                         $db->bind(':fid', $ventaId);
@@ -310,7 +350,7 @@ class ControllerFacturacion extends Controller {
                         $db->bind(':desc', mb_strtoupper($item['nombre'] ?? 'ITEM', 'UTF-8'));
                         $db->bind(':cant', (int)($item['cantidad'] ?? 0));
                         $db->bind(':pre', (float)($item['precio'] ?? 0));
-                        $db->bind(':costo', $esProducto ? (float)($item['costo_promedio'] ?? 0) : 0);
+                        $db->bind(':costo', $costoUnitario);
                         $db->execute();
                     }
                 }
@@ -320,6 +360,52 @@ class ControllerFacturacion extends Controller {
                 return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
             }
         }
+    }
+
+    /**
+     * v2.2: Resuelve el costo real de un producto con el mismo orden de
+     * prioridad que BillingService::obtenerCostoRealProducto().
+     * 
+     * IMPORTANTE: NO usa costo_promedio ni ultimo_costo del inventario como fallback
+     * porque esos valores pueden estar contaminados por ofertas/descuentos de venta.
+     * Solo usa el historial real de compras (table_compras_detalle).
+     */
+    private function resolverCostoRealProducto($db, $productoId, $proveedorId = null) {
+        if (empty($productoId)) return 0.0;
+
+        // 1) Último costo de compra del mismo proveedor
+        if (!empty($proveedorId)) {
+            $db->query("SELECT cd.costo_unitario
+                        FROM table_compras_detalle cd
+                        INNER JOIN table_compras c ON c.id = cd.compra_id
+                        WHERE cd.producto_id = :pid
+                          AND c.proveedor_id = :prov
+                          AND c.status IN ('PENDIENTE','PAGADO')
+                          AND cd.costo_unitario > 0
+                        ORDER BY c.fecha DESC, cd.id DESC
+                        LIMIT 1");
+            $db->bind(':pid', (int)$productoId);
+            $db->bind(':prov', $proveedorId);
+            $row = $db->single();
+            if ($row && (float)$row->costo_unitario > 0) return (float)$row->costo_unitario;
+        }
+
+        // 2) Último costo de compra de cualquier proveedor
+        $db->query("SELECT cd.costo_unitario
+                    FROM table_compras_detalle cd
+                    INNER JOIN table_compras c ON c.id = cd.compra_id
+                    WHERE cd.producto_id = :pid
+                      AND c.status IN ('PENDIENTE','PAGADO')
+                      AND cd.costo_unitario > 0
+                    ORDER BY c.fecha DESC, cd.id DESC
+                    LIMIT 1");
+        $db->bind(':pid', (int)$productoId);
+        $row = $db->single();
+        if ($row && (float)$row->costo_unitario > 0) return (float)$row->costo_unitario;
+
+        // 3) NO hay fallback a costo_promedio/ultimo_costo del inventario
+        // porque esos valores pueden estar contaminados por ofertas de venta
+        return 0.0;
     }
 
     public function eliminarBorrador($id = null) {
@@ -422,7 +508,7 @@ class ControllerFacturacion extends Controller {
 
     private function enviarNotificacionAbono($facturaId, $monto, $metodo) {
         $db = new Database();
-        $db->query("SELECT 
+        $db->query("SELECT
                         v.id, v.total, v.pago_efectivo, v.pago_transferencia, v.saldo_pendiente,
                         CONCAT('FAC-', LPAD(v.id, 3, '0')) as id_formateado,
                         COALESCE(vh.placa, v.placa) as placa,
@@ -529,7 +615,7 @@ class ControllerFacturacion extends Controller {
             }
 
             $db = new Database();
-            $db->query("SELECT 
+            $db->query("SELECT
                             v.id, v.fecha, v.total, v.saldo_pendiente,
                             CONCAT('FAC-', LPAD(v.id, 3, '0')) as id_formateado,
                             COALESCE(vh.placa, v.placa) as placa,
@@ -609,11 +695,11 @@ class ControllerFacturacion extends Controller {
             RoleGuard::hasAccess(['ADMINISTRADOR']);
             $db = new Database();
 
-            $db->query("SELECT 
+            $db->query("SELECT
                             COALESCE(SUM(v.saldo_pendiente), 0) as total_deuda,
                             COUNT(DISTINCT v.cliente_id) as cantidad_deudores
                         FROM table_facturas v
-                        WHERE v.status = 'CREDITO' 
+                        WHERE v.status = 'CREDITO'
                           AND v.saldo_pendiente > 0.05");
             $resumen = $db->single();
 
@@ -624,7 +710,7 @@ class ControllerFacturacion extends Controller {
                         FROM table_facturas v
                         LEFT JOIN table_clientes c ON v.cliente_id = c.id
                         LEFT JOIN table_vehiculos vh ON v.placa = vh.placa
-                        WHERE v.status = 'CREDITO' 
+                        WHERE v.status = 'CREDITO'
                           AND v.saldo_pendiente > 0.05
                         ORDER BY v.fecha DESC
                         LIMIT 20");
@@ -694,7 +780,7 @@ class ControllerFacturacion extends Controller {
         try {
             if (!$ventaId) return $this->jsonResponse(['success' => false, 'mensaje' => 'ID requerido'], 400);
             $db = new Database();
-            $db->query("SELECT vd.id, vd.producto_id, vd.descripcion, vd.cantidad, 
+            $db->query("SELECT vd.id, vd.producto_id, vd.descripcion, vd.cantidad,
                                vd.precio_unitario, vd.costo_unitario
                         FROM table_facturas_detalle vd
                         WHERE vd.factura_id = :vid AND vd.producto_id IS NOT NULL
@@ -758,16 +844,8 @@ class ControllerFacturacion extends Controller {
         }
     }
 
-        /**
+    /**
      * FIX v3.23: Cuenta las facturas PENDIENTES "reales" en BD.
-     * Una factura es "real" si tiene AL MENOS UNO de estos:
-     *   - Items cargados (table_facturas_detalle)
-     *   - Placa asignada
-     *   - Cliente asignado
-     *   - Presupuesto anexado
-     * 
-     * Se usa para mostrar el badge en el sidebar desde cualquier página.
-     * Endpoint: GET /facturacion/contarBorradoresReales
      */
     public function contarBorradoresReales() {
         try {

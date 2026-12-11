@@ -137,17 +137,17 @@
             <div class="space-y-2 mb-3">
                 <div class="flex justify-between text-xs">
                     <span class="text-slate-500">Subtotal</span>
-                    <span class="font-bold text-slate-700" id="montoSubtotal"><?php echo number_format($data['factura']->subtotal, 0, ',', '.'); ?></span>
+                                <span class="font-bold text-slate-700" id="montoSubtotal"><?php echo number_format($data['factura']->subtotal, 2, ',', '.'); ?></span>
                 </div>
                 <?php if ($data['factura']->iva_monto > 0): ?>
                 <div class="flex justify-between text-xs" id="rowIva">
                     <span class="text-slate-500">IVA (19%)</span>
-                    <span class="font-bold text-slate-700" id="montoIva"><?php echo number_format($data['factura']->iva_monto, 0, ',', '.'); ?></span>
+                                <span class="font-bold text-slate-700" id="montoIva"><?php echo number_format($data['factura']->iva_monto, 2, ',', '.'); ?></span>
                 </div>
                 <?php endif; ?>
                 <div class="flex justify-between text-base font-bold text-navy-blue border-t border-slate-100 pt-2.5">
                     <span>TOTAL</span>
-                    <span id="montoTotal"><?php echo number_format($data['factura']->total, 0, ',', '.'); ?></span>
+                                <span id="montoTotal"><?php echo number_format($data['factura']->total, 2, ',', '.'); ?></span>
                 </div>
             </div>
 
@@ -156,15 +156,15 @@
                 <div class="space-y-1.5" id="formasPago">
                     <div class="flex justify-between text-xs" id="rowEfectivo" style="<?php echo $data['factura']->pago_efectivo > 0 ? '' : 'display:none;'; ?>">
                         <span class="text-slate-500 flex items-center gap-1.5"><i data-lucide="dollar-sign" class="w-3.5 h-3.5"></i> Efectivo</span>
-                        <span class="font-bold text-green-700" id="montoEfectivo"><?php echo number_format($data['factura']->pago_efectivo, 0, ',', '.'); ?></span>
+                                    <span class="font-bold text-green-700" id="montoEfectivo"><?php echo number_format($data['factura']->pago_efectivo, 2, ',', '.'); ?></span>
                     </div>
                     <div class="flex justify-between text-xs" id="rowTransferencia" style="<?php echo $data['factura']->pago_transferencia > 0 ? '' : 'display:none;'; ?>">
                         <span class="text-slate-500 flex items-center gap-1.5"><i data-lucide="credit-card" class="w-3.5 h-3.5"></i> Transferencia</span>
-                        <span class="font-bold text-blue-700" id="montoTransferencia"><?php echo number_format($data['factura']->pago_transferencia, 0, ',', '.'); ?></span>
+                                    <span class="font-bold text-blue-700" id="montoTransferencia"><?php echo number_format($data['factura']->pago_transferencia, 2, ',', '.'); ?></span>
                     </div>
                     <div class="flex justify-between text-xs text-red-600 font-bold" id="rowSaldo" style="<?php echo ($data['factura']->saldo_pendiente ?? 0) > 0 ? '' : 'display:none;'; ?>">
                         <span class="flex items-center gap-1.5"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> Saldo Pendiente</span>
-                        <span id="montoSaldo"><?php echo number_format($data['factura']->saldo_pendiente ?? 0, 0, ',', '.'); ?></span>
+                                    <span id="montoSaldo"><?php echo number_format($data['factura']->saldo_pendiente ?? 0, 2, ',', '.'); ?></span>
                     </div>
                 </div>
 
@@ -241,7 +241,7 @@
                             </td>
                             <td class="px-4 py-2.5"><?php echo s($abono->usuario_nombre ?? 'SISTEMA'); ?></td>
                             <td class="px-4 py-2.5 text-right font-black text-emerald-600">
-                                $<?php echo number_format($abono->monto, 0, ',', '.'); ?>
+                                $<?php echo number_format($abono->monto, 2, ',', '.'); ?>
                             </td>
                             <td class="px-4 py-2.5 text-right">
                                 <a href="<?php echo URLROOT; ?>/facturacion/imprimirReciboAbono/<?php echo $abono->id; ?>" 
@@ -334,8 +334,8 @@
                                 </span>
                             </td>
                             <td class="px-3 py-2 text-center font-bold text-navy-blue"><?php echo (int)$item->cantidad; ?></td>
-                            <td class="px-3 py-2 text-right font-mono"><?php echo number_format($item->precio_unitario, 0, ',', '.'); ?></td>
-                            <td class="px-3 py-2 text-right font-bold text-navy-blue"><?php echo number_format($item->precio_unitario * $item->cantidad, 0, ',', '.'); ?></td>
+                            <td class="px-3 py-2 text-right font-mono"><?php echo number_format($item->precio_unitario, 2, ',', '.'); ?></td>
+                                                        <td class="px-3 py-2 text-right font-bold text-navy-blue"><?php echo number_format($item->precio_unitario * $item->cantidad, 2, ',', '.'); ?></td>
                             <td class="px-3 py-2 text-center font-black text-slate-700"><?php echo $garantiaTxt; ?></td>
                             <td class="px-3 py-2 text-center text-slate-500"><?php echo s($item->mecanico_nombre ?? '-'); ?></td>
                         </tr>

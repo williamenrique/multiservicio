@@ -296,6 +296,43 @@ class ModelFacturacion {
                     'temp_id' => bin2hex(random_bytes(4))
                 ];
             }, $items);
+
+                        // ─── NUEVO: Cargar servicios de la Orden de Servicio y fusionar con items existentes ───
+                        // Siempre cargar los servicios de la OS para que estén disponibles en la factura
+                        $this->db->query("SELECT * FROM table_orden_servicios WHERE orden_id = :oid ORDER BY orden_visual ASC, id ASC");
+                        $this->db->bind(':oid', $ordenId);
+                        $serviciosOS = $this->db->resultSet();
+            
+                        // Crear un mapa de servicios existentes para evitar duplicados
+                        $serviciosExistentes = [];
+                        foreach ($venta->items as $item) {
+                            if ($item['tipo'] === 'SERVICIO') {
+                                $key = strtoupper(trim($item['nombre']));
+                                $serviciosExistentes[$key] = true;
+                            }
+                        }
+            
+                        foreach ($serviciosOS as $servicio) {
+                            $key = strtoupper(trim($servicio->descripcion));
+                            // Solo agregar si no existe ya un servicio con el mismo nombre
+                            if (!isset($serviciosExistentes[$key])) {
+                                $venta->items[] = [
+                                    'id' => null,
+                                    'proveedor_id' => null,
+                                    'proveedor_nombre' => '',
+                                    'nombre' => $servicio->descripcion,
+                                    'precio' => 0, // La tabla orden_servicios no tiene precio, se pone 0 y el usuario lo edita en facturación
+                                    'precio_base' => null,
+                                    'en_oferta' => false,
+                                    'oferta_porcentaje' => 0,
+                                    'condicion_item' => 'SERVICIO',
+                                    'costo_promedio' => 0,
+                                    'cantidad' => 1,
+                                    'tipo' => 'SERVICIO',
+                                    'temp_id' => bin2hex(random_bytes(4))
+                                ];
+                            }
+                        }
         }
         return $venta;
     }

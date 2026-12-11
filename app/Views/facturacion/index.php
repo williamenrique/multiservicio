@@ -19,13 +19,15 @@
         <div class="lg:col-span-4 space-y-6">
             <!-- Metadatos del Vehículo -->
             <div class="glass-card p-6 rounded-xl space-y-4 relative z-30">
-                <div>
-                    <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Descripción / Vehículo</label>
-                    <input type="text" id="pos-modelo" placeholder="Ej: CORSA BLANCO" value="<?php echo isset($data['orden']) ? $data['orden']->marca . ' ' . $data['orden']->modelo : ''; ?>" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-neon-green outline-none uppercase text-sm">
-                </div>
-                <div>
-                    <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Placa</label>
-                    <input type="text" id="pos-placa" placeholder="EJ: ABC123" value="<?php echo $data['orden']->placa ?? ''; ?>" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-neon-green outline-none uppercase text-sm">
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Descripción / Vehículo</label>
+                                    <input type="text" id="pos-modelo" placeholder="Ej: CORSA BLANCO" value="<?php echo isset($data['orden']) ? $data['orden']->marca . ' ' . $data['orden']->modelo : ''; ?>" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-neon-green outline-none uppercase text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Placa</label>
+                                    <input type="text" id="pos-placa" placeholder="EJ: ABC123" value="<?php echo $data['orden']->placa ?? ''; ?>" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-neon-green outline-none uppercase text-sm">
+                                </div>
                 </div>
                 <div class="<?php echo ($data['user_role'] === 'MECANICO') ? 'hidden' : ''; ?>">
                     <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase">Mecánico Responsable</label>
@@ -100,6 +102,9 @@
                         <?php echo isset($data['orden']) ? htmlspecialchars($data['orden']->diagnostico_entrada) : ''; ?>
                     </p>
                 </div>
+
+                                        <!-- Contenedor dinámico para Servicios de la Orden de Servicio (se llena via JS) -->
+                                        <div id="container-servicios-os" class="hidden mt-3"></div>
 
                 <div class="pt-2 border-t border-slate-100">
                     <label id="label-obs" class="block text-[10px] font-bold text-slate-400 mb-1 uppercase"><?php echo isset($data['orden']) ? 'Observaciones de Salida (Factura)' : 'Observaciones / Detalles del Trabajo'; ?></label>

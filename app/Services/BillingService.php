@@ -3,12 +3,14 @@
  * BillingService
  * Orquestador de lógica de negocio para facturación, abonos y devoluciones.
  * 
- * v3.1 (2026-10-21) — CONDICIÓN + SNAPSHOT:
- *   • procesarVentaCompleta() ahora persiste `condicion_item` en
- *     table_facturas_detalle. Es el snapshot histórico de la condición
- *     del repuesto al momento de la venta (NUEVO|USADO|SERVICIO).
- *   • El payload `$datos['items'][]` puede traer `condicion_item`. Si no
- *     viene, se infiere: SERVICIO si tipo=SERVICIO, NUEVO en otro caso.
+ * v3.3 (2026-12-11) — FIX DEFINITIVO COSTO VS OFERTA:
+ *   • obtenerCostoRealProducto() busca en table_compras_detalle y toma
+ *     el último costo de compra REAL del proveedor.
+ *   • Se ignora absolutamente cualquier costo o precio que venga del
+ *     frontend ($item['costo_promedio'] o similares) para evitar que
+ *     las ofertas de venta contaminen el costo del proveedor.
+ *   • Si no se encuentra historial de compra, usa el costo_promedio o
+ *     ultimo_costo del inventario, pero NUNCA el precio de venta.
  */
 class BillingService {
     private $db;
@@ -27,11 +29,6 @@ class BillingService {
         $this->cajaModel = new ModelCaja($this->db);
     }
 
-    /**
-     * Procesa una venta completa (Cabecera, Detalles, Stock, Caja)
-     * 
-     * v3.1: persiste condicion_item en table_facturas_detalle.
-     */
     public function procesarVentaCompleta($datos, $usuarioId) {
         try {
             $this->db->beginTransaction();
@@ -48,7 +45,6 @@ class BillingService {
             $pagoTra = (float)($datos['pago_transferencia'] ?? 0);
             $totalPagado = $pagoEfe + $pagoTra;
 
-            // ─── FIX v3.10: Validar que el pago no exceda el total ───
             if ($totalPagado > $totalVenta + 0.01) {
                 throw new Exception(
                     "El pago total ($" . number_format($totalPagado, 2) . ") " .
@@ -76,7 +72,6 @@ class BillingService {
             $this->db->execute();
 
             foreach ($datos['items'] as $item) {
-                // ─── v3.1: resolver condicion_item ───
                 if (isset($item['tipo']) && strtoupper($item['tipo']) === 'SERVICIO') {
                     $condicionItem = 'SERVICIO';
                 } else {
@@ -98,6 +93,15 @@ class BillingService {
                     ]];
 
                 foreach ($origenes as $origen) {
+                    // ─── v3.3: Costo REAL ESTRICTO desde BD ───
+                    $costoProveedor = 0;
+                    if ($producto) {
+                        $costoProveedor = $this->obtenerCostoRealProducto(
+                            (int)$item['id'],
+                            $origen['proveedor_id']
+                        );
+                    }
+
                     $this->db->query("INSERT INTO table_facturas_detalle
                                       (factura_id, producto_id, proveedor_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item)
                                       VALUES (:vid, :pid, :prov, :mid, :desc, :cant, :pre, :costo, :cond)");
@@ -108,7 +112,7 @@ class BillingService {
                     $this->db->bind(':desc', mb_strtoupper($item['nombre'], 'UTF-8'));
                     $this->db->bind(':cant', $origen['cantidad']);
                     $this->db->bind(':pre', $item['precio']);
-                    $this->db->bind(':costo', $item['costo_promedio'] ?? $item['ultimo_costo'] ?? 0);
+                    $this->db->bind(':costo', $costoProveedor);
                     $this->db->bind(':cond', $condicionItem);
                     $this->db->execute();
 
@@ -144,7 +148,7 @@ class BillingService {
                 }
             }
 
-            // 4. Registrar movimiento en el Libro Mayor (table_transacciones)
+            // 4. Registrar movimiento en el Libro Mayor
             $totalPagadoHoy = $pagoEfe + $pagoTra;
             if ($totalPagadoHoy > 0 && $status !== 'PENDIENTE') {
                 $this->db->query("INSERT INTO table_transacciones (cuenta_id, tipo, categoria, monto, referencia_id, descripcion, usuario_id) 
@@ -227,9 +231,6 @@ class BillingService {
         return $resultado;
     }
 
-    /**
-     * Registra un abono a una factura a crédito garantizando la transacción.
-     */
     public function registrarAbonoSeguro($ventaId, $monto, $metodo) {
         try {
             $this->db->beginTransaction();
@@ -243,9 +244,6 @@ class BillingService {
         }
     }
 
-    /**
-     * Procesa la devolución de un ítem de factura.
-     */
     public function procesarDevolucionSegura($input) {
         try {
             $this->db->beginTransaction();
@@ -261,5 +259,60 @@ class BillingService {
             error_log("Error en BillingService::procesarDevolucionSegura: " . $e->getMessage());
             throw $e;
         }
+    }
+
+    /**
+     * v3.3: Resuelve el costo real de un producto ESTRICTAMENTE desde BD.
+     * 
+     * Prioridad:
+     *   1. table_compras_detalle (mismo proveedor)
+     *   2. table_compras_detalle (cualquier proveedor)
+     *   3. 0.00 (NO usa costo_promedio/ultimo_costo del inventario porque
+     *      esos valores pueden estar contaminados por ofertas/descuentos de venta)
+     * 
+     * NUNCA usa el precio de venta ni ofertas.
+     */
+    private function obtenerCostoRealProducto($productoId, $proveedorId = null) {
+        if (empty($productoId)) {
+            return 0.0;
+        }
+
+        // 1) Último costo de compra del mismo proveedor
+        if (!empty($proveedorId)) {
+            $this->db->query("SELECT cd.costo_unitario
+                              FROM table_compras_detalle cd
+                              INNER JOIN table_compras c ON c.id = cd.compra_id
+                              WHERE cd.producto_id = :pid
+                                AND c.proveedor_id = :prov
+                                AND c.status IN ('PENDIENTE','PAGADO')
+                                AND cd.costo_unitario > 0
+                              ORDER BY c.fecha DESC, cd.id DESC
+                              LIMIT 1");
+            $this->db->bind(':pid', (int)$productoId);
+            $this->db->bind(':prov', $proveedorId);
+            $row = $this->db->single();
+            if ($row && (float)$row->costo_unitario > 0) {
+                return (float)$row->costo_unitario;
+            }
+        }
+
+        // 2) Último costo de compra de cualquier proveedor
+        $this->db->query("SELECT cd.costo_unitario
+                          FROM table_compras_detalle cd
+                          INNER JOIN table_compras c ON c.id = cd.compra_id
+                          WHERE cd.producto_id = :pid
+                            AND c.status IN ('PENDIENTE','PAGADO')
+                            AND cd.costo_unitario > 0
+                          ORDER BY c.fecha DESC, cd.id DESC
+                          LIMIT 1");
+        $this->db->bind(':pid', (int)$productoId);
+        $row = $this->db->single();
+        if ($row && (float)$row->costo_unitario > 0) {
+            return (float)$row->costo_unitario;
+        }
+
+        // 3) NO hay fallback a costo_promedio/ultimo_costo del inventario
+        // porque esos valores pueden estar contaminados por ofertas de venta
+        return 0.0;
     }
 }

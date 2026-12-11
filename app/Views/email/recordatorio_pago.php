@@ -16,7 +16,7 @@
  *   $dias_atraso        (int)
  *   $fecha_emision      (string)
  */
-$fmt = fn($n) => '$' . number_format((float)$n, 0, ',', '.');
+$fmt = fn($n) => '$' . number_format((float)$n, 2, ',', '.');
 $dias = (int)($dias_atraso ?? 0);
 
 if ($dias <= 7) {

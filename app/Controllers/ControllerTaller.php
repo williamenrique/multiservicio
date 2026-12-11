@@ -504,7 +504,13 @@ public function listarCerradas() {
                 $db->bind(':desc', mb_strtoupper($descripcion, 'UTF-8'));
                 $db->bind(':cant', (int)($item['cantidad'] ?? 0));
                 $db->bind(':pre', (float)($item['precio'] ?? 0));
-                $db->bind(':costo', $esProducto ? (float)($item['costo_promedio'] ?? $item['costo'] ?? 0) : 0);
+                $costoUnitario = 0.0;
+                if ($esProducto && $productoIdSanitizado) {
+                    // Resolver costo real desde BD (historial de compras) - NO usar costo_promedio del frontend
+                    $proveedorId = $item['proveedor_id'] ?? null;
+                    $costoUnitario = $this->resolverCostoRealProducto($db, $productoIdSanitizado, $proveedorId);
+                }
+                $db->bind(':costo', $costoUnitario);
                 $db->bind(':cond', $condicionItem);
                 $db->execute();
             }
@@ -812,4 +818,48 @@ public function listarCerradas() {
             return $this->jsonResponse(['success' => false, 'total' => 0, 'error' => $e->getMessage()], 500);
         }
     }
+
+        /**
+         * Resuelve el costo real de un producto desde el historial de compras.
+         * NO usa costo_promedio ni ultimo_costo del inventario como fallback
+         * porque esos valores pueden estar contaminados por ofertas/descuentos de venta.
+         * Solo usa el historial real de compras (table_compras_detalle).
+         */
+        private function resolverCostoRealProducto($db, $productoId, $proveedorId = null) {
+            if (empty($productoId)) return 0.0;
+
+            // 1) Último costo de compra del mismo proveedor
+            if (!empty($proveedorId)) {
+                $db->query("SELECT cd.costo_unitario
+                            FROM table_compras_detalle cd
+                            INNER JOIN table_compras c ON c.id = cd.compra_id
+                            WHERE cd.producto_id = :pid
+                              AND c.proveedor_id = :prov
+                              AND c.status IN ('PENDIENTE','PAGADO')
+                              AND cd.costo_unitario > 0
+                            ORDER BY c.fecha DESC, cd.id DESC
+                            LIMIT 1");
+                $db->bind(':pid', (int)$productoId);
+                $db->bind(':prov', $proveedorId);
+                $row = $db->single();
+                if ($row && (float)$row->costo_unitario > 0) return (float)$row->costo_unitario;
+            }
+
+            // 2) Último costo de compra de cualquier proveedor
+            $db->query("SELECT cd.costo_unitario
+                        FROM table_compras_detalle cd
+                        INNER JOIN table_compras c ON c.id = cd.compra_id
+                        WHERE cd.producto_id = :pid
+                          AND c.status IN ('PENDIENTE','PAGADO')
+                          AND cd.costo_unitario > 0
+                        ORDER BY c.fecha DESC, cd.id DESC
+                        LIMIT 1");
+            $db->bind(':pid', (int)$productoId);
+            $row = $db->single();
+            if ($row && (float)$row->costo_unitario > 0) return (float)$row->costo_unitario;
+
+            // 3) NO hay fallback a costo_promedio/ultimo_costo del inventario
+            // porque esos valores pueden estar contaminados por ofertas de venta
+            return 0.0;
+        }
 }

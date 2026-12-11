@@ -83,7 +83,7 @@
     <!-- MONTO ABONADO (destacado) -->
     <div class="amount-box">
         <p class="label">Monto Abonado</p>
-        <p class="amount">$<?php echo number_format($abono->abono_monto, 0, ',', '.'); ?></p>
+        <p class="amount">$<?php echo number_format($abono->abono_monto, 2, ',', '.'); ?></p>
         <p style="font-size: 11px; margin-top: 6px; opacity: 0.95;">
             <span class="badge" style="background: rgba(255,255,255,0.25); color: white;">
                 <?php echo $abono->abono_metodo; ?>
@@ -104,19 +104,19 @@
             <tbody>
                 <tr>
                     <td>Total Original</td>
-                    <td class="text-right">$<?php echo number_format($abono->factura_total, 0, ',', '.'); ?></td>
+                    <td class="text-right">$<?php echo number_format($abono->factura_total, 2, ',', '.'); ?></td>
                 </tr>
                 <tr>
                     <td>Pago Efectivo Acumulado</td>
-                    <td class="text-right">$<?php echo number_format($abono->pago_efectivo, 0, ',', '.'); ?></td>
+                    <td class="text-right">$<?php echo number_format($abono->pago_efectivo, 2, ',', '.'); ?></td>
                 </tr>
                 <tr>
                     <td>Pago Transferencia Acumulado</td>
-                    <td class="text-right">$<?php echo number_format($abono->pago_transferencia, 0, ',', '.'); ?></td>
+                    <td class="text-right">$<?php echo number_format($abono->pago_transferencia, 2, ',', '.'); ?></td>
                 </tr>
                 <tr style="background: #fef3c7;">
                     <td><strong>SALDO PENDIENTE</strong></td>
-                    <td class="text-right"><strong style="color: #dc2626;">$<?php echo number_format($abono->saldo_pendiente, 0, ',', '.'); ?></strong></td>
+                    <td class="text-right"><strong style="color: #dc2626;">$<?php echo number_format($abono->saldo_pendiente, 2, ',', '.'); ?></strong></td>
                 </tr>
             </tbody>
         </table>

@@ -1090,7 +1090,110 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    const clearInputs = () => {
+    // Cargar servicios de la orden dinámicamente
+const cargarServiciosOrden = async (ordenId, container) => {
+    try {
+        const resp = await fetch(`${URLROOT}/facturacion/obtenerServiciosOrden/${ordenId}`);
+        if (!resp.ok) return;
+        const res = await resp.json();
+        if (!res.success || !res.data || res.data.length === 0) {
+            container.classList.add('hidden');
+            container.innerHTML = '';
+            return;
+        }
+        
+        const servicios = res.data;
+        let html = `
+            <div class="mt-3 pt-3 border-t border-blue-100 bg-blue-50/30 rounded-lg">
+                        <label class="block text-[8px] font-black text-blue-600 mb-1.5 uppercase tracking-wider flex items-center gap-1">
+                            <i data-lucide="wrench" class="w-2.5 h-2.5"></i> Servicios de la Orden
+                </label>
+                        <div class="space-y-1 max-h-36 overflow-y-auto">
+        `;
+        
+        servicios.forEach(servicio => {
+            const est = (servicio.estado || 'PENDIENTE').toUpperCase();
+                    // Usar estilos inline para garantizar que los colores se apliquen (Tailwind no compila clases dinámicas en JS)
+                    let badgeStyle = 'background:#dbeafe; color:#1e40af;'; // PENDIENTE - azul
+                    if (est === 'COMPLETADO') badgeStyle = 'background:#dcfce7; color:#166534;'; // verde
+                    else if (est === 'EN_PROCESO') badgeStyle = 'background:#fef3c7; color:#92400e;'; // ámbar
+                    else if (est === 'CANCELADO') badgeStyle = 'background:#fee2e2; color:#991b1b;'; // rojo
+            
+            html += `
+                            <div class="flex items-center justify-between p-1.5 bg-white rounded border border-blue-100 text-[10px]">
+                            <span class="font-medium text-slate-700 uppercase truncate max-w-[70%]">${servicio.descripcion}</span>
+                            <span class="text-[8px] px-1 py-0.5 rounded font-black uppercase servicio-badge cursor-pointer hover:opacity-80 transition-opacity" 
+                                          style="${badgeStyle}"
+                                  data-servicio-id="${servicio.id}" 
+                                  data-estado="${est}"
+                                  title="Click para cambiar estado">
+                                ${est}
+                            </span>
+                </div>
+            `;
+        });
+        
+        html += `
+                </div>
+            </div>
+        `;
+        
+        container.innerHTML = html;
+        container.classList.remove('hidden');
+        
+                // Agregar event listeners para cambiar estado de servicios
+                container.querySelectorAll('.servicio-badge').forEach(badge => {
+                    badge.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        const servicioId = badge.dataset.servicioId;
+                        const currentEstado = badge.dataset.estado;
+                        const nuevosEstados = ['PENDIENTE', 'EN_PROCESO', 'COMPLETADO', 'CANCELADO'];
+                        const currentIndex = nuevosEstados.indexOf(currentEstado);
+                        const nextEstado = nuevosEstados[(currentIndex + 1) % nuevosEstados.length];
+                
+                        try {
+                            const resp = await fetch(`${URLROOT}/facturacion/actualizarEstadoServicio`, {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'X-CSRF-TOKEN': CSRF
+                                },
+                                body: JSON.stringify({ servicio_id: servicioId, estado: nextEstado })
+                            });
+                            const res = await resp.json();
+                            if (res.success) {
+                                // Actualizar badge visualmente
+                                badge.dataset.estado = nextEstado;
+                                badge.textContent = nextEstado;
+                                // Usar estilos inline para consistencia (Tailwind no compila clases dinámicas)
+                                                                    const estilos = {
+                                                                        'PENDIENTE': 'background:#dbeafe; color:#1e40af;',
+                                                                        'EN_PROCESO': 'background:#fef3c7; color:#92400e;',
+                                                                        'COMPLETADO': 'background:#dcfce7; color:#166534;',
+                                                                        'CANCELADO': 'background:#fee2e2; color:#991b1b;'
+                                                                    };
+                                                                    // Mantener mismo tamaño de fuente (8px = text-[8px]) y estilos base
+                                                                    badge.style.cssText = estilos[nextEstado] + ' padding:2px 4px; border-radius:4px; font-size:8px; font-weight:900; text-transform:uppercase; cursor:pointer; opacity:0.8; transition:opacity 0.2s;';
+                                AppUtils.showToast(`Servicio: ${nextEstado}`, 'success');
+                            } else {
+                                AppUtils.showToast(res.mensaje || 'Error al actualizar', 'error');
+                            }
+                        } catch (err) {
+                            console.error('Error actualizando servicio:', err);
+                            AppUtils.showToast('Error de conexión', 'error');
+                        }
+                    });
+                });
+        
+        if (window.lucide) lucide.createIcons();
+    } catch (e) {
+        console.error('Error cargando servicios de orden:', e);
+        container.classList.add('hidden');
+        container.innerHTML = '';
+    }
+};
+
+const clearInputs = () => {
         displayFacturaId.textContent = "---";
         displayFacturaId.dataset.ordenId = "";
         inputPlaca.value = "";
@@ -1108,9 +1211,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const containerDiagOs = document.getElementById('container-diag-os');
         const textDiagOs = document.getElementById('text-diag-os');
         const labelObs = document.getElementById('label-obs');
+                const containerServiciosOs = document.getElementById('container-servicios-os');
         if (containerDiagOs) containerDiagOs.classList.add('hidden');
         if (textDiagOs) textDiagOs.textContent = '';
         if (labelObs) labelObs.textContent = 'Observaciones / Detalles del Trabajo';
+                if (containerServiciosOs) {
+                    containerServiciosOs.classList.add('hidden');
+                    containerServiciosOs.innerHTML = '';
+                }
 
         if (inputPagoEfectivo) inputPagoEfectivo.value = 0;
         if (inputPagoTransferencia) inputPagoTransferencia.value = 0;
@@ -1501,6 +1609,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const containerDiagOs = document.getElementById('container-diag-os');
         const textDiagOs = document.getElementById('text-diag-os');
         const labelObs = document.getElementById('label-obs');
+                const containerServiciosOs = document.getElementById('container-servicios-os');
 
         if (activeInvoice.tipo_procedencia === 'OS' || activeInvoice.tipo_procedencia === 'TALLER') {
             if (activeInvoice.diagnostico_entrada) {
@@ -1511,10 +1620,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 textDiagOs.textContent = '';
             }
             labelObs.textContent = 'Observaciones de Salida (Factura)';
+
+                    // Cargar servicios de la orden dinámicamente si tiene orden_id
+                    if (activeInvoice.orden_id && containerServiciosOs) {
+                        cargarServiciosOrden(activeInvoice.orden_id, containerServiciosOs);
+                    } else if (containerServiciosOs) {
+                        containerServiciosOs.classList.add('hidden');
+                        containerServiciosOs.innerHTML = '';
+                    }
         } else {
             containerDiagOs.classList.add('hidden');
             textDiagOs.textContent = '';
             labelObs.textContent = 'Observaciones / Detalles del Trabajo';
+                    if (containerServiciosOs) {
+                        containerServiciosOs.classList.add('hidden');
+                        containerServiciosOs.innerHTML = '';
+                    }
         }
 
         if (posObservaciones && document.activeElement !== posObservaciones) {

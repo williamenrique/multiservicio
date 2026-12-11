@@ -1026,9 +1026,7 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('txtIva').innerText = `$ ${ivaMonto.toFixed(2)}`;
         document.getElementById('txtTotal').innerText = `$ ${totalConIva.toFixed(2)}`;
         
-        if (carrito.length > 0 && parseFloat(inputPagoEfectivo.value || 0) === 0 && parseFloat(inputPagoTransferencia.value || 0) === 0) {
-            inputPagoEfectivo.value = totalConIva.toFixed(2);
-        }
+                // No auto-llenar los campos de pago - deben empezar en 0
         actualizarSaldo();
     }
 
@@ -1054,8 +1052,8 @@ document.addEventListener('DOMContentLoaded', function() {
         // Cerrar dropdown de clientes si estuviera abierto
         const ddCli = document.getElementById('venta-clientes-dropdown-float');
         if (ddCli) ddCli.remove();
-        inputPagoEfectivo.value = '';
-        inputPagoTransferencia.value = '';
+            inputPagoEfectivo.value = '0';
+            inputPagoTransferencia.value = '0';
         document.getElementById('msgSaldo').classList.add('hidden');
         document.getElementById('txtSaldo').innerText = '';
 
@@ -1120,11 +1118,25 @@ document.addEventListener('DOMContentLoaded', function() {
         const btn = this;
         const originalContent = btn.innerHTML;
 
+            // Validación: si ambos pagos están en 0, confirmar venta a crédito
+            const pagoEfectivo = parseFloat(document.getElementById('pagoEfectivo').value || 0);
+            const pagoTransferencia = parseFloat(document.getElementById('pagoTransferencia').value || 0);
+            const totalPagado = pagoEfectivo + pagoTransferencia;
+        
+            if (totalPagado <= 0.05) {
+                // Usar confirm nativo del navegador (sistema)
+                const confirmarCredito = confirm('¿Va a ejecutar una venta en modo CRÉDITO?\n\nNo se ha ingresado ningún monto en Efectivo ni Transferencia.\n\n• Si presiona ACEPTAR: se procesará la venta como CRÉDITO (deuda pendiente).\n• Si presiona CANCELAR: puede ingresar los montos de pago y volver a intentar.');
+            
+                if (!confirmarCredito) {
+                    return; // Usuario canceló, no procesar la venta
+                }
+            }
+
         const payload = {
             items: carrito,
             cliente_id: document.getElementById('clienteId').value,
-            pago_efectivo: parseFloat(document.getElementById('pagoEfectivo').value || 0),
-            pago_transferencia: parseFloat(document.getElementById('pagoTransferencia').value || 0),
+                pago_efectivo: pagoEfectivo,
+                pago_transferencia: pagoTransferencia,
             mecanico_id: null,
             placa: '',
             iva_activo: document.getElementById('pos-iva-toggle') ? document.getElementById('pos-iva-toggle').checked : false,

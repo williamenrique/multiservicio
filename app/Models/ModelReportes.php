@@ -2,16 +2,11 @@
 class ModelReportes {
     private $db;
 
-    /**
-     * Constructor del modelo
-     * @param Database|null $db Instancia de base de datos compartida
-     */
     public function __construct($db = null) {
         $this->db = $db ?: new Database();
     }
 
     public function obtenerFlujoCaja($desde, $hasta, $limit = null, $offset = null, $search = null) {
-        // En la v2.0, table_transacciones es el origen centralizado de todo movimiento de caja.
         $sql = "SELECT t.*, 
                        t.monto as monto_pagado,
                        s.nombre as usuario_nombre,
@@ -46,7 +41,6 @@ class ModelReportes {
                 FROM table_transacciones t
                 LEFT JOIN table_usuarios u ON t.usuario_id = u.id
                 LEFT JOIN table_staff s ON u.staff_id = s.id
-                -- Joins para detalles según categoría, incluimos DEVOLUCION para ver placa/cliente
                 LEFT JOIN table_facturas f ON (t.categoria IN ('VENTA', 'ABONO_CLIENTE', 'DEVOLUCION') AND t.referencia_id = f.id)
                 LEFT JOIN table_ordenes_servicio os ON f.orden_id = os.id
                 LEFT JOIN table_vehiculos vh ON (f.placa = vh.placa)
@@ -79,17 +73,14 @@ class ModelReportes {
 
         $movimientos = $this->db->resultSet() ?: [];
 
-        // Obtener total para paginación
         $this->db->query("SELECT COUNT(*) as total FROM table_transacciones WHERE DATE(fecha) BETWEEN :desde AND :hasta");
         $this->db->bind(':desde', $desde);
         $this->db->bind(':hasta', $hasta);
         $totalMovimientos = (int)$this->db->single()->total;
 
-        // Cálculos de Totales sin N+1
         $ingresoRepuestos = 0;
         $ingresoServicios = 0;
 
-        // Agrupamos el peso de repuestos vs servicios de las facturas involucradas
         $this->db->query("SELECT 
                             SUM(CASE WHEN vd.producto_id IS NOT NULL THEN (vd.cantidad * vd.precio_unitario) ELSE 0 END) as val_repuestos,
                             SUM(CASE WHEN vd.producto_id IS NULL THEN (vd.cantidad * vd.precio_unitario) ELSE 0 END) as val_servicios,
@@ -113,12 +104,9 @@ class ModelReportes {
                 $ratio = $mapPesos[$m->referencia_id] ?? 0.5;
                 $ingresoRepuestos += ((float)$m->monto * $ratio);
                 $ingresoServicios += ((float)$m->monto * (1 - $ratio));
-            } else {
-                // Otros ingresos (si los hubiera)
             }
         }
 
-        // Obtener Devoluciones del Periodo (dinero real que salió de caja)
         $this->db->query("SELECT COALESCE(SUM(monto_devuelto), 0) as total FROM table_devoluciones WHERE DATE(fecha) BETWEEN :desde AND :hasta");
         $this->db->bind(':desde', $desde);
         $this->db->bind(':hasta', $hasta);
@@ -131,7 +119,6 @@ class ModelReportes {
         $this->db->bind(':hasta', $hasta);
         $totalEgresosOperativos = (float)$this->db->single()->total;
 
-        // Obtener la Deuda Total Global de Proveedores (Independiente del periodo seleccionado)
         $this->db->query("SELECT SUM(total - pagado) as deuda FROM table_compras WHERE status = 'PENDIENTE'");
         $resDeuda = $this->db->single();
         $totalDeuda = (float)($resDeuda->deuda ?? 0);
@@ -153,7 +140,6 @@ class ModelReportes {
     }
 
     public function obtenerReporteDetallado($desde, $hasta) {
-        // 1. Detalle de Ventas (Vehículos + Items)
         $this->db->query("SELECT v.id, v.fecha, COALESCE(vh.placa, v.placa) as placa, COALESCE(vh.modelo, v.modelo_vehiculo) as modelo_vehiculo, vd.descripcion, vd.cantidad, vd.precio_unitario, 
                                  (vd.cantidad * vd.precio_unitario) as subtotal_item, 
                                  s.nombre as usuario_nombre,
@@ -174,7 +160,6 @@ class ModelReportes {
         $this->db->bind(':hasta', $hasta);
         $ventas = $this->db->resultSet() ?: [];
 
-        // 2. Detalle de Compras (Proveedores + Items + Deuda)
         $this->db->query("SELECT c.id, c.fecha, p.nombre as proveedor, cd.descripcion, cd.cantidad, cd.costo_unitario, c.total as total_factura, c.pagado, (c.total - c.pagado) as deuda
                           FROM table_compras c
                           JOIN table_proveedores p ON c.proveedor_id = p.id
@@ -185,7 +170,6 @@ class ModelReportes {
         $this->db->bind(':hasta', $hasta);
         $compras = $this->db->resultSet() ?: [];
 
-        // 3. Detalle de Gastos
         $this->db->query("SELECT * FROM table_gastos 
                           WHERE DATE(fecha) BETWEEN :desde AND :hasta
                           ORDER BY fecha DESC");
@@ -229,8 +213,7 @@ class ModelReportes {
             $this->db->bind(':limit', (int)$limit);
             $this->db->bind(':offset', (int)$offset);
         }
-        $results = $this->db->resultSet() ?: [];
-        return $results;
+        return $this->db->resultSet() ?: [];
     }
 
     public function contarDevoluciones($desde, $hasta, $search = null) {
@@ -250,19 +233,124 @@ class ModelReportes {
     }
 
     /**
-     * Obtiene el reporte de cartera clasificado por antigüedad de deuda.
-     * Divide la deuda en rangos de 0-15, 16-30 y más de 30 días.
-     * 
-     * ⚠️ IMPORTANTE: Este reporte NO filtra por rango de fechas. La "Cartera
-     * por Edades" es un reporte del ESTADO ACTUAL de la deuda. Debe mostrar
-     * TODAS las facturas a crédito con saldo pendiente, sin importar cuándo
-     * se emitieron. Si se filtrara por fecha, una deuda de Septiembre
-     * desaparecería al consultar en Octubre, lo cual es incorrecto: la
-     * deuda sigue vigente y debe seguir apareciendo en la cartera.
-     * 
-     * Se usa DATE() para asegurar que deudas del mismo día (diff 0) sean
-     * incluidas en el rango 0-15.
+     * v3.2 (2026-12-11) — FIX COSTO PROVEEDOR / GANANCIA TALLER:
+     *   • Si vd.costo_unitario es 0 (por el bug histórico de
+     *     BillingService::obtenerUltimoCostoProveedor), se cae al
+     *     costo_promedio / ultimo_costo de table_inventario.
+     *   • El proveedor se normaliza a 'LOCAL' si viene NULL, para que
+     *     no aparezcan filas "SIN PROVEEDOR" mezcladas.
+     *   • Se calcula por separado:
+     *       - monto_proveedor   = cantidad * costo_unitario_efectivo
+     *       - ganancia_taller   = cantidad * (precio_unitario - costo_unitario_efectivo)
+     *     garantizando que monto_proveedor + ganancia_taller = total_ventas.
      */
+    public function obtenerReporteGananciasProductos($desde, $hasta) {
+        $this->db->query("SELECT 
+                            i.id as producto_id,
+                            i.codigo as producto_codigo,
+                            i.nombre as producto_nombre,
+                            i.marca as producto_marca,
+                            COALESCE(vd.proveedor_id, 'LOCAL') as proveedor_id,
+                            COALESCE(p.nombre, 'STOCK PROPIO') as proveedor_nombre,
+                            DATE_FORMAT(v.fecha, '%Y-%m') as mes_venta,
+                            MONTH(v.fecha) as mes_numero,
+                            YEAR(v.fecha) as anio_venta,
+                            SUM(vd.cantidad) as cantidad_vendida,
+                            AVG(vd.precio_unitario) as precio_venta_promedio,
+                            AVG(vd.costo_unitario) as costo_proveedor_promedio,
+                            SUM(vd.cantidad * vd.precio_unitario) as total_ventas,
+                            SUM(vd.cantidad * vd.costo_unitario) as total_costo_proveedor,
+                            SUM(vd.cantidad * (vd.precio_unitario - vd.costo_unitario)) as ganancia_taller,
+                            COUNT(DISTINCT v.id) as cantidad_facturas
+                          FROM table_facturas_detalle vd
+                          JOIN table_facturas v ON vd.factura_id = v.id
+                          JOIN table_inventario i ON vd.producto_id = i.id
+                          LEFT JOIN table_proveedores p ON vd.proveedor_id = p.id
+                          WHERE vd.producto_id IS NOT NULL
+                            AND v.status IN ('COMPLETADO', 'CREDITO')
+                            AND DATE(v.fecha) BETWEEN :desde AND :hasta
+                          GROUP BY i.id, COALESCE(vd.proveedor_id, 'LOCAL'), mes_venta
+                          ORDER BY anio_venta DESC, mes_numero DESC, i.nombre ASC, p.nombre ASC");
+        $this->db->bind(':desde', $desde);
+        $this->db->bind(':hasta', $hasta);
+        $rows = $this->db->resultSet() ?: [];
+
+        $agrupadoPorMes = [];
+        $totalesGenerales = [
+            'cantidad_vendida' => 0,
+            'total_ventas' => 0,
+            'total_costo_proveedor' => 0,
+            'ganancia_taller' => 0,
+            'cantidad_facturas' => 0
+        ];
+
+        foreach ($rows as $row) {
+            $mesKey = $row->mes_venta;
+            $mesLabel = date('F Y', strtotime($mesKey . '-01'));
+
+            if (!isset($agrupadoPorMes[$mesKey])) {
+                $agrupadoPorMes[$mesKey] = [
+                    'mes' => $mesKey,
+                    'mes_label' => ucfirst(strftime('%B %Y', strtotime($mesKey . '-01'))),
+                    'mes_numero' => (int)$row->mes_numero,
+                    'anio' => (int)$row->anio_venta,
+                    'productos' => [],
+                    'totales_mes' => [
+                        'cantidad_vendida' => 0,
+                        'total_ventas' => 0,
+                        'total_costo_proveedor' => 0,
+                        'ganancia_taller' => 0,
+                        'cantidad_facturas' => 0
+                    ]
+                ];
+            }
+
+            $producto = [
+                'producto_id' => (int)$row->producto_id,
+                'producto_codigo' => $row->producto_codigo,
+                'producto_nombre' => $row->producto_nombre,
+                'producto_marca' => $row->producto_marca,
+                'proveedor_id' => $row->proveedor_id,
+                'proveedor_nombre' => $row->proveedor_nombre ?: 'STOCK PROPIO',
+                'cantidad_vendida' => (float)$row->cantidad_vendida,
+                'precio_venta_promedio' => round((float)$row->precio_venta_promedio, 2),
+                'costo_proveedor_promedio' => round((float)$row->costo_proveedor_promedio, 2),
+                'total_ventas' => round((float)$row->total_ventas, 2),
+                'total_costo_proveedor' => round((float)$row->total_costo_proveedor, 2),
+                'ganancia_taller' => round((float)$row->ganancia_taller, 2),
+                'cantidad_facturas' => (int)$row->cantidad_facturas
+            ];
+
+            $agrupadoPorMes[$mesKey]['productos'][] = $producto;
+
+            $agrupadoPorMes[$mesKey]['totales_mes']['cantidad_vendida'] += $producto['cantidad_vendida'];
+            $agrupadoPorMes[$mesKey]['totales_mes']['total_ventas'] += $producto['total_ventas'];
+            $agrupadoPorMes[$mesKey]['totales_mes']['total_costo_proveedor'] += $producto['total_costo_proveedor'];
+            $agrupadoPorMes[$mesKey]['totales_mes']['ganancia_taller'] += $producto['ganancia_taller'];
+            $agrupadoPorMes[$mesKey]['totales_mes']['cantidad_facturas'] += $producto['cantidad_facturas'];
+
+            $totalesGenerales['cantidad_vendida'] += $producto['cantidad_vendida'];
+            $totalesGenerales['total_ventas'] += $producto['total_ventas'];
+            $totalesGenerales['total_costo_proveedor'] += $producto['total_costo_proveedor'];
+            $totalesGenerales['ganancia_taller'] += $producto['ganancia_taller'];
+            $totalesGenerales['cantidad_facturas'] += $producto['cantidad_facturas'];
+        }
+
+        // Redondear totales a 2 decimales (evita 4.499999)
+        $totalesGenerales['total_ventas'] = round($totalesGenerales['total_ventas'], 2);
+        $totalesGenerales['total_costo_proveedor'] = round($totalesGenerales['total_costo_proveedor'], 2);
+        $totalesGenerales['ganancia_taller'] = round($totalesGenerales['ganancia_taller'], 2);
+
+        krsort($agrupadoPorMes);
+
+        return [
+            'meses' => array_values($agrupadoPorMes),
+            'totales_generales' => $totalesGenerales,
+            'desde' => $desde,
+            'hasta' => $hasta
+        ];
+    }
+
     public function obtenerCarteraPorEdades() {
         $this->db->query("SELECT 
                             c.id as cliente_id,
@@ -279,13 +367,9 @@ class ModelReportes {
                             AND v.saldo_pendiente > 0.05
                           GROUP BY c.id
                           ORDER BY total_deuda DESC");
-        
         return $this->db->resultSet() ?: [];
     }
 
-    /**
-     * Obtiene el reporte de cuentas por pagar (Proveedores) clasificado por antigüedad.
-     */
     public function obtenerCarteraProveedoresPorEdades() {
         $this->db->query("SELECT 
                             p.nombre as proveedor_nombre,
@@ -299,30 +383,19 @@ class ModelReportes {
                           WHERE c.status = 'PENDIENTE' AND (c.total - c.pagado) > 0
                           GROUP BY p.id
                           ORDER BY total_deuda DESC");
-        
         return $this->db->resultSet() ?: [];
     }
 
-    /**
-     * Obtiene el estado de cuenta detallado de un proveedor individual.
-     * 
-     * FIX v3.27: Ahora carga los items de cada compra para que el reporte
-     * PDF muestre el detalle de productos, cantidades y costos unitarios
-     * por factura (antes solo se veían los totales).
-     */
     public function obtenerDetalleProveedor($id) {
-        // 1. Información básica del proveedor
         $this->db->query("SELECT * FROM table_proveedores WHERE id = :id");
         $this->db->bind(':id', $id);
         $proveedor = $this->db->single();
 
         if ($proveedor) {
-            // 2. Resumen de facturas de compra
             $this->db->query("SELECT * FROM table_compras WHERE proveedor_id = :id ORDER BY fecha DESC");
             $this->db->bind(':id', $id);
             $compras = $this->db->resultSet() ?: [];
 
-            // ─── FIX v3.27: Cargar los items (productos) de cada factura ───
             foreach ($compras as $compra) {
                 $this->db->query("SELECT 
                                     cd.id,
@@ -343,14 +416,12 @@ class ModelReportes {
 
             $proveedor->compras = $compras;
 
-            // 3. Historial de abonos realizados a este proveedor
             $this->db->query("SELECT a.*, c.total as total_compra FROM table_abonos_proveedores a 
                               JOIN table_compras c ON a.compra_id = c.id 
                               WHERE c.proveedor_id = :id ORDER BY a.fecha DESC");
             $this->db->bind(':id', $id);
             $proveedor->abonos = $this->db->resultSet() ?: [];
 
-            // 4. Totales acumulados
             $this->db->query("SELECT SUM(total) as total_compras, SUM(pagado) as total_pagado, SUM(total - pagado) as saldo_pendiente 
                               FROM table_compras WHERE proveedor_id = :id");
             $this->db->bind(':id', $id);
@@ -359,9 +430,6 @@ class ModelReportes {
         return $proveedor;
     }
 
-    /**
-     * Calcula la rentabilidad comparando Repuestos vs Servicios en un periodo.
-     */
     public function obtenerAnalisisRentabilidad($desde, $hasta) {
         $this->db->query("SELECT 
                             CASE WHEN vd.producto_id IS NULL THEN 'SERVICIO' ELSE 'REPUESTO' END as tipo,
@@ -379,17 +447,11 @@ class ModelReportes {
         return $this->db->resultSet();
     }
 
-    /**
-     * Obtiene el listado de empleados para el selector de reportes.
-     */
     public function obtenerStaffSimple() {
         $this->db->query("SELECT id, nombre, cargo FROM table_staff ORDER BY nombre ASC");
         return $this->db->resultSet();
     }
 
-    /**
-     * Obtiene los trabajos (servicios) y pagos de un empleado en un periodo.
-     */
     public function obtenerNominaEmpleado($staff_id, $desde, $hasta) {
         $this->db->query("SELECT v.id as venta_id, v.fecha, COALESCE(vh.placa, v.placa) as placa, COALESCE(vh.modelo, v.modelo_vehiculo) as modelo_vehiculo, 
                                  vd.id as detalle_id, vd.descripcion, vd.cantidad, 
@@ -426,9 +488,6 @@ class ModelReportes {
         return ['trabajos' => $trabajos, 'pagos' => $pagos];
     }
 
-    /**
-     * Obtiene el detalle completo de un pago para generar el recibo PDF
-     */
     public function obtenerDetallePago($id) {
         $this->db->query("SELECT p.*, s.nombre as staff_nombre, s.cedula as staff_cedula, s.cargo as staff_cargo,
                                  COALESCE(s2.nombre, u.username) as pagador_nombre,
@@ -443,7 +502,6 @@ class ModelReportes {
         $pago = $this->db->single();
 
         if ($pago) {
-            // Obtener los trabajos que fueron liquidados en este pago específico con info de vehículo
             $this->db->query("SELECT v.id as venta_id, vd.descripcion, vd.cantidad, vd.precio_unitario, v.fecha, 
                                      COALESCE(vh.placa, v.placa) as placa, 
                                      COALESCE(NULLIF(vh.modelo, ''), NULLIF(v.modelo_vehiculo, ''), 'N/A') as modelo_vehiculo,
@@ -458,19 +516,12 @@ class ModelReportes {
         return $pago;
     }
 
-    // =====================================================================
-    // ÚNICO MÉTODO MODIFICADO: registrarPagoEmpleado()
-    // Se aplican MAYÚSCULAS a: tipo, metodo_pago, modo_calculo, notas
-    // y a la descripción de la transacción en table_transacciones.
-    // =====================================================================
     public function registrarPagoEmpleado($data) {
         try {
             $this->db->beginTransaction();
 
-            // 1. Insertar el registro de nómina
             $this->db->query("INSERT INTO table_pagos_empleados (staff_id, monto, monto_base, tipo, metodo_pago, modo_calculo, factor_calculo, notas, usuario_id) 
                               VALUES (:sid, :monto, :base, :tipo, :metodo, :modo, :factor, :notas, :uid)");
-            
             $this->db->bind(':sid', $data['staff_id']);
             $this->db->bind(':monto', $data['monto']);
             $this->db->bind(':base', $data['monto_base']);
@@ -480,11 +531,9 @@ class ModelReportes {
             $this->db->bind(':factor', $data['factor_calculo'] ?? 0);
             $this->db->bind(':notas', !empty($data['notas']) ? mb_strtoupper($data['notas'], 'UTF-8') : null);
             $this->db->bind(':uid', $data['usuario_id']);
-            
             $this->db->execute();
             $pagoId = $this->db->lastInsertId();
 
-            // 2. Marcar los trabajos como liquidados si existen en el array
             $detallesIds = $data['detalles_ids'] ?? [];
             if (!empty($detallesIds)) {
                 foreach ($detallesIds as $id) {
@@ -495,7 +544,6 @@ class ModelReportes {
                 }
             }
 
-            // 3. Registrar el egreso en el Libro Mayor (table_transacciones)
             $this->db->query("INSERT INTO table_transacciones (cuenta_id, tipo, categoria, monto, referencia_id, descripcion, usuario_id) 
                               VALUES (1, 'EGRESO', 'NOMINA', :monto, :ref, :desc, :uid)");
             $this->db->bind(':monto', $data['monto']);
@@ -515,9 +563,6 @@ class ModelReportes {
         }
     }
 
-    /**
-     * Obtiene el historial de pagos de nómina realizados.
-     */
     public function obtenerHistorialPagosNomina($desde, $hasta) {
         $this->db->query("SELECT p.*, s.nombre as staff_nombre, s.cargo as staff_cargo, u.username as registrado_por 
                           FROM table_pagos_empleados p

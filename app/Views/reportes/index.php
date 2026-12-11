@@ -53,6 +53,9 @@
         <button onclick="switchReportTab('rentabilidad')" id="tab-rentabilidad" class="pb-3 px-1 border-b-2 border-transparent text-slate-400 hover:text-navy-blue font-bold transition-all text-sm uppercase tracking-widest flex items-center gap-2">
             <i data-lucide="trending-up" class="w-4 h-4"></i> Análisis Rentabilidad
         </button>
+        <button onclick="switchReportTab('ganancias_productos')" id="tab-ganancias_productos" class="pb-3 px-1 border-b-2 border-transparent text-slate-400 hover:text-navy-blue font-bold transition-all text-sm uppercase tracking-widest flex items-center gap-2">
+            <i data-lucide="dollar-sign" class="w-4 h-4"></i> Ganancias Productos
+        </button>
         <button onclick="switchReportTab('nomina')" id="tab-nomina" class="pb-3 px-1 border-b-2 border-transparent text-slate-400 hover:text-navy-blue font-bold transition-all text-sm uppercase tracking-widest flex items-center gap-2">
             <i data-lucide="users" class="w-4 h-4"></i> Nómina y Pagos
         </button>
@@ -191,6 +194,96 @@
                     <tbody id="rentabilidad-body" class="divide-y divide-slate-50 bg-white">
                         <!-- Dinámico JS -->
                     </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECCIÓN: GANANCIAS POR PRODUCTO -->
+    <div id="sec-ganancias_productos" class="hidden space-y-6">
+        <!-- Controles de fecha específicos para esta sección -->
+        <div class="flex flex-col md:flex-row justify-between items-center gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center gap-4 flex-wrap">
+                <div class="flex items-center gap-2">
+                    <label class="text-[10px] font-black text-slate-400 uppercase">Desde:</label>
+                    <input type="month" id="ganancias-desde" class="bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-sm font-bold text-navy-blue outline-none focus:ring-2 focus:ring-neon-green" value="<?php echo date('Y-m'); ?>">
+                </div>
+                <div class="flex items-center gap-2">
+                    <label class="text-[10px] font-black text-slate-400 uppercase">Hasta:</label>
+                    <input type="month" id="ganancias-hasta" class="bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-sm font-bold text-navy-blue outline-none focus:ring-2 focus:ring-neon-green" value="<?php echo date('Y-m'); ?>">
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <button onclick="cargarGananciasProductos()" class="bg-navy-blue text-white px-4 py-2 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-neon-green hover:text-black transition-all shadow-lg shadow-navy-blue/20 flex items-center gap-2">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i> Actualizar
+                </button>
+                <button onclick="imprimirGananciasProductos()" class="bg-emerald-500 text-white px-4 py-2 rounded-xl font-black text-xs uppercase tracking-widest hover:bg-emerald-600 transition-all flex items-center gap-2">
+                    <i data-lucide="printer" class="w-4 h-4"></i> Imprimir PDF
+                </button>
+            </div>
+        </div>
+
+        <!-- Resumen rápido -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4" id="ganancias-resumen-cards">
+            <div class="glass-card p-4 rounded-2xl border-l-4 border-blue-500 shadow-sm">
+                <p class="text-[10px] font-black text-slate-400 uppercase mb-1">Total Vendido</p>
+                <h2 id="ganancias-total-vendido" class="text-xl font-black text-blue-600">$0.00</h2>
+            </div>
+            <div class="glass-card p-4 rounded-2xl border-l-4 border-amber-500 shadow-sm">
+                <p class="text-[10px] font-black text-slate-400 uppercase mb-1">Costo Proveedor</p>
+                <h2 id="ganancias-total-costo" class="text-xl font-black text-amber-600">$0.00</h2>
+            </div>
+            <div class="glass-card p-4 rounded-2xl border-l-4 border-emerald-500 shadow-sm bg-emerald-50/30">
+                <p class="text-[10px] font-black text-slate-400 uppercase mb-1">Ganancia Taller</p>
+                <h2 id="ganancias-total-ganancia" class="text-xl font-black text-emerald-600">$0.00</h2>
+            </div>
+            <div class="glass-card p-4 rounded-2xl border-l-4 border-indigo-500 shadow-sm">
+                <p class="text-[10px] font-black text-slate-400 uppercase mb-1">Productos Vendidos</p>
+                <h2 id="ganancias-total-productos" class="text-xl font-black text-indigo-600">0</h2>
+            </div>
+        </div>
+
+        <!-- Tabla principal con agrupación por mes -->
+        <div class="glass-card rounded-2xl overflow-hidden shadow-xl border border-slate-100">
+            <div class="p-6 border-b border-slate-50 bg-slate-50/50">
+                <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest">Detalle de Ganancias por Producto y Mes</h3>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50/80 border-b border-slate-100 sticky top-0 z-10">
+                            <th class="px-4 py-3 text-xs font-black text-slate-400 uppercase tracking-widest">Producto</th>
+                                                <th class="px-4 py-3 text-xs font-black text-slate-400 uppercase tracking-widest">Proveedor</th>
+                            <th class="px-4 py-3 text-xs font-black text-slate-400 uppercase tracking-widest text-center">Cant. Vendida</th>
+                            <th class="px-4 py-3 text-xs font-black text-slate-400 uppercase tracking-widest text-right">Precio Venta</th>
+                            <th class="px-4 py-3 text-xs font-black text-slate-400 uppercase tracking-widest text-right">Costo Proveedor</th>
+                            <th class="px-4 py-3 text-xs font-black text-slate-400 uppercase tracking-widest text-right">Total Ventas</th>
+                            <th class="px-4 py-3 text-xs font-black text-slate-400 uppercase tracking-widest text-right">Total Costo Prov.</th>
+                            <th class="px-4 py-3 text-xs font-black text-slate-400 uppercase tracking-widest text-right text-emerald-600">Ganancia Taller</th>
+                            <th class="px-4 py-3 text-xs font-black text-slate-400 uppercase tracking-widest text-center">Facturas</th>
+                        </tr>
+                    </thead>
+                    <tbody id="ganancias-body" class="divide-y divide-slate-50 bg-white">
+                        <tr>
+                                                <td colspan="9" class="px-8 py-16 text-center text-slate-400 italic font-medium uppercase tracking-widest animate-pulse">
+                                <div class="flex flex-col items-center gap-4">
+                                    <i data-lucide="loader" class="w-10 h-10 animate-spin text-slate-200"></i>
+                                    <span>Cargando reporte de ganancias...</span>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                    <tfoot id="ganancias-footer" class="hidden">
+                        <tr class="bg-slate-50 border-t-2 border-slate-200">
+                                                <td class="px-4 py-3 font-black text-navy-blue text-xs uppercase" colspan="3">TOTAL GENERAL</td>
+                            <td class="px-4 py-3 text-right font-bold text-slate-500" id="footer-cant-vendida">0</td>
+                            <td class="px-4 py-3 text-right font-bold text-slate-500" id="footer-precio-promedio">-</td>
+                            <td class="px-4 py-3 text-right font-black text-blue-600" id="footer-total-ventas">$0.00</td>
+                            <td class="px-4 py-3 text-right font-black text-amber-600" id="footer-total-costo">$0.00</td>
+                            <td class="px-4 py-3 text-right font-black text-emerald-600" id="footer-total-ganancia">$0.00</td>
+                            <td class="px-4 py-3 text-center font-bold text-slate-500" id="footer-total-facturas">0</td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>

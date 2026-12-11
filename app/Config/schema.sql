@@ -753,7 +753,7 @@ CREATE TABLE IF NOT EXISTS `table_system_flags` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 INSERT IGNORE INTO `table_system_flags` (`clave`, `valor`) VALUES
-('schema_version', '3.1'),
+('schema_version', '3.2'),
 ('setup_completado', '0');
 
 -- ============================================================================
@@ -825,5 +825,80 @@ INNER JOIN (
 SET k.`proveedor_id` = fd.`proveedor_id`
 WHERE k.`proveedor_id` IS NULL
   AND k.`tipo_movimiento` IN ('SALIDA_VENTA', 'DEVOLUCION', 'GARANTIA');
+
+-- ============================================================================
+-- v3.2 (2026-12-11) — FIX COSTO HISTÓRICO
+-- ============================================================================
+-- Blindaje de compatibilidad para instalaciones nuevas y existentes.
+-- No se crea tabla nueva: el costo histórico vive en
+-- table_facturas_detalle.costo_unitario (ya existe).
+--
+-- Contexto del bug:
+--   BillingService::obtenerUltimoCostoProveedor() consultaba v.proveedor_id
+--   en table_facturas (columna inexistente), por lo que SIEMPRE devolvía 0
+--   y todos los repuestos se guardaban con costo_unitario = 0.00. Eso
+--   inflaba la "ganancia del taller" en el reporte de Ganancias por Producto.
+
+-- 1) Garantizar que costo_unitario tenga default 0 y no sea NULL
+ALTER TABLE `table_facturas_detalle`
+    MODIFY COLUMN `costo_unitario` decimal(15,2) NOT NULL DEFAULT 0.00;
+
+-- 2) Saneo histórico: recalcular costo_unitario en 0 con el último costo real.
+--    2.1 Primero: último costo del MISMO proveedor en table_compras_detalle.
+UPDATE `table_facturas_detalle` vd
+INNER JOIN (
+    SELECT cd.producto_id, c.proveedor_id, cd.costo_unitario
+    FROM `table_compras_detalle` cd
+    INNER JOIN `table_compras` c ON c.id = cd.compra_id
+    INNER JOIN (
+        SELECT cd2.producto_id, c2.proveedor_id, MAX(c2.fecha) AS max_fecha
+        FROM `table_compras_detalle` cd2
+        INNER JOIN `table_compras` c2 ON c2.id = cd2.compra_id
+        WHERE c2.status IN ('PENDIENTE','PAGADO') AND cd2.costo_unitario > 0
+        GROUP BY cd2.producto_id, c2.proveedor_id
+    ) ult ON ult.producto_id = cd.producto_id
+         AND ult.proveedor_id = c.proveedor_id
+         AND ult.max_fecha = c.fecha
+    WHERE c.status IN ('PENDIENTE','PAGADO') AND cd.costo_unitario > 0
+) prov ON prov.producto_id = vd.producto_id AND prov.proveedor_id = vd.proveedor_id
+SET vd.costo_unitario = prov.costo_unitario
+WHERE vd.producto_id IS NOT NULL
+  AND (vd.costo_unitario IS NULL OR vd.costo_unitario <= 0)
+  AND vd.proveedor_id IS NOT NULL;
+
+--    2.2 Segundo: último costo de CUALQUIER proveedor.
+UPDATE `table_facturas_detalle` vd
+INNER JOIN (
+    SELECT cd.producto_id, cd.costo_unitario
+    FROM `table_compras_detalle` cd
+    INNER JOIN `table_compras` c ON c.id = cd.compra_id
+    INNER JOIN (
+        SELECT cd2.producto_id, MAX(c2.fecha) AS max_fecha
+        FROM `table_compras_detalle` cd2
+        INNER JOIN `table_compras` c2 ON c2.id = cd2.compra_id
+        WHERE c2.status IN ('PENDIENTE','PAGADO') AND cd2.costo_unitario > 0
+        GROUP BY cd2.producto_id
+    ) ult ON ult.producto_id = cd.producto_id AND ult.max_fecha = c.fecha
+    WHERE c.status IN ('PENDIENTE','PAGADO') AND cd.costo_unitario > 0
+) gen ON gen.producto_id = vd.producto_id
+SET vd.costo_unitario = gen.costo_unitario
+WHERE vd.producto_id IS NOT NULL
+  AND (vd.costo_unitario IS NULL OR vd.costo_unitario <= 0);
+
+--    2.3 Tercero: fallback a costo_promedio del inventario.
+UPDATE `table_facturas_detalle` vd
+INNER JOIN `table_inventario` i ON i.id = vd.producto_id
+SET vd.costo_unitario = i.costo_promedio
+WHERE vd.producto_id IS NOT NULL
+  AND (vd.costo_unitario IS NULL OR vd.costo_unitario <= 0)
+  AND i.costo_promedio > 0;
+
+--    2.4 Cuarto: fallback a ultimo_costo del inventario.
+UPDATE `table_facturas_detalle` vd
+INNER JOIN `table_inventario` i ON i.id = vd.producto_id
+SET vd.costo_unitario = i.ultimo_costo
+WHERE vd.producto_id IS NOT NULL
+  AND (vd.costo_unitario IS NULL OR vd.costo_unitario <= 0)
+  AND i.ultimo_costo > 0;
 
 SET FOREIGN_KEY_CHECKS = 1;

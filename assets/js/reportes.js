@@ -1465,6 +1465,77 @@ window.renderRentabilidad = (data) => {
 };
 
 // ═══════════════════════════════════════════════════════════════════
+//  GANANCIAS POR PRODUCTO
+// ═══════════════════════════════════════════════════════════════════
+window.cargarGananciasProductos = async function () {
+    const desde = document.getElementById('ganancias-desde')?.value || '';
+    const hasta = document.getElementById('ganancias-hasta')?.value || '';
+    const desdeFecha = desde ? desde + '-01' : '';
+    const hastaFecha = hasta ? hasta + '-31' : '';
+    const tbody = document.getElementById('ganancias-body');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="9" class="px-6 py-4 text-center text-slate-400 italic animate-pulse uppercase font-black">Cargando ganancias por producto...</td></tr>';
+    try {
+        const res = await fetch(`${URLROOT}/reportes/gananciasProductos?desde=${desdeFecha}&hasta=${hastaFecha}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const result = await res.json();
+        if (result.success && result.data) window.renderGananciasProductos(result.data);
+    } catch (e) { console.error(e); AppUtils.showToast('Error al cargar ganancias', 'error'); }
+};
+
+window.renderGananciasProductos = (data) => {
+    const tbody = document.getElementById('ganancias-body');
+    const footer = document.getElementById('ganancias-footer');
+    if (!tbody) return;
+    const totales = data.totales_generales || {};
+    document.getElementById('ganancias-total-vendido').textContent = AppUtils.formatCurrency(totales.total_ventas || 0);
+    document.getElementById('ganancias-total-costo').textContent = AppUtils.formatCurrency(totales.total_costo_proveedor || 0);
+    document.getElementById('ganancias-total-ganancia').textContent = AppUtils.formatCurrency(totales.ganancia_taller || 0);
+    document.getElementById('ganancias-total-productos').textContent = (totales.cantidad_vendida || 0).toLocaleString('es-CO');
+    const meses = data.meses || [];
+    if (meses.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-20 text-slate-400 italic font-bold uppercase">Sin datos de ganancias en este periodo</td></tr>';
+        footer.classList.add('hidden');
+        if (window.lucide) lucide.createIcons();
+        return;
+    }
+    let html = '';
+    let granTotalVentas = 0, granTotalCosto = 0, granTotalGanancia = 0, granTotalCantidad = 0, granTotalFacturas = 0;
+    meses.forEach(mes => {
+        const productos = mes.productos || [];
+        const totalesMes = mes.totales_mes || {};
+        html += `<tr class="bg-gradient-to-r from-slate-50 to-blue-50 border-b-2 border-slate-200"><td class="px-4 py-3 font-black text-navy-blue text-sm uppercase tracking-wider" colspan="9"><i data-lucide="calendar" class="w-4 h-4 inline-block mr-2"></i>${mes.mes_label.toUpperCase()}</td></tr>`;
+        productos.forEach(prod => {
+            const proveedorNombre = prod.proveedor_nombre || 'SIN PROVEEDOR';
+            html += `<tr class="hover:bg-slate-50 border-b border-slate-100 transition-colors"><td class="px-4 py-3"><div class="font-bold text-slate-800 text-sm uppercase">${prod.producto_nombre}</div>${prod.producto_codigo ? `<div class="text-[10px] text-slate-400 font-mono">${prod.producto_codigo}</div>` : ''}${prod.producto_marca ? `<div class="text-[10px] text-slate-500">${prod.producto_marca}</div>` : ''}</td><td class="px-4 py-3 text-left font-medium text-slate-600 text-sm">${proveedorNombre}</td><td class="px-4 py-3 text-center font-bold text-slate-700">${prod.cantidad_vendida.toLocaleString('es-CO')}</td><td class="px-4 py-3 text-right font-bold text-slate-600">${AppUtils.formatCurrency(prod.precio_venta_promedio)}</td><td class="px-4 py-3 text-right font-bold text-amber-600">${AppUtils.formatCurrency(prod.costo_proveedor_promedio)}</td><td class="px-4 py-3 text-right font-black text-blue-600">${AppUtils.formatCurrency(prod.total_ventas)}</td><td class="px-4 py-3 text-right font-black text-amber-600">${AppUtils.formatCurrency(prod.total_costo_proveedor)}</td><td class="px-4 py-3 text-right font-black text-emerald-600">${AppUtils.formatCurrency(prod.ganancia_taller)}</td><td class="px-4 py-3 text-center font-bold text-slate-500">${prod.cantidad_facturas}</td></tr>`;
+            granTotalVentas += prod.total_ventas;
+            granTotalCosto += prod.total_costo_proveedor;
+            granTotalGanancia += prod.ganancia_taller;
+            granTotalCantidad += prod.cantidad_vendida;
+            granTotalFacturas += prod.cantidad_facturas;
+        });
+        html += `<tr class="bg-slate-50 border-t border-slate-200 font-bold"><td class="px-4 py-2 text-slate-600 text-sm uppercase" colspan="4">SUBTOTAL ${mes.mes_label.toUpperCase()}</td><td class="px-4 py-2 text-right text-slate-500">${AppUtils.formatCurrency(totalesMes.cantidad_vendida || 0).replace('$', '')}</td><td class="px-4 py-2 text-right text-blue-600">${AppUtils.formatCurrency(totalesMes.total_ventas || 0)}</td><td class="px-4 py-2 text-right text-amber-600">${AppUtils.formatCurrency(totalesMes.total_costo_proveedor || 0)}</td><td class="px-4 py-2 text-right text-emerald-600">${AppUtils.formatCurrency(totalesMes.ganancia_taller || 0)}</td><td class="px-4 py-2 text-center text-slate-500">${totalesMes.cantidad_facturas || 0}</td></tr>`;
+    });
+    document.getElementById('footer-cant-vendida').textContent = granTotalCantidad.toLocaleString('es-CO');
+    document.getElementById('footer-precio-promedio').textContent = granTotalCantidad > 0 ? AppUtils.formatCurrency(granTotalVentas / granTotalCantidad) : '-';
+    document.getElementById('footer-total-ventas').textContent = AppUtils.formatCurrency(granTotalVentas);
+    document.getElementById('footer-total-costo').textContent = AppUtils.formatCurrency(granTotalCosto);
+    document.getElementById('footer-total-ganancia').textContent = AppUtils.formatCurrency(granTotalGanancia);
+    document.getElementById('footer-total-facturas').textContent = granTotalFacturas;
+    tbody.innerHTML = html;
+    footer.classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+};
+
+window.imprimirGananciasProductos = function () {
+    const desde = document.getElementById('ganancias-desde')?.value || '';
+    const hasta = document.getElementById('ganancias-hasta')?.value || '';
+    const desdeFecha = desde ? desde + '-01' : '';
+    const hastaFecha = hasta ? hasta + '-31' : '';
+    AppUtils.showToast('Generando reporte PDF...', 'info');
+    window.open(`${URLROOT}/reportes/imprimirGananciasProductos?desde=${desdeFecha}&hasta=${hastaFecha}`, '_blank');
+};
+
+// ═══════════════════════════════════════════════════════════════════
 //  FILTRO AUDITORÍA
 // ═══════════════════════════════════════════════════════════════════
 function filtrarAuditoria(term) {
@@ -1953,7 +2024,7 @@ window.cargarReporte = window.actualizarFiltrosFechas;
 window.switchReportTab = (tab) => {
     activeReportTab = tab;
 
-    ['resumen','detallado','devoluciones','cartera','rentabilidad','nomina','historial_nomina'].forEach(t => {
+    ['resumen','detallado','devoluciones','cartera','rentabilidad','ganancias_productos','nomina','historial_nomina'].forEach(t => {
         const el = document.getElementById(`sec-${t}`);
         if (el) el.classList.add('hidden');
         const tb = document.getElementById(`tab-${t}`);
@@ -1975,6 +2046,8 @@ window.switchReportTab = (tab) => {
         window.cargarCartera();
     } else if (tab === 'rentabilidad') {
         window.cargarRentabilidad();
+    } else if (tab === 'ganancias_productos') {
+        window.cargarGananciasProductos();
     } else if (tab === 'nomina') {
         window.cargarNomina();
     } else if (tab === 'historial_nomina') {
