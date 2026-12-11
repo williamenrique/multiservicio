@@ -153,8 +153,8 @@
         <div class="glass-card rounded-2xl overflow-hidden">
             <div class="overflow-x-auto">
                 <table class="w-full">
-                    <thead class="bg-slate-50 border-b border-slate-200">
-                        <tr class="text-[10px] font-black text-slate-500 uppercase tracking-wider">
+                    <thead class="bg-slate-900 border-b border-slate-200">
+                        <tr class="text-[11px] font-black text-slate-200 uppercase tracking-wider">
                             <th class="px-3 py-3 text-left">Fecha</th>
                             <th class="px-3 py-3 text-left"># Garantía</th>
                             <th class="px-3 py-3 text-left">Fact. Orig.</th>
