@@ -364,6 +364,18 @@ public function listarCerradas() {
         $db->query("SELECT id, nombre FROM table_staff WHERE cargo LIKE '%MECANICO%' AND (nombre LIKE :term OR id LIKE :term) LIMIT 3");
         $db->bind(':term', "%$term%");
         foreach($db->resultSet() as $r) {
+            $results[] = ['id' => $r->id, 'tipo' => 'mecanico', 'title' => $r->nombre, 'subtitle' => "Mecánico", 'icon' => 'user'];
+        }
+
+        // Buscar vehículos por placa
+        $db->query("SELECT placa, marca, modelo, anio, cliente_id FROM table_vehiculos WHERE placa LIKE :term LIMIT 5");
+        $db->bind(':term', "%$term%");
+        foreach($db->resultSet() as $r) {
+            $results[] = ['id' => $r->placa, 'tipo' => 'placa', 'title' => $r->placa, 'subtitle' => "{$r->marca} {$r->modelo} ({$r->anio})", 'icon' => 'truck'];
+        }
+
+        return $this->jsonResponse(['success' => true, 'results' => $results]);
+        foreach($db->resultSet() as $r) {
             $results[] = ['id' => $r->id, 'tipo' => 'mecanico', 'title' => $r->nombre, 'subtitle' => "Técnico Especialista", 'icon' => 'wrench'];
         }
 

@@ -204,6 +204,121 @@ if (typeof URLROOT === 'undefined') {
                         </div>
                     </div>
                 </div>
+
+                <!-- REPUESTOS / ITEMS (Estilo Facturación) -->
+                <div class="mt-6">
+                    <div class="flex justify-between items-center mb-4 border-b pb-2">
+                        <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="package" class="text-purple-600"></i> Repuestos / Items
+                        </h3>
+                        <label class="flex items-center gap-2 text-xs cursor-pointer">
+                            <input type="checkbox" id="chk_es_ajustable" name="es_ajustable" checked class="w-4 h-4 text-neon-green border-slate-300 rounded focus:ring-neon-green">
+                            <span class="font-medium text-slate-700">Orden ajustable a cambios</span>
+                        </label>
+                    </div>
+                    
+                    <!-- Buscador de Repuestos (igual que facturación) -->
+                    <div class="mb-4">
+                        <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Buscar Repuesto / Servicio</label>
+                        <div class="relative">
+                            <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"></i>
+                            <input type="text" id="buscarRepuestoOS" placeholder="Escriba nombre, código o categoría..." 
+                                class="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-neon-green focus:border-neon-green outline-none text-sm">
+                            <div id="repuesto-os-results" class="absolute w-full mt-1 max-h-80 overflow-y-auto hidden border border-slate-200 rounded-xl shadow-2xl bg-white z-[100] py-1"></div>
+                        </div>
+                    </div>
+
+                    <!-- Formulario para agregar item manual (repuesto o mano de obra) -->
+                    <div id="form-item-manual" class="hidden p-4 bg-purple-50 border border-purple-200 rounded-xl space-y-3">
+                        <div class="flex justify-between items-center">
+                            <h4 class="text-sm font-bold text-purple-800">Agregar Item Manual</h4>
+                            <button type="button" onclick="cerrarFormItemManual()" class="text-purple-500 hover:text-purple-700">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-purple-700 mb-1">Tipo</label>
+                                <select id="item_tipo" class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-500 outline-none text-sm">
+                                    <option value="REPUESTO">🔧 Repuesto</option>
+                                    <option value="MANO_OBRA">👨‍🔧 Mano de Obra</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-purple-700 mb-1">Condición</label>
+                                <select id="item_condicion" class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-500 outline-none text-sm">
+                                    <option value="NUEVO">Nuevo</option>
+                                    <option value="USADO">Usado</option>
+                                    <option value="SERVICIO">Servicio</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-purple-700 mb-1">Descripción *</label>
+                            <input type="text" id="item_descripcion" placeholder="Ej: Filtro de aceite / Cambio de aceite" 
+                                class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-500 outline-none text-sm uppercase">
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-purple-700 mb-1">Cantidad</label>
+                                <input type="number" id="item_cantidad" value="1" min="1" 
+                                    class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-500 outline-none text-sm text-center">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-purple-700 mb-1">Precio Unit. $</label>
+                                <input type="number" id="item_precio" value="0" min="0" step="0.01" 
+                                    class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-500 outline-none text-sm text-right">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-purple-700 mb-1">Costo Unit. $</label>
+                                <input type="number" id="item_costo" value="0" min="0" step="0.01" 
+                                    class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-500 outline-none text-sm text-right">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-purple-700 mb-1">IVA %</label>
+                                <input type="number" id="item_iva" value="19" min="0" max="100" step="0.01" 
+                                    class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-500 outline-none text-sm text-center">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-purple-700 mb-1">Notas</label>
+                            <input type="text" id="item_notas" placeholder="Observaciones adicionales..." 
+                                class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-purple-500 outline-none text-sm uppercase">
+                        </div>
+                        <button type="button" onclick="agregarItemManual()" class="w-full bg-purple-600 text-white py-2 rounded-lg font-bold uppercase hover:bg-purple-700 transition-all">
+                            <i data-lucide="plus" class="w-4 h-4 inline mr-1"></i> Agregar a la Orden
+                        </button>
+                    </div>
+
+                    <!-- Lista de items agregados -->
+                    <div class="space-y-2">
+                        <div id="items-container" class="space-y-2 max-h-[300px] overflow-y-auto pr-2">
+                            <div class="text-center py-4 text-slate-400 text-xs italic" id="empty-items-msg">
+                                No hay repuestos/items agregados. Use el buscador o "Agregar Manual".
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Totales -->
+                    <div class="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="font-medium text-slate-600">Subtotal Repuestos:</span>
+                            <span id="total-repuestos" class="font-bold text-slate-800">$0.00</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="font-medium text-slate-600">Subtotal Mano de Obra:</span>
+                            <span id="total-mano-obra" class="font-bold text-slate-800">$0.00</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm border-t border-slate-200 pt-2">
+                            <span class="font-medium text-slate-600">IVA (19%):</span>
+                            <span id="total-iva" class="font-bold text-slate-800">$0.00</span>
+                        </div>
+                        <div class="flex justify-between items-center text-lg border-t-2 border-slate-300 pt-2">
+                            <span class="font-black text-navy-blue">TOTAL GENERAL:</span>
+                            <span id="total-general" class="font-black text-neon-green">$0.00</span>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -273,19 +388,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 800);
     }
 
-    // Buscar por Placa
+    // Buscar por Placa - MEJORADO: No borra cliente si está siendo editado
     inputPlaca?.addEventListener('blur', async function() {
         const placa = this.value.trim();
         if (placa.length < 3) {
-            // Clear vehicle fields
+            // Clear vehicle fields only
             document.querySelector('[name="marca"]').value = '';
             document.querySelector('[name="modelo"]').value = '';
             document.querySelector('[name="anio"]').value = '';
             document.querySelector('[name="color"]').value = '';
-            // Clear client fields
-            inputClienteId.value = '';
-            inputClienteNombre.value = '';
-            inputClienteNombre.classList.remove('bg-green-50');
+            // NO limpiar campos de cliente automáticamente - el usuario puede estar escribiendo
             return;
         }
 
@@ -301,16 +413,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.querySelector('[name="anio"]').value = v.anio || '';
                 document.querySelector('[name="color"]').value = v.color || '';
 
-                // Llenar datos del cliente asociado
-                if (v.cliente_id) {
+                // Llenar datos del cliente asociado SOLO si el campo cliente está vacío
+                if (v.cliente_id && !inputClienteId.value.trim()) {
                     inputClienteId.value = v.cliente_id;
                     inputClienteNombre.value = v.cliente_nombre || '';
                     inputClienteNombre.classList.add('bg-green-50');
-                } else {
+                } else if (!v.cliente_id && !inputClienteId.value.trim()) {
                     inputClienteId.value = '';
                     inputClienteNombre.value = '';
                     inputClienteNombre.classList.remove('bg-green-50');
                 }
+                // Si el usuario ya escribió un cliente_id, respetar su entrada
 
                 // NEW: Populate last known mileage
                 const inputKilometraje = document.querySelector('[name="kilometraje"]');
@@ -323,26 +436,22 @@ document.addEventListener('DOMContentLoaded', () => {
                     AppUtils.showToast('Vehículo encontrado: Datos cargados', 'success');
                 }
             } else {
-                // Vehicle not found, clear fields and show toast
+                // Vehicle not found, clear vehicle fields only
                 document.querySelector('[name="marca"]').value = '';
                 document.querySelector('[name="modelo"]').value = '';
                 document.querySelector('[name="anio"]').value = '';
                 document.querySelector('[name="color"]').value = '';
-                inputClienteId.value = '';
-                inputClienteNombre.value = '';
-                inputClienteNombre.classList.remove('bg-green-50');
+                // NO tocar campos de cliente
                 AppUtils.showToast(`Vehículo con placa "${placa}" no encontrado.`, 'warning');
             }
         } catch (e) {
             console.error("Error buscando placa:", e);
-            // Clear fields on error
+            // Clear vehicle fields on error
             document.querySelector('[name="marca"]').value = '';
             document.querySelector('[name="modelo"]').value = '';
             document.querySelector('[name="anio"]').value = '';
             document.querySelector('[name="color"]').value = '';
-            inputClienteId.value = '';
-            inputClienteNombre.value = '';
-            inputClienteNombre.classList.remove('bg-green-50');
+            // NO tocar campos de cliente
             AppUtils.showToast('Error de conexión al buscar vehículo.', 'error');
         }
     });
@@ -390,12 +499,46 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 300);
     });
 
-    // Cerrar resultados al hacer click fuera
-    document.addEventListener('click', (e) => {
-        if (!placaResults.contains(e.target) && e.target !== inputPlaca) placaResults.classList.add(
-            'hidden');
-        if (!clienteResults.contains(e.target) && e.target !== inputClienteId) clienteResults.classList
-            .add('hidden');
+    // Búsqueda en tiempo real para Clientes
+    inputClienteId?.addEventListener('input', function() {
+        const term = this.value.trim();
+
+        clearTimeout(searchTimerCliente);
+        if (term.length < 2) {
+            clienteResults.classList.add('hidden');
+            return;
+        }
+
+        searchTimerCliente = setTimeout(async () => {
+            try {
+                const resp = await fetch(
+                    `${URLROOT}/taller/buscar?q=${encodeURIComponent(term)}`);
+                const data = await resp.json();
+
+                if (data.success && data.results) {
+                    const clientes = data.results.filter(r => r.tipo === 'cliente');
+                    if (clientes.length > 0) {
+                        clienteResults.innerHTML = clientes.map(c => `
+                            <div class="p-3 hover:bg-slate-50 cursor-pointer border-b border-slate-100 last:border-0 flex items-center gap-3 group" onclick="document.getElementById('cliente_id').value='${c.id}'; document.getElementById('cliente_results').classList.add('hidden'); document.getElementById('cliente_nombre').value='${c.title}'; document.getElementById('cliente_nombre').classList.add('bg-green-50'); document.getElementById('cliente_nombre').classList.remove('bg-slate-100');">
+                                <div class="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center text-blue-700 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                                    <i data-lucide="user" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <p class="text-xs font-black text-navy-blue uppercase truncate">${c.title}</p>
+                                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">ID: ${c.id}</p>
+                                </div>
+                            </div>
+                        `).join('');
+                        clienteResults.classList.remove('hidden');
+                        if (window.lucide) lucide.createIcons();
+                    } else {
+                        clienteResults.classList.add('hidden');
+                    }
+                }
+            } catch (e) {
+                console.error("Error searching clients:", e);
+            }
+        }, 300);
     });
 
     // Convertir a mayúsculas mientras se escribe en observaciones_entrada
@@ -405,6 +548,288 @@ document.addEventListener('DOMContentLoaded', () => {
             this.value = this.value.toUpperCase();
         });
     }
+
+    // =========================================================================
+    // NUEVA FUNCIONALIDAD: REPUESTOS / ITEMS (Estilo Facturación)
+    // Variables globales para acceso desde form submit
+    // =========================================================================
+    let itemsOrden = []; // Array local de items
+    let itemOrdenVisual = 0;
+
+    // Buscador de repuestos (igual que facturación)
+        const buscarRepuestoInput = document.getElementById('buscarRepuestoOS');
+        const repuestoResults = document.getElementById('repuesto-os-results');
+        let searchTimerRepuesto;
+
+        // Mostrar todos al hacer focus si está vacío
+        buscarRepuestoInput?.addEventListener('focus', function() {
+            if (this.value.trim().length === 0) {
+                this.dispatchEvent(new Event('input'));
+            }
+        });
+        buscarRepuestoInput?.addEventListener('input', function() {
+            const term = this.value.trim();
+            clearTimeout(searchTimerRepuesto);
+        
+            // Permitir búsqueda vacía para mostrar todos (term.length >= 0)
+            searchTimerRepuesto = setTimeout(async () => {
+                try {
+                    const resp = await fetch(`${URLROOT}/orden/buscarRepuestos?term=${encodeURIComponent(term)}`);
+                    const data = await resp.json();
+                
+                    if (data.success && data.data.length > 0) {
+                        repuestoResults.innerHTML = data.data.map(item => {
+                                                    const precioFinal = Number(item.precio_final || item.precio || 0);
+                                                    const precioOriginal = Number(item.precio || 0);
+                                                    const tienePromo = item.en_oferta_vigente && item.oferta_porcentaje > 0;
+                                                    const proveedor = item.proveedor_nombre || 'Sin proveedor';
+                                                    const esPropio = item.es_propio ? ' (PROPIO)' : '';
+                            
+                                                    return `
+                            <div class="p-3 hover:bg-slate-50 cursor-pointer border-b border-slate-100 last:border-0 flex items-center gap-3 group" 
+                                 onclick="seleccionarRepuestoOS(${JSON.stringify(item).replace(/"/g, '&quot;')})">
+                                <div class="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center text-purple-700 group-hover:bg-purple-600 group-hover:text-white transition-colors">
+                                    <i data-lucide="package" class="w-4 h-4"></i>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <p class="text-xs font-black text-navy-blue uppercase truncate">${item.nombre}</p>
+                                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest truncate">${item.categoria || 'Sin categoría'} • ${item.marca || 'Sin marca'}</p>
+                                                            <div class="flex items-center gap-2 mt-1">
+                                                                <span class="text-[10px] text-neon-green font-bold">Stock: ${item.stock_disponible || item.stock || 0}</span>
+                                                                <span class="text-[10px] text-slate-500">|</span>
+                                                                ${tienePromo ? `
+                                                                    <span class="text-[10px] text-rose-600 font-bold line-through">$${precioOriginal.toFixed(2)}</span>
+                                                                    <span class="text-[10px] text-neon-green font-bold bg-green-100 px-1.5 py-0.5 rounded">$${precioFinal.toFixed(2)}</span>
+                                                                    <span class="text-[9px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-bold">-${item.oferta_porcentaje}%</span>
+                                                                ` : `
+                                                                    <span class="text-[10px] text-neon-green font-bold">$${precioFinal.toFixed(2)}</span>
+                                                                `}
+                                                                <span class="text-[10px] text-slate-500">|</span>
+                                                                <span class="text-[10px] text-blue-600 font-medium truncate max-w-[150px]">${proveedor}${esPropio}</span>
+                                                            </div>
+                                </div>
+                            </div>
+                                                    `;
+                                                }).join('');
+                        repuestoResults.classList.remove('hidden');
+                        if (window.lucide) lucide.createIcons();
+                    } else {
+                        repuestoResults.classList.add('hidden');
+                    }
+                } catch (e) {
+                    console.error("Error buscando repuestos:", e);
+                }
+            }, 300);
+        });
+
+        // Seleccionar repuesto del buscador
+        window.seleccionarRepuestoOS = function(item) {
+            repuestoResults.classList.add('hidden');
+            buscarRepuestoInput.value = '';
+        
+            // Mostrar formulario manual pre-llenado
+            document.getElementById('item_tipo').value = 'REPUESTO';
+            document.getElementById('item_condicion').value = item.condicion || 'NUEVO';
+            document.getElementById('item_descripcion').value = item.nombre;
+            document.getElementById('item_cantidad').value = 1;
+            document.getElementById('item_precio').value = item.precio_final || item.precio || 0;
+            document.getElementById('item_costo').value = item.costo_promedio || 0;
+            document.getElementById('item_iva').value = 19;
+            const proveedorInfo = item.proveedor_nombre ? ` | Proveedor: ${item.proveedor_nombre}${item.es_propio ? ' (PROPIO)' : ''}` : '';
+            document.getElementById('item_notas').value = `Código: ${item.codigo || 'N/A'} | Marca: ${item.marca || 'N/A'}${proveedorInfo}`;
+        
+            // Guardar producto_id y proveedor_id en dataset del formulario
+            const formManual = document.getElementById('form-item-manual');
+            formManual.dataset.producto_id = item.id || '';
+            formManual.dataset.proveedor_id = item.proveedor_id || '';
+        
+            formManual.classList.remove('hidden');
+            formManual.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+
+        // Mostrar formulario manual vacío
+        window.mostrarFormItemManual = function(tipo = 'REPUESTO') {
+            const formManual = document.getElementById('form-item-manual');
+            formManual.dataset.producto_id = '';
+            formManual.dataset.proveedor_id = '';
+            document.getElementById('item_tipo').value = tipo;
+            document.getElementById('item_condicion').value = tipo === 'MANO_OBRA' ? 'SERVICIO' : 'NUEVO';
+            document.getElementById('item_descripcion').value = '';
+            document.getElementById('item_cantidad').value = 1;
+            document.getElementById('item_precio').value = 0;
+            document.getElementById('item_costo').value = 0;
+            document.getElementById('item_iva').value = 19;
+            document.getElementById('item_notas').value = '';
+            formManual.classList.remove('hidden');
+            formManual.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(() => document.getElementById('item_descripcion').focus(), 100);
+        };
+
+        window.cerrarFormItemManual = function() {
+            document.getElementById('form-item-manual').classList.add('hidden');
+        };
+
+        // Agregar item manual a la lista
+        window.agregarItemManual = function() {
+            const tipo = document.getElementById('item_tipo').value;
+            const descripcion = document.getElementById('item_descripcion').value.trim().toUpperCase();
+            const cantidad = parseInt(document.getElementById('item_cantidad').value) || 1;
+            const precio = parseFloat(document.getElementById('item_precio').value) || 0;
+            const costo = parseFloat(document.getElementById('item_costo').value) || 0;
+            const iva = parseFloat(document.getElementById('item_iva').value) || 0;
+            const condicion = document.getElementById('item_condicion').value;
+            const notas = document.getElementById('item_notas').value.trim().toUpperCase();
+            const productoId = document.getElementById('form-item-manual').dataset.producto_id || null;
+            const proveedorId = document.getElementById('form-item-manual').dataset.proveedor_id || null;
+
+            if (!descripcion) {
+                AppUtils.showToast('La descripción es obligatoria', 'warning');
+                return;
+            }
+
+            if (precio <= 0 && tipo === 'REPUESTO') {
+                if (!confirm('El precio es 0. ¿Desea continuar?')) return;
+            }
+
+            itemOrdenVisual++;
+            const subtotal = precio * cantidad;
+            const ivaMonto = subtotal * (iva / 100);
+            const total = subtotal + ivaMonto;
+
+            const item = {
+                orden_visual: itemOrdenVisual,
+                producto_id: productoId ? parseInt(productoId) : null,
+                proveedor_id: proveedorId || null,
+                descripcion: descripcion,
+                cantidad: cantidad,
+                precio_unitario: precio,
+                costo_unitario: costo,
+                condicion_item: condicion,
+                tipo_item: tipo,
+                iva_porcentaje: iva,
+                iva_monto: ivaMonto,
+                subtotal: subtotal,
+                total: total,
+                notas: notas
+            };
+
+            itemsOrden.push(item);
+            renderItemsOrden();
+            cerrarFormItemManual();
+            actualizarTotalesOrden();
+            AppUtils.showToast(`${tipo === 'REPUESTO' ? 'Repuesto' : 'Mano de obra'} agregado`, 'success');
+        };
+
+        // Renderizar items en la lista
+        function renderItemsOrden() {
+            const container = document.getElementById('items-container');
+            const emptyMsg = document.getElementById('empty-items-msg');
+        
+            if (itemsOrden.length === 0) {
+                container.innerHTML = '<div class="text-center py-4 text-slate-400 text-xs italic" id="empty-items-msg">No hay repuestos/items agregados. Use el buscador o "Agregar Manual".</div>';
+                return;
+            }
+
+            if (emptyMsg) emptyMsg.remove();
+
+            container.innerHTML = itemsOrden.map((item, index) => {
+                const tipoIcon = item.tipo_item === 'REPUESTO' ? '🔧' : '👨‍🔧';
+                const tipoColor = item.tipo_item === 'REPUESTO' ? 'purple' : 'blue';
+                const tipoBg = item.tipo_item === 'REPUESTO' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700';
+            
+                return `
+                    <div class="item-orden-row flex flex-col gap-2 p-3 bg-white border border-slate-200 rounded-xl animate-in slide-in-from-right-2 duration-200" data-index="${index}">
+                        <div class="flex justify-between items-start">
+                            <div class="flex items-center gap-2 flex-1 min-w-0">
+                                <span class="text-xs font-black ${tipoBg} px-2 py-0.5 rounded w-6 text-center">${item.orden_visual}</span>
+                                <div class="flex-1 min-w-0">
+                                    <p class="text-sm font-bold text-navy-blue truncate">${tipoIcon} ${item.descripcion}</p>
+                                    <p class="text-[10px] text-slate-500">${item.notas ? '📝 ' + item.notas : ''}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 ml-2">
+                                <span class="text-sm font-bold text-slate-700">$${item.total.toFixed(2)}</span>
+                                <button type="button" onclick="eliminarItemOrden(${index})" class="text-rose-500 hover:text-rose-700 p-1" title="Eliminar">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 md:grid-cols-5 gap-2 text-[10px] text-slate-600 pl-8">
+                            <span>Cant: <strong>${item.cantidad}</strong></span>
+                            <span>Precio: <strong>$${item.precio_unitario.toFixed(2)}</strong></span>
+                            <span>Subtotal: <strong>$${item.subtotal.toFixed(2)}</strong></span>
+                            <span>IVA: <strong>${item.iva_porcentaje}%</strong></span>
+                            <span>Total: <strong class="text-navy-blue">$${item.total.toFixed(2)}</strong></span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        
+            if (window.lucide) lucide.createIcons();
+        }
+
+        // Eliminar item de la orden
+        window.eliminarItemOrden = function(index) {
+            itemsOrden.splice(index, 1);
+            // Reordenar visual
+            itemsOrden.forEach((item, i) => item.orden_visual = i + 1);
+            itemOrdenVisual = itemsOrden.length;
+            renderItemsOrden();
+            actualizarTotalesOrden();
+        };
+
+        // Actualizar totales
+        function actualizarTotalesOrden() {
+            let totalRepuestos = 0;
+            let totalManoObra = 0;
+            let totalIva = 0;
+
+            itemsOrden.forEach(item => {
+                if (item.tipo_item === 'REPUESTO') {
+                    totalRepuestos += item.total;
+                } else {
+                    totalManoObra += item.total;
+                }
+                totalIva += item.iva_monto;
+            });
+
+            const totalGeneral = totalRepuestos + totalManoObra;
+
+            document.getElementById('total-repuestos').textContent = '$' + totalRepuestos.toFixed(2);
+            document.getElementById('total-mano-obra').textContent = '$' + totalManoObra.toFixed(2);
+            document.getElementById('total-iva').textContent = '$' + totalIva.toFixed(2);
+            document.getElementById('total-general').textContent = '$' + totalGeneral.toFixed(2);
+        }
+
+        // Agregar botón para item manual en la UI
+        // (Se agrega dinámicamente después de cargar)
+        setTimeout(() => {
+          const formManual = document.querySelector('#form-item-manual');
+          if (!formManual) return;
+            
+          const headerRepuestos = formManual.previousElementSibling;
+          if (!headerRepuestos) return;
+            
+          // Buscar el contenedor del h3 (el div flex justify-between)
+          const headerContainer = headerRepuestos.querySelector('.flex.justify-between');
+          if (!headerContainer) return;
+            
+          const btnManual = document.createElement('button');
+          btnManual.type = 'button';
+          btnManual.onclick = () => mostrarFormItemManual('REPUESTO');
+          btnManual.className = 'text-[10px] bg-purple-600 text-white px-2 py-1 rounded-lg font-black uppercase hover:scale-105 transition-all flex items-center gap-1';
+          btnManual.innerHTML = '<i data-lucide="plus" class="w-3 h-3"></i> Agregar Manual';
+          headerContainer.appendChild(btnManual);
+          
+          const btnManoObra = document.createElement('button');
+          btnManoObra.type = 'button';
+          btnManoObra.onclick = () => mostrarFormItemManual('MANO_OBRA');
+          btnManoObra.className = 'text-[10px] bg-blue-600 text-white px-2 py-1 rounded-lg font-black uppercase hover:scale-105 transition-all flex items-center gap-1 ml-2';
+          btnManoObra.innerHTML = '<i data-lucide="user" class="w-3 h-3"></i> Mano de Obra';
+          headerContainer.appendChild(btnManoObra);
+          
+          if (window.lucide) lucide.createIcons();
+        }, 100);
 });
 
 function agregarFilaChecklist() {
@@ -556,12 +981,16 @@ document.getElementById('formNuevaOrden').addEventListener('submit', async funct
         }
     });
 
+    // Recopilar repuestos/items (nueva funcionalidad)
+    const itemsOrdenFinal = [...itemsOrden]; // Copia del array local
+
     // ─── Determinar qué items enviar al backend ───
-    // Si hay un presupuesto anexado, usamos sus items (tienen producto_id, precio, cantidad).
-    // Si no, enviamos lista vacía (el checklist NO es items de factura).
-    const itemsParaEnviar = (window.presupuestoItems && window.presupuestoItems.length > 0)
-        ? window.presupuestoItems
-        : [];
+    // Prioridad: 1. Items agregados manualmente, 2. Presupuesto anexado, 3. Vacío
+    const itemsParaEnviar = itemsOrdenFinal.length > 0 
+        ? itemsOrdenFinal 
+        : (window.presupuestoItems && window.presupuestoItems.length > 0 
+            ? window.presupuestoItems 
+            : []);
 
     const data = {
         placa: formData.get('placa'),
@@ -578,6 +1007,7 @@ document.getElementById('formNuevaOrden').addEventListener('submit', async funct
         checklist: checklist,
         servicios: servicios,
         items: itemsParaEnviar,
+        es_ajustable: document.getElementById('chk_es_ajustable')?.checked ? 1 : 0,
         presupuesto_activo_id: window.presupuestoSeleccionadoId || null,
         presupuesto_items: itemsParaEnviar
     };
@@ -640,3 +1070,13 @@ document.getElementById('formNuevaOrden').addEventListener('submit', async funct
     }
 });
 </script>
+
+
+
+
+
+
+
+
+
+

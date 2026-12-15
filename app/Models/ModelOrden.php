@@ -2,13 +2,14 @@
 /**
  * Modelo de Órdenes de Servicio
  * 
- * v2.4 (2026-10-13) — Edición de fecha de entrega:
- *   • `actualizarOrden()` ahora valida que `fecha_entrega_estimada` sea
- *     ESTRICTAMENTE MAYOR a la fecha/hora actual (no solo a fecha_ingreso).
- *   • Se acepta formato `Y-m-d\TH:i` o `Y-m-d H:i:s` y se normaliza a
- *     `Y-m-d H:i:s` (mismo formato que se usa al crear la orden).
- *   • Se devuelven los valores efectivamente persistidos para que el
- *     controlador pueda exponerlos al frontend sin re-consultar.
+ * v4.0 (2026-12-15) — Sistema completo de Órdenes de Servicio:
+ *   • Repuestos/Items con buscador (tipo facturación)
+ *   • Mano de obra separada
+ *   • Aprobación de cliente por email con trazabilidad
+ *   • Adjuntos/Fotos de piezas dañadas
+ *   • Cotizaciones adicionales (reajustes) con fotos de hallazgos
+ *   • Totales: repuestos + mano de obra + IVA
+ *   • Flag es_ajustable para órdenes fijas o modificables
  */
 class ModelOrden {
     private $db;
@@ -18,8 +19,15 @@ class ModelOrden {
     }
 
     public function crear($data) {
-        $this->db->query("INSERT INTO table_ordenes_servicio (cliente_id, placa, mecanico_id, kilometraje, nivel_combustible, diagnostico_entrada, diagnostico_salida, observaciones, estado, fecha_entrega_estimada) 
-                          VALUES (:cid, :placa, :mid, :km, :comb, :diag, :diag_salida, :obs, 'RECIBIDO', :f_entrega)");
+        $this->db->query("INSERT INTO table_ordenes_servicio 
+                          (cliente_id, placa, mecanico_id, kilometraje, nivel_combustible, 
+                           diagnostico_entrada, diagnostico_salida, observaciones, estado, 
+                           fecha_entrega_estimada, es_ajustable, estado_aprobacion,
+                           total_repuestos, total_mano_obra, total_general)
+                          VALUES 
+                          (:cid, :placa, :mid, :km, :comb, :diag, :diag_salida, :obs, 'RECIBIDO', 
+                           :f_entrega, :es_ajustable, :estado_aprobacion,
+                           :total_repuestos, :total_mano_obra, :total_general)");
         $this->db->bind(':cid', $data['cliente_id']);
         $this->db->bind(':placa', mb_strtoupper($data['placa'], 'UTF-8'));
         $this->db->bind(':mid', !empty($data['mecanico_id']) ? $data['mecanico_id'] : null);
@@ -29,6 +37,11 @@ class ModelOrden {
         $this->db->bind(':diag_salida', null);
         $this->db->bind(':obs', mb_strtoupper($data['observaciones'] ?? '', 'UTF-8'));
         $this->db->bind(':f_entrega', !empty($data['fecha_entrega']) ? $data['fecha_entrega'] : null);
+        $this->db->bind(':es_ajustable', isset($data['es_ajustable']) ? (int)$data['es_ajustable'] : 1);
+        $this->db->bind(':estado_aprobacion', $data['estado_aprobacion'] ?? 'NO_REQUERIDA');
+        $this->db->bind(':total_repuestos', $data['total_repuestos'] ?? 0.00);
+        $this->db->bind(':total_mano_obra', $data['total_mano_obra'] ?? 0.00);
+        $this->db->bind(':total_general', $data['total_general'] ?? 0.00);
         
         if($this->db->execute()) {
             return $this->db->lastInsertId();
@@ -598,5 +611,629 @@ class ModelOrden {
 
         $this->db->execute();
         return $resultado;
+    }
+
+    // =========================================================================
+    // MÉTODOS NUEVOS v4.0: REPUESTOS/ITEMS DE LA ORDEN
+    // =========================================================================
+
+    /**
+     * Guarda los repuestos/items de la orden (repuestos + mano de obra)
+     * @param int $ordenId
+     * @param array $items Array de items con: producto_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item, tipo_item (REPUESTO|MANO_OBRA), proveedor_id, notas
+     * @param bool $reemplazar Si true, elimina items previos
+     * @return bool
+     */
+    public function guardarRepuestos($ordenId, $items, $reemplazar = true) {
+        if ($reemplazar) {
+            $this->db->query("DELETE FROM table_orden_repuestos WHERE orden_id = :oid");
+            $this->db->bind(':oid', $ordenId);
+            $this->db->execute();
+        }
+
+        $totalRepuestos = 0.00;
+        $totalManoObra = 0.00;
+
+        foreach ($items as $index => $item) {
+            $descripcion = trim($item['descripcion'] ?? '');
+            if (empty($descripcion)) continue;
+
+            $cantidad = (int)($item['cantidad'] ?? 1);
+            $precioUnitario = (float)($item['precio_unitario'] ?? 0);
+            $costoUnitario = (float)($item['costo_unitario'] ?? 0);
+            $condicionItem = $item['condicion_item'] ?? 'NUEVO';
+            $tipoItem = $item['tipo_item'] ?? 'REPUESTO';
+            $proveedorId = !empty($item['proveedor_id']) ? $item['proveedor_id'] : null;
+            $productoId = !empty($item['producto_id']) ? (int)$item['producto_id'] : null;
+            $ivaPorcentaje = (float)($item['iva_porcentaje'] ?? 0);
+            $notas = $item['notas'] ?? null;
+            $ordenVisual = $item['orden_visual'] ?? ($index + 1);
+
+            $subtotal = $precioUnitario * $cantidad;
+            $ivaMonto = $subtotal * ($ivaPorcentaje / 100);
+            $total = $subtotal + $ivaMonto;
+
+            if ($tipoItem === 'REPUESTO') {
+                $totalRepuestos += $total;
+            } else {
+                $totalManoObra += $total;
+            }
+
+            $this->db->query("INSERT INTO table_orden_repuestos 
+                              (orden_id, producto_id, proveedor_id, descripcion, cantidad, 
+                               precio_unitario, costo_unitario, condicion_item, tipo_item,
+                               subtotal, iva_porcentaje, iva_monto, total, orden_visual, notas)
+                              VALUES 
+                              (:oid, :pid, :prov, :desc, :cant, :precio, :costo, :cond, :tipo,
+                               :subtotal, :iva_pct, :iva_monto, :total, :orden, :notas)");
+            $this->db->bind(':oid', $ordenId);
+            $this->db->bind(':pid', $productoId);
+            $this->db->bind(':prov', $proveedorId);
+            $this->db->bind(':desc', mb_strtoupper($descripcion, 'UTF-8'));
+            $this->db->bind(':cant', $cantidad);
+            $this->db->bind(':precio', $precioUnitario);
+            $this->db->bind(':costo', $costoUnitario);
+            $this->db->bind(':cond', mb_strtoupper($condicionItem, 'UTF-8'));
+            $this->db->bind(':tipo', mb_strtoupper($tipoItem, 'UTF-8'));
+            $this->db->bind(':subtotal', $subtotal);
+            $this->db->bind(':iva_pct', $ivaPorcentaje);
+            $this->db->bind(':iva_monto', $ivaMonto);
+            $this->db->bind(':total', $total);
+            $this->db->bind(':orden', $ordenVisual);
+            $this->db->bind(':notas', $notas ? mb_strtoupper($notas, 'UTF-8') : null);
+            $this->db->execute();
+        }
+
+        // Actualizar totales en la orden
+        $totalGeneral = $totalRepuestos + $totalManoObra;
+        $this->db->query("UPDATE table_ordenes_servicio 
+                          SET total_repuestos = :tr, total_mano_obra = :tmo, total_general = :tg
+                          WHERE id = :oid");
+        $this->db->bind(':tr', $totalRepuestos);
+        $this->db->bind(':tmo', $totalManoObra);
+        $this->db->bind(':tg', $totalGeneral);
+        $this->db->bind(':oid', $ordenId);
+        $this->db->execute();
+
+        return true;
+    }
+
+    /**
+     * Obtiene los repuestos/items de una orden
+     * @param int $ordenId
+     * @return array
+     */
+    public function obtenerRepuestos($ordenId) {
+        $this->db->query("SELECT orep.*, i.nombre as producto_nombre, i.codigo as producto_codigo, 
+                                 i.marca as producto_marca, p.nombre as proveedor_nombre
+                          FROM table_orden_repuestos orep
+                          LEFT JOIN table_inventario i ON orep.producto_id = i.id
+                          LEFT JOIN table_proveedores p ON orep.proveedor_id = p.id
+                          WHERE orep.orden_id = :oid
+                          ORDER BY orep.tipo_item DESC, orep.orden_visual ASC, orep.id ASC");
+        $this->db->bind(':oid', $ordenId);
+        return $this->db->resultSet();
+    }
+
+    /**
+     * Obtiene totales calculados de una orden
+     * @param int $ordenId
+     * @return object|null
+     */
+    public function obtenerTotales($ordenId) {
+        $this->db->query("SELECT 
+                            SUM(CASE WHEN tipo_item = 'REPUESTO' THEN total ELSE 0 END) as total_repuestos,
+                            SUM(CASE WHEN tipo_item = 'MANO_OBRA' THEN total ELSE 0 END) as total_mano_obra,
+                            SUM(total) as total_general,
+                            SUM(iva_monto) as total_iva
+                          FROM table_orden_repuestos 
+                          WHERE orden_id = :oid");
+        $this->db->bind(':oid', $ordenId);
+        return $this->db->single();
+    }
+
+    /**
+     * Elimina un repuesto/item específico
+     * @param int $itemId
+     * @return bool
+     */
+    public function eliminarRepuesto($itemId) {
+        $this->db->query("SELECT orden_id FROM table_orden_repuestos WHERE id = :id");
+        $this->db->bind(':id', $itemId);
+        $item = $this->db->single();
+        
+        if (!$item) return false;
+
+        $this->db->query("DELETE FROM table_orden_repuestos WHERE id = :id");
+        $this->db->bind(':id', $itemId);
+        $result = $this->db->execute();
+
+        if ($result) {
+            $this->recalcularTotalesOrden($item->orden_id);
+        }
+        return $result;
+    }
+
+    /**
+     * Recalcula totales de la orden basado en sus items
+     * @param int $ordenId
+     * @return void
+     */
+    private function recalcularTotalesOrden($ordenId) {
+        $totales = $this->obtenerTotales($ordenId);
+        $this->db->query("UPDATE table_ordenes_servicio 
+                          SET total_repuestos = :tr, total_mano_obra = :tmo, total_general = :tg
+                          WHERE id = :oid");
+        $this->db->bind(':tr', $totales->total_repuestos ?? 0);
+        $this->db->bind(':tmo', $totales->total_mano_obra ?? 0);
+        $this->db->bind(':tg', $totales->total_general ?? 0);
+        $this->db->bind(':oid', $ordenId);
+        $this->db->execute();
+    }
+
+    // =========================================================================
+    // MÉTODOS NUEVOS v4.0: ADJUNTOS/FOTOS
+    // =========================================================================
+
+    /**
+     * Sube un adjunto/foto a la orden
+     * @param int $ordenId
+     * @param array $data: tipo, nombre_archivo, ruta_archivo, mime_type, tamano_bytes, descripcion, subido_por_tipo, subido_por_id
+     * @return int|false ID del adjunto insertado
+     */
+    public function subirAdjunto($ordenId, $data) {
+        $this->db->query("INSERT INTO table_orden_adjuntos 
+                          (orden_id, tipo, nombre_archivo, ruta_archivo, mime_type, tamano_bytes, 
+                           descripcion, subido_por_tipo, subido_por_id)
+                          VALUES 
+                          (:oid, :tipo, :nombre, :ruta, :mime, :tamano, :desc, :subido_tipo, :subido_id)");
+        $this->db->bind(':oid', $ordenId);
+        $this->db->bind(':tipo', $data['tipo']);
+        $this->db->bind(':nombre', $data['nombre_archivo']);
+        $this->db->bind(':ruta', $data['ruta_archivo']);
+        $this->db->bind(':mime', $data['mime_type'] ?? null);
+        $this->db->bind(':tamano', $data['tamano_bytes'] ?? null);
+        $this->db->bind(':desc', $data['descripcion'] ? mb_strtoupper($data['descripcion'], 'UTF-8') : null);
+        $this->db->bind(':subido_tipo', $data['subido_por_tipo'] ?? 'MECANICO');
+        $this->db->bind(':subido_id', $data['subido_por_id'] ?? null);
+        
+        if ($this->db->execute()) {
+            return $this->db->lastInsertId();
+        }
+        return false;
+    }
+
+    /**
+     * Obtiene adjuntos de una orden
+     * @param int $ordenId
+     * @param string|null $tipo Filtrar por tipo
+     * @return array
+     */
+    public function obtenerAdjuntos($ordenId, $tipo = null) {
+        $sql = "SELECT * FROM table_orden_adjuntos WHERE orden_id = :oid";
+        $params = [':oid' => $ordenId];
+        
+        if ($tipo) {
+            $sql .= " AND tipo = :tipo";
+            $params[':tipo'] = $tipo;
+        }
+        
+        $sql .= " ORDER BY fecha_subida DESC";
+        $this->db->query($sql);
+        foreach ($params as $k => $v) $this->db->bind($k, $v);
+        return $this->db->resultSet();
+    }
+
+    /**
+     * Elimina un adjunto
+     * @param int $adjuntoId
+     * @return bool
+     */
+    public function eliminarAdjunto($adjuntoId) {
+        $this->db->query("SELECT ruta_archivo FROM table_orden_adjuntos WHERE id = :id");
+        $this->db->bind(':id', $adjuntoId);
+        $adjunto = $this->db->single();
+        
+        if ($adjunto && file_exists($adjunto->ruta_archivo)) {
+            @unlink($adjunto->ruta_archivo);
+        }
+
+        $this->db->query("DELETE FROM table_orden_adjuntos WHERE id = :id");
+        $this->db->bind(':id', $adjuntoId);
+        return $this->db->execute();
+    }
+
+    // =========================================================================
+    // MÉTODOS NUEVOS v4.0: APROBACIÓN DE CLIENTE
+    // =========================================================================
+
+    /**
+     * Actualiza estado de aprobación de la orden
+     * @param int $ordenId
+     * @param string $estado PENDIENTE|ENVIADA|APROBADA|RECHAZADA|MODIFICADA
+     * @param array $data Datos adicionales: aprobado_por_cliente, comentario_aprobacion
+     * @return bool
+     */
+    public function actualizarEstadoAprobacion($ordenId, $estado, $data = []) {
+        $sets = ["estado_aprobacion = :estado"];
+        $binds = [':oid' => $ordenId, ':estado' => mb_strtoupper($estado, 'UTF-8')];
+
+        if (isset($data['aprobado_por_cliente'])) {
+            $sets[] = "aprobado_por_cliente = :aprobado";
+            $binds[':aprobado'] = (int)$data['aprobado_por_cliente'];
+        }
+        if (isset($data['comentario_aprobacion'])) {
+            $sets[] = "comentario_aprobacion = :comentario";
+            $binds[':comentario'] = mb_strtoupper($data['comentario_aprobacion'], 'UTF-8');
+        }
+        if (isset($data['fecha_aprobacion_cliente'])) {
+            $sets[] = "fecha_aprobacion_cliente = :fecha_aprobacion";
+            $binds[':fecha_aprobacion'] = $data['fecha_aprobacion_cliente'];
+        }
+
+        $sql = "UPDATE table_ordenes_servicio SET " . implode(', ', $sets) . " WHERE id = :oid";
+        $this->db->query($sql);
+        foreach ($binds as $k => $v) $this->db->bind($k, $v);
+        return $this->db->execute();
+    }
+
+    /**
+     * Registra evento en log de aprobaciones (trazabilidad)
+     * @param int $ordenId
+     * @param string $tipoEvento
+     * @param string $estadoAnterior
+     * @param string $estadoNuevo
+     * @param string $usuarioTipo CLIENTE|MECANICO|SISTEMA
+     * @param int|null $usuarioId
+     * @param string|null $detalle
+     * @param array|null $montos
+     * @return bool
+     */
+    public function registrarLogAprobacion($ordenId, $tipoEvento, $estadoAnterior, $estadoNuevo, $usuarioTipo, $usuarioId = null, $detalle = null, $montos = null) {
+        $this->db->query("INSERT INTO table_orden_aprobaciones_log 
+                          (orden_id, tipo_evento, estado_anterior, estado_nuevo, 
+                           usuario_tipo, usuario_id, detalle, montos_json, ip_address, user_agent)
+                          VALUES 
+                          (:oid, :tipo, :ant, :nue, :utipo, :uid, :det, :montos, :ip, :ua)");
+        $this->db->bind(':oid', $ordenId);
+        $this->db->bind(':tipo', $tipoEvento);
+        $this->db->bind(':ant', $estadoAnterior);
+        $this->db->bind(':nue', $estadoNuevo);
+        $this->db->bind(':utipo', $usuarioTipo);
+        $this->db->bind(':uid', $usuarioId);
+        $this->db->bind(':det', $detalle ? mb_strtoupper($detalle, 'UTF-8') : null);
+        $this->db->bind(':montos', $montos ? json_encode($montos) : null);
+        $this->db->bind(':ip', $_SERVER['REMOTE_ADDR'] ?? null);
+        $this->db->bind(':ua', $_SERVER['HTTP_USER_AGENT'] ?? null);
+        return $this->db->execute();
+    }
+
+    /**
+     * Obtiene historial de aprobaciones de una orden
+     * @param int $ordenId
+     * @return array
+     */
+    public function obtenerLogAprobaciones($ordenId) {
+        $this->db->query("SELECT l.*, 
+                                 u.username as usuario_username,
+                                 s.nombre as usuario_staff_nombre,
+                                 c.nombre as cliente_nombre
+                          FROM table_orden_aprobaciones_log l
+                          LEFT JOIN table_usuarios u ON l.usuario_id = u.id
+                          LEFT JOIN table_staff s ON u.staff_id = s.id
+                          LEFT JOIN table_clientes c ON l.usuario_id = c.id AND l.usuario_tipo = 'CLIENTE'
+                          WHERE l.orden_id = :oid
+                          ORDER BY l.fecha ASC");
+        $this->db->bind(':oid', $ordenId);
+        return $this->db->resultSet();
+    }
+
+    // =========================================================================
+    // MÉTODOS NUEVOS v4.0: COTIZACIONES ADICIONALES (REAJUSTES)
+    // =========================================================================
+
+    /**
+     * Crea una cotización adicional (reajuste)
+     * @param array $data
+     * @return int|false ID de la cotización creada
+     */
+    public function crearCotizacionAdicional($data) {
+        // Generar número de cotización: OS-{orden_id}-CA-{secuencial}
+        $this->db->query("SELECT COUNT(*) as total FROM table_orden_cotizaciones_adicionales WHERE orden_id = :oid");
+        $this->db->bind(':oid', $data['orden_id']);
+        $count = (int)$this->db->single()->total;
+        $secuencial = $count + 1;
+        $numeroCotizacion = "OS-{$data['orden_id']}-CA-" . str_pad($secuencial, 3, '0', STR_PAD_LEFT);
+
+        // Calcular total acumulado (orden + cotizaciones anteriores aprobadas + esta)
+        $this->db->query("SELECT total_general FROM table_ordenes_servicio WHERE id = :oid");
+        $this->db->bind(':oid', $data['orden_id']);
+        $orden = $this->db->single();
+        $totalOrden = $orden->total_general ?? 0;
+
+        $this->db->query("SELECT SUM(total_adicional) as suma FROM table_orden_cotizaciones_adicionales 
+                          WHERE orden_id = :oid AND estado = 'APROBADA'");
+        $this->db->bind(':oid', $data['orden_id']);
+        $aprobadas = $this->db->single();
+        $totalAprobadas = $aprobadas->suma ?? 0;
+
+        $totalAcumulado = $totalOrden + $totalAprobadas + ($data['total_adicional'] ?? 0);
+
+        $this->db->query("INSERT INTO table_orden_cotizaciones_adicionales 
+                          (orden_id, numero_cotizacion, motivo, descripcion_trabajos_nuevos,
+                           total_repuestos_nuevos, total_mano_obra_nueva, total_adicional, total_acumulado,
+                           estado, usuario_creador_id)
+                          VALUES 
+                          (:oid, :num, :motivo, :desc, :trn, :tmo, :ta, :tac, :estado, :uid)");
+        $this->db->bind(':oid', $data['orden_id']);
+        $this->db->bind(':num', $numeroCotizacion);
+        $this->db->bind(':motivo', mb_strtoupper($data['motivo'], 'UTF-8'));
+        $this->db->bind(':desc', mb_strtoupper($data['descripcion_trabajos_nuevos'], 'UTF-8'));
+        $this->db->bind(':trn', $data['total_repuestos_nuevos'] ?? 0);
+        $this->db->bind(':tmo', $data['total_mano_obra_nueva'] ?? 0);
+        $this->db->bind(':ta', $data['total_adicional'] ?? 0);
+        $this->db->bind(':tac', $totalAcumulado);
+        $this->db->bind(':estado', $data['estado'] ?? 'BORRADOR');
+        $this->db->bind(':uid', $data['usuario_creador_id']);
+
+        if ($this->db->execute()) {
+            $cotizacionId = $this->db->lastInsertId();
+            
+            // Actualizar orden con cotización activa
+            $this->db->query("UPDATE table_ordenes_servicio 
+                              SET cotizacion_adicional_activa_id = :caid, 
+                                  ultima_cotizacion_enviada = NOW(),
+                                  estado_aprobacion = 'MODIFICADA'
+                              WHERE id = :oid");
+            $this->db->bind(':caid', $cotizacionId);
+            $this->db->bind(':oid', $data['orden_id']);
+            $this->db->execute();
+
+            return $cotizacionId;
+        }
+        return false;
+    }
+
+    /**
+     * Guarda items de una cotización adicional
+     * @param int $cotizacionId
+     * @param array $items
+     * @return bool
+     */
+    public function guardarCotizacionAdicionalItems($cotizacionId, $items) {
+        foreach ($items as $index => $item) {
+            $descripcion = trim($item['descripcion'] ?? '');
+            if (empty($descripcion)) continue;
+
+            $cantidad = (int)($item['cantidad'] ?? 1);
+            $precioUnitario = (float)($item['precio_unitario'] ?? 0);
+            $costoUnitario = (float)($item['costo_unitario'] ?? 0);
+            $condicionItem = $item['condicion_item'] ?? 'NUEVO';
+            $tipoItem = $item['tipo_item'] ?? 'REPUESTO';
+            $proveedorId = !empty($item['proveedor_id']) ? $item['proveedor_id'] : null;
+            $productoId = !empty($item['producto_id']) ? (int)$item['producto_id'] : null;
+            $ivaPorcentaje = (float)($item['iva_porcentaje'] ?? 0);
+            $notas = $item['notas'] ?? null;
+            $ordenVisual = $item['orden_visual'] ?? ($index + 1);
+            $esNuevoHallazgo = isset($item['es_nuevo_hallazgo']) ? (int)$item['es_nuevo_hallazgo'] : 1;
+
+            $subtotal = $precioUnitario * $cantidad;
+            $ivaMonto = $subtotal * ($ivaPorcentaje / 100);
+            $total = $subtotal + $ivaMonto;
+
+            $this->db->query("INSERT INTO table_orden_cotizaciones_adicionales_detalle 
+                              (cotizacion_adicional_id, producto_id, proveedor_id, descripcion, cantidad,
+                               precio_unitario, costo_unitario, condicion_item, tipo_item,
+                               subtotal, iva_porcentaje, iva_monto, total, orden_visual, notas, es_nuevo_hallazgo)
+                              VALUES 
+                              (:caid, :pid, :prov, :desc, :cant, :precio, :costo, :cond, :tipo,
+                               :subtotal, :iva_pct, :iva_monto, :total, :orden, :notas, :es_nuevo)");
+            $this->db->bind(':caid', $cotizacionId);
+            $this->db->bind(':pid', $productoId);
+            $this->db->bind(':prov', $proveedorId);
+            $this->db->bind(':desc', mb_strtoupper($descripcion, 'UTF-8'));
+            $this->db->bind(':cant', $cantidad);
+            $this->db->bind(':precio', $precioUnitario);
+            $this->db->bind(':costo', $costoUnitario);
+            $this->db->bind(':cond', mb_strtoupper($condicionItem, 'UTF-8'));
+            $this->db->bind(':tipo', mb_strtoupper($tipoItem, 'UTF-8'));
+            $this->db->bind(':subtotal', $subtotal);
+            $this->db->bind(':iva_pct', $ivaPorcentaje);
+            $this->db->bind(':iva_monto', $ivaMonto);
+            $this->db->bind(':total', $total);
+            $this->db->bind(':orden', $ordenVisual);
+            $this->db->bind(':notas', $notas ? mb_strtoupper($notas, 'UTF-8') : null);
+            $this->db->bind(':es_nuevo', $esNuevoHallazgo);
+            $this->db->execute();
+        }
+        return true;
+    }
+
+    /**
+     * Obtiene una cotización adicional con sus items
+     * @param int $cotizacionId
+     * @return object|null
+     */
+    public function obtenerCotizacionAdicional($cotizacionId) {
+        $this->db->query("SELECT ca.*, os.placa, os.cliente_id, c.nombre as cliente_nombre, c.email as cliente_email,
+                                 u.username as creador_username, s.nombre as creador_nombre
+                          FROM table_orden_cotizaciones_adicionales ca
+                          INNER JOIN table_ordenes_servicio os ON ca.orden_id = os.id
+                          INNER JOIN table_clientes c ON os.cliente_id = c.id
+                          LEFT JOIN table_usuarios u ON ca.usuario_creador_id = u.id
+                          LEFT JOIN table_staff s ON u.staff_id = s.id
+                          WHERE ca.id = :id");
+        $this->db->bind(':id', $cotizacionId);
+        $cotizacion = $this->db->single();
+
+        if ($cotizacion) {
+            $cotizacion->items = $this->obtenerCotizacionAdicionalItems($cotizacionId);
+            $cotizacion->adjuntos = $this->obtenerCotizacionAdicionalAdjuntos($cotizacionId);
+        }
+        return $cotizacion;
+    }
+
+    /**
+     * Obtiene items de una cotización adicional
+     * @param int $cotizacionId
+     * @return array
+     */
+    public function obtenerCotizacionAdicionalItems($cotizacionId) {
+        $this->db->query("SELECT cad.*, i.nombre as producto_nombre, i.codigo as producto_codigo,
+                                 i.marca as producto_marca, p.nombre as proveedor_nombre
+                          FROM table_orden_cotizaciones_adicionales_detalle cad
+                          LEFT JOIN table_inventario i ON cad.producto_id = i.id
+                          LEFT JOIN table_proveedores p ON cad.proveedor_id = p.id
+                          WHERE cad.cotizacion_adicional_id = :caid
+                          ORDER BY cad.tipo_item DESC, cad.orden_visual ASC, cad.id ASC");
+        $this->db->bind(':caid', $cotizacionId);
+        return $this->db->resultSet();
+    }
+
+    /**
+     * Obtiene adjuntos de una cotización adicional
+     * @param int $cotizacionId
+     * @return array
+     */
+    public function obtenerCotizacionAdicionalAdjuntos($cotizacionId) {
+        $this->db->query("SELECT * FROM table_orden_cotizaciones_adjuntos 
+                          WHERE cotizacion_adicional_id = :caid ORDER BY fecha_subida DESC");
+        $this->db->bind(':caid', $cotizacionId);
+        return $this->db->resultSet();
+    }
+
+    /**
+     * Obtiene cotizaciones adicionales de una orden
+     * @param int $ordenId
+     * @return array
+     */
+    public function obtenerCotizacionesAdicionales($ordenId) {
+        $this->db->query("SELECT * FROM table_orden_cotizaciones_adicionales 
+                          WHERE orden_id = :oid ORDER BY fecha_creacion DESC");
+        $this->db->bind(':oid', $ordenId);
+        return $this->db->resultSet();
+    }
+
+    /**
+     * Actualiza estado de cotización adicional (aprobación/rechazo cliente)
+     * @param int $cotizacionId
+     * @param string $estado APROBADA|RECHAZADA|EXPIRADA
+     * @param array $data: aprobado_por_cliente, comentario_cliente, usuario_aprobador_id
+     * @return bool
+     */
+    public function actualizarEstadoCotizacionAdicional($cotizacionId, $estado, $data = []) {
+        $sets = ["estado = :estado"];
+        $binds = [':caid' => $cotizacionId, ':estado' => mb_strtoupper($estado, 'UTF-8')];
+
+        if (isset($data['aprobado_por_cliente'])) {
+            $sets[] = "aprobado_por_cliente = :aprobado";
+            $binds[':aprobado'] = (int)$data['aprobado_por_cliente'];
+            $sets[] = "fecha_respuesta_cliente = NOW()";
+        }
+        if (isset($data['comentario_cliente'])) {
+            $sets[] = "comentario_cliente = :comentario";
+            $binds[':comentario'] = mb_strtoupper($data['comentario_cliente'], 'UTF-8');
+        }
+        if (isset($data['usuario_aprobador_id'])) {
+            $sets[] = "usuario_aprobador_id = :uap";
+            $sets[] = "fecha_aprobacion_sistema = NOW()";
+            $binds[':uap'] = $data['usuario_aprobador_id'];
+        }
+        if (isset($data['fecha_envio_cliente'])) {
+            $sets[] = "fecha_envio_cliente = :fenv";
+            $binds[':fenv'] = $data['fecha_envio_cliente'];
+        }
+
+        $sql = "UPDATE table_orden_cotizaciones_adicionales SET " . implode(', ', $sets) . " WHERE id = :caid";
+        $this->db->query($sql);
+        foreach ($binds as $k => $v) $this->db->bind($k, $v);
+        $result = $this->db->execute();
+
+        // Si se aprueba, actualizar orden y limpiar cotización activa
+        if ($result && $estado === 'APROBADA') {
+            $this->db->query("SELECT orden_id FROM table_orden_cotizaciones_adicionales WHERE id = :caid");
+            $this->db->bind(':caid', $cotizacionId);
+            $ca = $this->db->single();
+            
+            if ($ca) {
+                $this->db->query("UPDATE table_ordenes_servicio 
+                                  SET cotizacion_adicional_activa_id = NULL,
+                                      estado_aprobacion = 'APROBADA'
+                                  WHERE id = :oid");
+                $this->db->bind(':oid', $ca->orden_id);
+                $this->db->execute();
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Sube adjunto a cotización adicional
+     * @param int $cotizacionId
+     * @param array $data
+     * @return int|false
+     */
+    public function subirAdjuntoCotizacionAdicional($cotizacionId, $data) {
+        $this->db->query("INSERT INTO table_orden_cotizaciones_adjuntos 
+                          (cotizacion_adicional_id, nombre_archivo, ruta_archivo, mime_type, tamano_bytes, descripcion)
+                          VALUES 
+                          (:caid, :nombre, :ruta, :mime, :tamano, :desc)");
+        $this->db->bind(':caid', $cotizacionId);
+        $this->db->bind(':nombre', $data['nombre_archivo']);
+        $this->db->bind(':ruta', $data['ruta_archivo']);
+        $this->db->bind(':mime', $data['mime_type'] ?? null);
+        $this->db->bind(':tamano', $data['tamano_bytes'] ?? null);
+        $this->db->bind(':desc', $data['descripcion'] ? mb_strtoupper($data['descripcion'], 'UTF-8') : null);
+        
+        if ($this->db->execute()) {
+            return $this->db->lastInsertId();
+        }
+        return false;
+    }
+
+    /**
+     * Obtiene detalle completo de orden para facturación (incluye repuestos y servicios)
+     * @param int $ordenId
+     * @return object|null
+     */
+    public function obtenerDetalleParaFacturacion($ordenId) {
+        $orden = $this->obtenerDetalleOrden($ordenId);
+        if (!$orden) return null;
+
+        $orden->repuestos = $this->obtenerRepuestos($ordenId);
+        $orden->servicios = $this->obtenerServicios($ordenId);
+        $orden->totales = $this->obtenerTotales($ordenId);
+        $orden->adjuntos = $this->obtenerAdjuntos($ordenId);
+        $orden->cotizaciones_adicionales = $this->obtenerCotizacionesAdicionales($ordenId);
+        $orden->log_aprobaciones = $this->obtenerLogAprobaciones($ordenId);
+
+        return $orden;
+    }
+
+    /**
+     * Verifica si la orden tiene repuestos/items
+     * @param int $ordenId
+     * @return bool
+     */
+    public function tieneRepuestos($ordenId) {
+        $this->db->query("SELECT COUNT(*) as total FROM table_orden_repuestos WHERE orden_id = :oid");
+        $this->db->bind(':oid', $ordenId);
+        return (int)$this->db->single()->total > 0;
+    }
+
+    /**
+     * Obtiene órdenes que requieren aprobación (estado PENDIENTE o ENVIADA)
+     * @return array
+     */
+    public function obtenerOrdenesPendientesAprobacion() {
+        $this->db->query("SELECT os.*, c.nombre as cliente_nombre, c.email as cliente_email,
+                                 v.marca, v.modelo
+                          FROM table_ordenes_servicio os
+                          INNER JOIN table_clientes c ON os.cliente_id = c.id
+                          INNER JOIN table_vehiculos v ON os.placa = v.placa
+                          WHERE os.estado_aprobacion IN ('PENDIENTE', 'ENVIADA')
+                          ORDER BY os.fecha_ingreso DESC");
+        return $this->db->resultSet();
     }
 }
