@@ -83,7 +83,7 @@ class ControllerTaller extends Controller {
         }
     }
 
-public function listarCerradas() {
+    public function listarCerradas() {
         $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 10;
         $offset = isset($_GET['offset']) ? (int)$_GET['offset'] : 0;
         $search = trim((string)($_GET['q'] ?? ''));
@@ -151,10 +151,6 @@ public function listarCerradas() {
         ]);
     }
 
-    /**
-     * API: Listar vehículos únicos con sus órdenes cerradas (agrupados por placa)
-     * Para la vista unificada de "Cerradas" - una fila por vehículo
-     */
     public function listarVehiculosCerrados() {
         $limit  = isset($_GET['limit']) ? max(1, min(100, (int)$_GET['limit'])) : 20;
         $offset = isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
@@ -349,40 +345,31 @@ public function listarCerradas() {
         $db = new Database();
         $results = [];
 
-        $db->query("SELECT id, placa FROM table_ordenes_servicio WHERE id LIKE :term OR placa LIKE :term LIMIT 3");
-        $db->bind(':term', "%$term%");
-        foreach($db->resultSet() as $r) {
+        $db->query("SELECT id, placa FROM table_ordenes_servicio WHERE id LIKE :term1 OR placa LIKE :term2 LIMIT 3");
+        $db->bind(':term1', "%$term%");
+        $db->bind(':term2', "%$term%");
+        foreach ($db->resultSet() as $r) {
             $results[] = ['id' => $r->id, 'tipo' => 'orden', 'title' => "Orden #{$r->id}", 'subtitle' => "Placa vinculada: {$r->placa}", 'icon' => 'file-text'];
         }
 
-        $db->query("SELECT id, nombre FROM table_clientes WHERE nombre LIKE :term OR id LIKE :term LIMIT 3");
-        $db->bind(':term', "%$term%");
-        foreach($db->resultSet() as $r) {
+        $db->query("SELECT id, nombre FROM table_clientes WHERE nombre LIKE :term1 OR id LIKE :term2 LIMIT 3");
+        $db->bind(':term1', "%$term%");
+        $db->bind(':term2', "%$term%");
+        foreach ($db->resultSet() as $r) {
             $results[] = ['id' => $r->id, 'tipo' => 'cliente', 'title' => $r->nombre, 'subtitle' => "Cliente ID: {$r->id}", 'icon' => 'user'];
         }
 
-        $db->query("SELECT id, nombre FROM table_staff WHERE cargo LIKE '%MECANICO%' AND (nombre LIKE :term OR id LIKE :term) LIMIT 3");
-        $db->bind(':term', "%$term%");
-        foreach($db->resultSet() as $r) {
+        $db->query("SELECT id, nombre FROM table_staff WHERE cargo LIKE '%MECANICO%' AND (nombre LIKE :term1 OR id LIKE :term2) LIMIT 3");
+        $db->bind(':term1', "%$term%");
+        $db->bind(':term2', "%$term%");
+        foreach ($db->resultSet() as $r) {
             $results[] = ['id' => $r->id, 'tipo' => 'mecanico', 'title' => $r->nombre, 'subtitle' => "Mecánico", 'icon' => 'user'];
         }
 
-        // Buscar vehículos por placa
-        $db->query("SELECT placa, marca, modelo, anio, cliente_id FROM table_vehiculos WHERE placa LIKE :term LIMIT 5");
-        $db->bind(':term', "%$term%");
-        foreach($db->resultSet() as $r) {
+        $db->query("SELECT placa, marca, modelo, anio, cliente_id FROM table_vehiculos WHERE placa LIKE :term1 LIMIT 5");
+        $db->bind(':term1', "%$term%");
+        foreach ($db->resultSet() as $r) {
             $results[] = ['id' => $r->placa, 'tipo' => 'placa', 'title' => $r->placa, 'subtitle' => "{$r->marca} {$r->modelo} ({$r->anio})", 'icon' => 'truck'];
-        }
-
-        return $this->jsonResponse(['success' => true, 'results' => $results]);
-        foreach($db->resultSet() as $r) {
-            $results[] = ['id' => $r->id, 'tipo' => 'mecanico', 'title' => $r->nombre, 'subtitle' => "Técnico Especialista", 'icon' => 'wrench'];
-        }
-
-        $db->query("SELECT placa, marca, modelo FROM table_vehiculos WHERE placa LIKE :term LIMIT 3");
-        $db->bind(':term', "%$term%");
-        foreach($db->resultSet() as $r) {
-            $results[] = ['id' => $r->placa, 'tipo' => 'placa', 'title' => $r->placa, 'subtitle' => "{$r->marca} {$r->modelo}", 'icon' => 'truck'];
         }
 
         return $this->jsonResponse(['success' => true, 'results' => $results]);
@@ -518,7 +505,6 @@ public function listarCerradas() {
                 $db->bind(':pre', (float)($item['precio'] ?? 0));
                 $costoUnitario = 0.0;
                 if ($esProducto && $productoIdSanitizado) {
-                    // Resolver costo real desde BD (historial de compras) - NO usar costo_promedio del frontend
                     $proveedorId = $item['proveedor_id'] ?? null;
                     $costoUnitario = $this->resolverCostoRealProducto($db, $productoIdSanitizado, $proveedorId);
                 }
@@ -831,47 +817,37 @@ public function listarCerradas() {
         }
     }
 
-        /**
-         * Resuelve el costo real de un producto desde el historial de compras.
-         * NO usa costo_promedio ni ultimo_costo del inventario como fallback
-         * porque esos valores pueden estar contaminados por ofertas/descuentos de venta.
-         * Solo usa el historial real de compras (table_compras_detalle).
-         */
-        private function resolverCostoRealProducto($db, $productoId, $proveedorId = null) {
-            if (empty($productoId)) return 0.0;
+    private function resolverCostoRealProducto($db, $productoId, $proveedorId = null) {
+        if (empty($productoId)) return 0.0;
 
-            // 1) Último costo de compra del mismo proveedor
-            if (!empty($proveedorId)) {
-                $db->query("SELECT cd.costo_unitario
-                            FROM table_compras_detalle cd
-                            INNER JOIN table_compras c ON c.id = cd.compra_id
-                            WHERE cd.producto_id = :pid
-                              AND c.proveedor_id = :prov
-                              AND c.status IN ('PENDIENTE','PAGADO')
-                              AND cd.costo_unitario > 0
-                            ORDER BY c.fecha DESC, cd.id DESC
-                            LIMIT 1");
-                $db->bind(':pid', (int)$productoId);
-                $db->bind(':prov', $proveedorId);
-                $row = $db->single();
-                if ($row && (float)$row->costo_unitario > 0) return (float)$row->costo_unitario;
-            }
-
-            // 2) Último costo de compra de cualquier proveedor
+        if (!empty($proveedorId)) {
             $db->query("SELECT cd.costo_unitario
                         FROM table_compras_detalle cd
                         INNER JOIN table_compras c ON c.id = cd.compra_id
                         WHERE cd.producto_id = :pid
+                          AND c.proveedor_id = :prov
                           AND c.status IN ('PENDIENTE','PAGADO')
                           AND cd.costo_unitario > 0
                         ORDER BY c.fecha DESC, cd.id DESC
                         LIMIT 1");
             $db->bind(':pid', (int)$productoId);
+            $db->bind(':prov', $proveedorId);
             $row = $db->single();
             if ($row && (float)$row->costo_unitario > 0) return (float)$row->costo_unitario;
-
-            // 3) NO hay fallback a costo_promedio/ultimo_costo del inventario
-            // porque esos valores pueden estar contaminados por ofertas de venta
-            return 0.0;
         }
+
+        $db->query("SELECT cd.costo_unitario
+                    FROM table_compras_detalle cd
+                    INNER JOIN table_compras c ON c.id = cd.compra_id
+                    WHERE cd.producto_id = :pid
+                      AND c.status IN ('PENDIENTE','PAGADO')
+                      AND cd.costo_unitario > 0
+                    ORDER BY c.fecha DESC, cd.id DESC
+                    LIMIT 1");
+        $db->bind(':pid', (int)$productoId);
+        $row = $db->single();
+        if ($row && (float)$row->costo_unitario > 0) return (float)$row->costo_unitario;
+
+        return 0.0;
+    }
 }

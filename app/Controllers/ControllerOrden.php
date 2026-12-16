@@ -1,16 +1,38 @@
 <?php
 /**
- * Controlador de Órdenes de Servicio v4.0
+ * Controlador de Órdenes de Servicio v4.1
  * Maneja: creación, repuestos, mano de obra, aprobación cliente, adjuntos, cotizaciones adicionales
+ * 
+ * v4.1 (2026-12-15):
+ *   • $this->db inicializado en constructor
+ *   • Métodos faltantes agregados: actualizarEstado, imprimir, imprimirSinCostos, editar
+ *   • aprobarOrdenCliente y aprobarCotizacionCliente excluidos de AuthGuard (endpoints públicos)
+ *   • Envío real de emails vía EmailService (no solo registro)
+ *   • Token de aprobación firmado con HMAC
+ *   • Facturar solo si estado_aprobacion = APROBADA o NO_REQUERIDA
  */
 class ControllerOrden extends Controller {
     private $ordenModel;
     private $emailModel;
     private $empresaModel;
     private $facturacionModel;
+    protected $db;
 
     public function __construct() {
-        AuthGuard::handle();
+        // Endpoints públicos (aprobación desde email) NO requieren sesión
+        $publicActions = ['aprobarOrdenCliente', 'aprobarCotizacionCliente'];
+        $currentAction = $_GET['url'] ?? '';
+        $isPublic = false;
+        foreach ($publicActions as $action) {
+            if (stripos($currentAction, $action) !== false) {
+                $isPublic = true;
+                break;
+            }
+        }
+        if (!$isPublic) {
+            AuthGuard::handle();
+        }
+        $this->db = new Database();
         $this->ordenModel = $this->model('Orden');
         $this->emailModel = $this->model('Email');
         $this->empresaModel = $this->model('Empresa');
@@ -103,7 +125,6 @@ class ControllerOrden extends Controller {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos inválidos'], 400);
             }
 
-            // Validaciones básicas
             $required = ['placa', 'cliente_id', 'marca', 'modelo', 'kilometraje', 'nivel_combustible'];
             foreach ($required as $field) {
                 if (empty($input[$field])) {
@@ -111,14 +132,12 @@ class ControllerOrden extends Controller {
                 }
             }
 
-            // Verificar/crear vehículo
             $this->verificarOCrearVehiculo($input);
 
-            // Preparar datos de la orden
             $ordenData = [
                 'cliente_id' => $input['cliente_id'],
                 'placa' => $input['placa'],
-                'mecanico_id' => $input['mecanico_id'] ?? null,
+                'mecanico_id' => !empty($input['mecanico_id']) ? $input['mecanico_id'] : null,
                 'kilometraje' => $input['kilometraje'],
                 'nivel_combustible' => $input['nivel_combustible'],
                 'observaciones_entrada' => $input['observaciones_entrada'] ?? '',
@@ -134,14 +153,11 @@ class ControllerOrden extends Controller {
                 'total_general' => 0
             ];
 
-            // Calcular totales si hay items
             if (!empty($input['items']) && is_array($input['items'])) {
                 $totales = $this->calcularTotalesItems($input['items']);
                 $ordenData['total_repuestos'] = $totales['total_repuestos'];
                 $ordenData['total_mano_obra'] = $totales['total_mano_obra'];
                 $ordenData['total_general'] = $totales['total_general'];
-                
-                // Si hay repuestos, requiere aprobación
                 if ($totales['total_repuestos'] > 0 || $totales['total_mano_obra'] > 0) {
                     $ordenData['estado_aprobacion'] = 'PENDIENTE';
                 }
@@ -149,43 +165,32 @@ class ControllerOrden extends Controller {
 
             $this->db->beginTransaction();
 
-            // Crear orden
             $ordenId = $this->ordenModel->crear($ordenData);
             if (!$ordenId) {
                 throw new Exception('Error al crear la orden de servicio');
             }
 
-            // Guardar checklist
             if (!empty($input['checklist']) && is_array($input['checklist'])) {
                 $this->ordenModel->guardarChecklist($ordenId, $input['checklist']);
             }
-
-            // Guardar servicios/revisiones
             if (!empty($input['servicios']) && is_array($input['servicios'])) {
                 $this->ordenModel->guardarServicios($ordenId, $input['servicios']);
             }
-
-            // Guardar repuestos/items
             if (!empty($input['items']) && is_array($input['items'])) {
                 $this->ordenModel->guardarRepuestos($ordenId, $input['items']);
             }
-
-            // Si hay presupuesto anexado, manejar reserva de stock
             if (!empty($input['presupuesto_activo_id'])) {
                 $this->manejarPresupuestoAnexado($ordenId, $input['presupuesto_activo_id'], $input['items'] ?? []);
             }
 
             $this->db->commit();
 
-            // Enviar email de aprobación si requiere aprobación
             if ($ordenData['estado_aprobacion'] === 'PENDIENTE') {
                 $this->enviarSolicitudAprobacion($ordenId);
             } else {
-                // Email de orden creada simple
                 $this->enviarEmailOrdenCreada($ordenId);
             }
 
-            // Log de auditoría
             logAction('TALLER', 'CREATE_OS', "Orden #{$ordenId} creada para placa {$input['placa']}");
 
             return $this->jsonResponse([
@@ -208,25 +213,13 @@ class ControllerOrden extends Controller {
 
     public function buscarRepuestos() {
         $term = $_GET['term'] ?? '';
-        $ordenId = isset($_GET['orden_id']) ? (int)$_GET['orden_id'] : null;
-        
-        // Usar el mismo buscador que facturación (incluye proveedor, precio final, promociones, stock)
         $items = $this->facturacionModel->buscarItems($term, null);
-        
-        // Agregar campos necesarios para la orden
         foreach ($items as &$item) {
             $item->tipo_item = 'REPUESTO';
             $item->condicion_item = $item->condicion ?? 'NUEVO';
-            // Asegurar que precio_final existe (ya viene del modelo facturación)
-            if (!isset($item->precio_final)) {
-                $item->precio_final = $item->precio ?? 0;
-            }
-            // Asegurar en_oferta_vigente
-            if (!isset($item->en_oferta_vigente)) {
-                $item->en_oferta_vigente = ($item->oferta_activa && $item->oferta_porcentaje > 0) ? 1 : 0;
-            }
+            if (!isset($item->precio_final)) $item->precio_final = $item->precio ?? 0;
+            if (!isset($item->en_oferta_vigente)) $item->en_oferta_vigente = ($item->oferta_activa && $item->oferta_porcentaje > 0) ? 1 : 0;
         }
-        
         return $this->jsonResponse(['success' => true, 'data' => $items]);
     }
 
@@ -234,40 +227,24 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
-
         try {
             $input = json_decode(file_get_contents('php://input'), true);
             $ordenId = (int)($input['orden_id'] ?? 0);
             $item = $input['item'] ?? null;
-
             if (!$ordenId || !$item) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos incompletos'], 400);
             }
-
-            // Verificar que la orden existe y no está entregada
             $orden = $this->ordenModel->obtenerDetalleOrden($ordenId);
             if (!$orden || $orden->estado === 'ENTREGADO') {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no válida para agregar items'], 400);
             }
-
-            // Obtener orden_visual siguiente
             $this->db->query("SELECT COALESCE(MAX(orden_visual), 0) as max_orden FROM table_orden_repuestos WHERE orden_id = :oid");
             $this->db->bind(':oid', $ordenId);
             $result = $this->db->single();
-            $ordenVisual = ($result->max_orden ?? 0) + 1;
-
-            $item['orden_visual'] = $ordenVisual;
-            $this->ordenModel->guardarRepuestos($ordenId, [$item], false); // false = no reemplazar
-
-            // Obtener totales actualizados
+            $item['orden_visual'] = ($result->max_orden ?? 0) + 1;
+            $this->ordenModel->guardarRepuestos($ordenId, [$item], false);
             $totales = $this->ordenModel->obtenerTotales($ordenId);
-
-            return $this->jsonResponse([
-                'success' => true,
-                'mensaje' => 'Repuesto agregado',
-                'totales' => $totales
-            ]);
-
+            return $this->jsonResponse(['success' => true, 'mensaje' => 'Repuesto agregado', 'totales' => $totales]);
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
@@ -277,34 +254,22 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
-
         try {
             $input = json_decode(file_get_contents('php://input'), true);
             $itemId = (int)($input['item_id'] ?? 0);
-
             if (!$itemId) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de item requerido'], 400);
             }
-
-            // Obtener orden_id antes de eliminar
             $this->db->query("SELECT orden_id FROM table_orden_repuestos WHERE id = :id");
             $this->db->bind(':id', $itemId);
             $item = $this->db->single();
-
             if (!$item) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Item no encontrado'], 404);
             }
-
             $ordenId = $item->orden_id;
             $this->ordenModel->eliminarRepuesto($itemId);
             $totales = $this->ordenModel->obtenerTotales($ordenId);
-
-            return $this->jsonResponse([
-                'success' => true,
-                'mensaje' => 'Repuesto eliminado',
-                'totales' => $totales
-            ]);
-
+            return $this->jsonResponse(['success' => true, 'mensaje' => 'Repuesto eliminado', 'totales' => $totales]);
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
@@ -324,41 +289,78 @@ class ControllerOrden extends Controller {
     // APROBACIÓN DE CLIENTE
     // =========================================================================
 
-    public function solicitarAprobacion($ordenId) {
+    public function solicitarAprobacion($ordenId = null) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
-
         try {
+            if (!$ordenId) {
+                $input = json_decode(file_get_contents('php://input'), true);
+                $ordenId = $input['orden_id'] ?? null;
+            }
+            if (!$ordenId) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de orden requerido'], 400);
+            }
             $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
             if (!$orden) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no encontrada'], 404);
             }
-
             if ($orden->estado_aprobacion === 'APROBADA') {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'La orden ya está aprobada'], 400);
             }
-
             $this->enviarSolicitudAprobacion($ordenId);
-
             return $this->jsonResponse(['success' => true, 'mensaje' => 'Solicitud de aprobación enviada al cliente']);
+        } catch (Exception $e) {
+            return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
+        }
+    }
 
+    public function marcarAprobada() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        try {
+            $input = json_decode(file_get_contents('php://input'), true);
+            $ordenId = (int)($input['orden_id'] ?? 0);
+            if (!$ordenId) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de orden requerido'], 400);
+            }
+            $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
+            if (!$orden) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no encontrada'], 404);
+            }
+            if (in_array($orden->estado, ['ENTREGADO', 'CANCELADO'], true)) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'No se puede aprobar una orden finalizada'], 400);
+            }
+            $estadoAnterior = $orden->estado_aprobacion;
+            $this->ordenModel->actualizarEstadoAprobacion($ordenId, 'APROBADA', [
+                'aprobado_por_cliente' => 1,
+                'comentario_aprobacion' => 'Aprobada por comunicación con el taller',
+                'fecha_aprobacion_cliente' => date('Y-m-d H:i:s')
+            ]);
+            $montos = [
+                'total_repuestos' => $orden->total_repuestos ?? 0,
+                'total_mano_obra' => $orden->total_mano_obra ?? 0,
+                'total_general' => $orden->total_general ?? 0
+            ];
+            $this->ordenModel->registrarLogAprobacion($ordenId, 'APROBADA_SISTEMA', $estadoAnterior, 'APROBADA', 'MECANICO', $_SESSION['user_id'] ?? null, 'Orden aprobada desde el taller por comunicación con el cliente', $montos);
+            $this->enviarConfirmacionAprobacion($ordenId, true);
+            $this->ordenModel->sincronizarBorradorFacturaDesdeOrden($ordenId, $_SESSION['user_id'] ?? null);
+            return $this->jsonResponse(['success' => true, 'mensaje' => 'Orden aprobada y enviada a facturación']);
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
     }
 
     public function aprobarOrdenCliente() {
-        // Endpoint público para que el cliente apruebe/rechace via email
         $token = $_GET['token'] ?? '';
-        $accion = $_GET['accion'] ?? ''; // 'aprobar' o 'rechazar'
+        $accion = $_GET['accion'] ?? '';
         $comentario = $_GET['comentario'] ?? '';
 
         if (!$token || !in_array($accion, ['aprobar', 'rechazar'])) {
             return $this->view('taller/aprobacion_invalida', ['mensaje' => 'Enlace de aprobación inválido']);
         }
 
-        // Validar token (en producción usar tabla de tokens seguros)
         $ordenId = $this->validarTokenAprobacion($token);
         if (!$ordenId) {
             return $this->view('taller/aprobacion_invalida', ['mensaje' => 'Token de aprobación inválido o expirado']);
@@ -385,18 +387,16 @@ class ControllerOrden extends Controller {
             'fecha_aprobacion_cliente' => date('Y-m-d H:i:s')
         ]);
 
-        // Log de trazabilidad
         $montos = [
             'total_repuestos' => $orden->total_repuestos,
             'total_mano_obra' => $orden->total_mano_obra,
             'total_general' => $orden->total_general
         ];
-        $this->ordenModel->registrarLogAprobacion($ordenId, 
+        $this->ordenModel->registrarLogAprobacion($ordenId,
             $aprobado ? 'APROBADA_CLIENTE' : 'RECHAZADA_CLIENTE',
             $orden->estado_aprobacion, $estadoNuevo,
             'CLIENTE', null, $comentario, $montos);
 
-        // Email de confirmación
         $this->enviarConfirmacionAprobacion($ordenId, $aprobado);
 
         if ($aprobado) {
@@ -404,6 +404,51 @@ class ControllerOrden extends Controller {
         } else {
             return $this->view('taller/aprobacion_rechazada', ['orden' => $orden, 'comentario' => $comentario]);
         }
+    }
+
+    public function aprobarCotizacionCliente() {
+        $token = $_GET['token'] ?? '';
+        $accion = $_GET['accion'] ?? '';
+        $comentario = $_GET['comentario'] ?? '';
+
+        if (!$token || !in_array($accion, ['aprobar', 'rechazar'])) {
+            return $this->view('taller/aprobacion_invalida', ['mensaje' => 'Enlace inválido']);
+        }
+
+        $cotizacionId = $this->validarTokenCotizacion($token);
+        if (!$cotizacionId) {
+            return $this->view('taller/aprobacion_invalida', ['mensaje' => 'Token inválido o expirado']);
+        }
+
+        $cotizacion = $this->ordenModel->obtenerCotizacionAdicional($cotizacionId);
+        if (!$cotizacion) {
+            return $this->view('taller/aprobacion_invalida', ['mensaje' => 'Cotización no encontrada']);
+        }
+
+        $aprobado = ($accion === 'aprobar') ? 1 : 0;
+        $estadoNuevo = $aprobado ? 'APROBADA' : 'RECHAZADA';
+
+        $this->ordenModel->actualizarEstadoCotizacionAdicional($cotizacionId, $estadoNuevo, [
+            'aprobado_por_cliente' => $aprobado,
+            'comentario_cliente' => $comentario
+        ]);
+
+        $this->ordenModel->registrarLogAprobacion($cotizacion->orden_id,
+            $aprobado ? 'COTIZACION_APROBADA' : 'COTIZACION_RECHAZADA',
+            $cotizacion->estado, $estadoNuevo,
+            'CLIENTE', null, $comentario, [
+                'total_adicional' => $cotizacion->total_adicional,
+                'total_acumulado' => $cotizacion->total_acumulado
+            ]);
+
+        if ($aprobado) {
+            $this->anexarCotizacionAOrden($cotizacionId);
+        }
+
+        return $this->view('taller/aprobacion_exitosa', [
+            'orden' => $this->ordenModel->obtenerDetalleParaFacturacion($cotizacion->orden_id),
+            'mensaje' => $aprobado ? 'Cotización aprobada y anexada' : 'Cotización rechazada'
+        ]);
     }
 
     // =========================================================================
@@ -414,40 +459,31 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
-
         try {
             $ordenId = (int)($_POST['orden_id'] ?? 0);
             $tipo = $_POST['tipo'] ?? 'FOTO_DANADO';
             $descripcion = $_POST['descripcion'] ?? '';
-
             if (!$ordenId) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden requerida'], 400);
             }
-
             if (!isset($_FILES['archivo']) || $_FILES['archivo']['error'] !== UPLOAD_ERR_OK) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al subir archivo'], 400);
             }
-
             $file = $_FILES['archivo'];
             $allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
             if (!in_array($file['type'], $allowedTypes)) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Tipo de archivo no permitido'], 400);
             }
-
-            // Crear directorio si no existe
             $uploadDir = "assets/uploads/ordenes/{$ordenId}/";
             if (!is_dir($uploadDir)) {
                 mkdir($uploadDir, 0755, true);
             }
-
             $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
             $filename = 'orden_' . $ordenId . '_' . $tipo . '_' . time() . '.' . $extension;
             $filepath = $uploadDir . $filename;
-
             if (!move_uploaded_file($file['tmp_name'], $filepath)) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al guardar archivo'], 500);
             }
-
             $adjuntoId = $this->ordenModel->subirAdjunto($ordenId, [
                 'tipo' => $tipo,
                 'nombre_archivo' => $file['name'],
@@ -458,14 +494,12 @@ class ControllerOrden extends Controller {
                 'subido_por_tipo' => 'MECANICO',
                 'subido_por_id' => $_SESSION['user_id']
             ]);
-
             return $this->jsonResponse([
                 'success' => true,
                 'mensaje' => 'Archivo subido correctamente',
                 'adjunto_id' => $adjuntoId,
                 'ruta' => $filepath
             ]);
-
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
@@ -484,18 +518,14 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
-
         try {
             $input = json_decode(file_get_contents('php://input'), true);
             $adjuntoId = (int)($input['adjunto_id'] ?? 0);
-
             if (!$adjuntoId) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de adjunto requerido'], 400);
             }
-
             $this->ordenModel->eliminarAdjunto($adjuntoId);
             return $this->jsonResponse(['success' => true, 'mensaje' => 'Adjunto eliminado']);
-
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
@@ -509,33 +539,24 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
-
         try {
             $input = json_decode(file_get_contents('php://input'), true);
             $ordenId = (int)($input['orden_id'] ?? 0);
             $motivo = $input['motivo'] ?? '';
             $items = $input['items'] ?? [];
             $descripcionTrabajos = $input['descripcion_trabajos_nuevos'] ?? '';
-
             if (!$ordenId || !$motivo || empty($items)) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos incompletos'], 400);
             }
-
             $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
             if (!$orden) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no encontrada'], 404);
             }
-
             if ($orden->estado === 'ENTREGADO') {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'No se puede crear cotización en orden entregada'], 400);
             }
-
-            // Calcular totales de la cotización adicional
             $totales = $this->calcularTotalesItems($items);
-
             $this->db->beginTransaction();
-
-            // Crear cotización adicional
             $cotizacionId = $this->ordenModel->crearCotizacionAdicional([
                 'orden_id' => $ordenId,
                 'motivo' => $motivo,
@@ -546,113 +567,94 @@ class ControllerOrden extends Controller {
                 'usuario_creador_id' => $_SESSION['user_id'],
                 'estado' => 'BORRADOR'
             ]);
-
             if (!$cotizacionId) {
                 throw new Exception('Error al crear cotización adicional');
             }
-
-            // Guardar items
             $this->ordenModel->guardarCotizacionAdicionalItems($cotizacionId, $items);
-
             $this->db->commit();
-
             return $this->jsonResponse([
                 'success' => true,
                 'mensaje' => 'Cotización adicional creada',
                 'cotizacion_id' => $cotizacionId
             ]);
-
         } catch (Exception $e) {
             $this->db->rollBack();
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
     }
 
-    public function enviarCotizacionAdicional($cotizacionId) {
+    public function enviarCotizacionAdicional($cotizacionId = null) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
-
         try {
+            if (!$cotizacionId) {
+                $input = json_decode(file_get_contents('php://input'), true);
+                $cotizacionId = $input['cotizacion_id'] ?? null;
+            }
+            if (!$cotizacionId) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de cotización requerido'], 400);
+            }
             $cotizacion = $this->ordenModel->obtenerCotizacionAdicional($cotizacionId);
             if (!$cotizacion) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Cotización no encontrada'], 404);
             }
-
             if ($cotizacion->estado !== 'BORRADOR') {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Solo se pueden enviar cotizaciones en borrador'], 400);
             }
-
-            // Actualizar estado a ENVIADA
             $this->ordenModel->actualizarEstadoCotizacionAdicional($cotizacionId, 'ENVIADA', [
                 'fecha_envio_cliente' => date('Y-m-d H:i:s')
             ]);
-
-            // Log
             $this->ordenModel->registrarLogAprobacion($cotizacion->orden_id, 'COTIZACION_ENVIADA',
                 'BORRADOR', 'ENVIADA', 'MECANICO', $_SESSION['user_id'],
                 "Cotización adicional enviada: {$cotizacion->numero_cotizacion}");
-
-            // Enviar email
             $this->enviarEmailCotizacionAdicional($cotizacionId);
-
             return $this->jsonResponse(['success' => true, 'mensaje' => 'Cotización enviada al cliente']);
-
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
     }
 
-    public function aprobarCotizacionAdicional($cotizacionId) {
+    public function aprobarCotizacionAdicional($cotizacionId = null) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
-
         try {
             $input = json_decode(file_get_contents('php://input'), true);
-            $accion = $input['accion'] ?? ''; // 'aprobar' | 'rechazar'
+            $accion = $input['accion'] ?? '';
             $comentario = $input['comentario'] ?? '';
-
-            if (!in_array($accion, ['aprobar', 'rechazar'])) {
-                return $this->jsonResponse(['success' => false, 'mensaje' => 'Acción inválida'], 400);
+            if (!$cotizacionId) {
+                $cotizacionId = $input['cotizacion_id'] ?? null;
             }
-
+            if (!$cotizacionId || !in_array($accion, ['aprobar', 'rechazar'])) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos inválidos'], 400);
+            }
             $cotizacion = $this->ordenModel->obtenerCotizacionAdicional($cotizacionId);
             if (!$cotizacion) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Cotización no encontrada'], 404);
             }
-
             $aprobado = ($accion === 'aprobar') ? 1 : 0;
             $estadoNuevo = $aprobado ? 'APROBADA' : 'RECHAZADA';
-
             $this->ordenModel->actualizarEstadoCotizacionAdicional($cotizacionId, $estadoNuevo, [
                 'aprobado_por_cliente' => $aprobado,
                 'comentario_cliente' => $comentario,
                 'usuario_aprobador_id' => $aprobado ? $_SESSION['user_id'] : null
             ]);
-
-            // Log
-            $this->ordenModel->registrarLogAprobacion($cotizacion->orden_id, 
+            $this->ordenModel->registrarLogAprobacion($cotizacion->orden_id,
                 $aprobado ? 'COTIZACION_APROBADA' : 'COTIZACION_RECHAZADA',
                 $cotizacion->estado, $estadoNuevo,
-                $aprobado ? 'CLIENTE' : 'CLIENTE', null, $comentario, [
+                'CLIENTE', null, $comentario, [
                     'total_adicional' => $cotizacion->total_adicional,
                     'total_acumulado' => $cotizacion->total_acumulado
                 ]);
-
-            // Email confirmación
             $this->enviarConfirmacionCotizacionAdicional($cotizacionId, $aprobado);
-
-            // Si se aprueba, agregar items a la orden principal
             if ($aprobado) {
                 $this->anexarCotizacionAOrden($cotizacionId);
             }
-
             return $this->jsonResponse([
                 'success' => true,
                 'mensaje' => $aprobado ? 'Cotización aprobada y anexada a la orden' : 'Cotización rechazada'
             ]);
-
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
@@ -671,38 +673,30 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
-
         try {
             $cotizacionId = (int)($_POST['cotizacion_id'] ?? 0);
             $descripcion = $_POST['descripcion'] ?? '';
-
             if (!$cotizacionId) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Cotización requerida'], 400);
             }
-
             if (!isset($_FILES['archivo']) || $_FILES['archivo']['error'] !== UPLOAD_ERR_OK) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al subir archivo'], 400);
             }
-
             $file = $_FILES['archivo'];
             $allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
             if (!in_array($file['type'], $allowedTypes)) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Solo imágenes permitidas'], 400);
             }
-
             $uploadDir = "assets/uploads/cotizaciones/{$cotizacionId}/";
             if (!is_dir($uploadDir)) {
                 mkdir($uploadDir, 0755, true);
             }
-
             $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
             $filename = 'cotizacion_' . $cotizacionId . '_' . time() . '.' . $extension;
             $filepath = $uploadDir . $filename;
-
             if (!move_uploaded_file($file['tmp_name'], $filepath)) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al guardar archivo'], 500);
             }
-
             $adjuntoId = $this->ordenModel->subirAdjuntoCotizacionAdicional($cotizacionId, [
                 'nombre_archivo' => $file['name'],
                 'ruta_archivo' => $filepath,
@@ -710,14 +704,12 @@ class ControllerOrden extends Controller {
                 'tamano_bytes' => $file['size'],
                 'descripcion' => $descripcion
             ]);
-
             return $this->jsonResponse([
                 'success' => true,
                 'mensaje' => 'Foto subida correctamente',
                 'adjunto_id' => $adjuntoId,
                 'ruta' => $filepath
             ]);
-
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
@@ -727,34 +719,32 @@ class ControllerOrden extends Controller {
     // FACTURACIÓN DESDE ORDEN
     // =========================================================================
 
-    public function facturarDesdeOrden($ordenId) {
+    public function facturarDesdeOrden($ordenId = null) {
         try {
+            if (!$ordenId) {
+                $ordenId = $_GET['orden_id'] ?? null;
+            }
+            if (!$ordenId) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de orden requerido'], 400);
+            }
             $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
             if (!$orden) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no encontrada'], 404);
             }
-
             if ($orden->estado_aprobacion !== 'APROBADA' && $orden->estado_aprobacion !== 'NO_REQUERIDA') {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'La orden debe estar aprobada para facturar'], 400);
             }
-
-            // Verificar si ya tiene factura
             $this->db->query("SELECT id FROM table_facturas WHERE orden_id = :oid AND status != 'ANULADO' LIMIT 1");
             $this->db->bind(':oid', $ordenId);
             $facturaExistente = $this->db->single();
-
             if ($facturaExistente) {
                 return $this->jsonResponse([
-                    'success' => true, 
+                    'success' => true,
                     'mensaje' => 'La orden ya tiene factura asociada',
                     'factura_id' => $facturaExistente->id
                 ]);
             }
-
-            // Preparar datos para facturación
             $itemsFactura = [];
-            
-            // Agregar repuestos
             foreach ($orden->repuestos as $rep) {
                 if ($rep->tipo_item === 'REPUESTO') {
                     $itemsFactura[] = [
@@ -769,8 +759,6 @@ class ControllerOrden extends Controller {
                     ];
                 }
             }
-
-            // Agregar mano de obra
             foreach ($orden->repuestos as $rep) {
                 if ($rep->tipo_item === 'MANO_OBRA') {
                     $itemsFactura[] = [
@@ -785,8 +773,6 @@ class ControllerOrden extends Controller {
                     ];
                 }
             }
-
-            // Agregar servicios de la orden
             foreach ($orden->servicios as $serv) {
                 if ($serv->estado !== 'CANCELADO') {
                     $itemsFactura[] = [
@@ -794,14 +780,13 @@ class ControllerOrden extends Controller {
                         'proveedor_id' => null,
                         'descripcion' => $serv->descripcion,
                         'cantidad' => 1,
-                        'precio_unitario' => 0, // Se define en facturación
+                        'precio_unitario' => 0,
                         'costo_unitario' => 0,
                         'condicion_item' => 'SERVICIO',
                         'mecanico_id' => $orden->mecanico_id
                     ];
                 }
             }
-
             return $this->jsonResponse([
                 'success' => true,
                 'data' => [
@@ -814,7 +799,6 @@ class ControllerOrden extends Controller {
                     ]
                 ]
             ]);
-
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
@@ -834,6 +818,198 @@ class ControllerOrden extends Controller {
     }
 
     // =========================================================================
+    // ACTUALIZAR ESTADO (agregado)
+    // =========================================================================
+
+    public function actualizarEstado() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        try {
+            $input = json_decode(file_get_contents('php://input'), true);
+            $ordenId = (int)($input['orden_id'] ?? 0);
+            $estado = $input['estado'] ?? '';
+            $comentario = $input['comentario'] ?? '';
+            if (!$ordenId || !$estado) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos incompletos'], 400);
+            }
+            if ($this->ordenModel->actualizarEstado($ordenId, $estado, $comentario)) {
+                logAction('TALLER', 'CAMBIO_ESTADO_OS', "Orden #{$ordenId} → {$estado}");
+                return $this->jsonResponse(['success' => true, 'mensaje' => 'Estado actualizado']);
+            }
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al actualizar'], 500);
+        } catch (Exception $e) {
+            return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
+        }
+    }
+
+    // =========================================================================
+    // IMPRIMIR ORDEN (con costos y sin costos)
+    // =========================================================================
+
+    public function imprimir($id) {
+        $orden = $this->ordenModel->obtenerDetalleParaFacturacion($id);
+        if (!$orden) {
+            die("La orden de servicio #$id no existe.");
+        }
+        $orden->fecha_entrada = $orden->fecha_ingreso;
+        $orden->observaciones_entrada = $orden->diagnostico_entrada;
+        $orden->checklist = $this->ordenModel->obtenerChecklist($id);
+        $orden->servicios = $this->ordenModel->obtenerServicios($id);
+        $orden->items = $orden->repuestos;
+
+        $empresa = $this->empresaModel->obtenerConfiguracion();
+
+        $pdfService = new PdfService();
+        $pdfService->generarDocumento('orden', [
+            'titulo_pestaña' => 'Orden de Servicio',
+            'orden' => $orden,
+            'empresa' => $empresa,
+        ], 'Orden_Servicio_' . $id . '.pdf');
+        exit;
+    }
+
+    public function imprimirSinCostos($id) {
+        $orden = $this->ordenModel->obtenerDetalleParaFacturacion($id);
+        if (!$orden) {
+            die("La orden de servicio #$id no existe.");
+        }
+        $orden->fecha_entrada = $orden->fecha_ingreso;
+        $orden->observaciones_entrada = $orden->diagnostico_entrada;
+        $orden->checklist = $this->ordenModel->obtenerChecklist($id);
+        $orden->servicios = $this->ordenModel->obtenerServicios($id);
+        $orden->items = $orden->repuestos;
+
+        $empresa = $this->empresaModel->obtenerConfiguracion();
+
+        $pdfService = new PdfService();
+        $pdfService->generarDocumento('orden_sin_costos', [
+            'titulo_pestaña' => 'Orden de Servicio (Sin Costos)',
+            'orden' => $orden,
+            'empresa' => $empresa,
+        ], 'Orden_Servicio_SinCostos_' . $id . '.pdf');
+        exit;
+    }
+
+    public function editar($id = null) {
+        if (!$id) {
+            $id = $_GET['id'] ?? null;
+        }
+        if (!$id) {
+            redirect('orden');
+            return;
+        }
+        $orden = $this->ordenModel->obtenerDetalleParaFacturacion($id);
+        if (!$orden) {
+            redirect('orden');
+            return;
+        }
+        $reportModel = $this->model('Reportes');
+        $data = [
+            'titulo' => 'Editar Orden #' . $id,
+            'orden' => $orden,
+            'staff' => $reportModel->obtenerStaffSimple(),
+            'user_role' => $_SESSION['user_role'],
+            'user_staff_id' => $_SESSION['user_staff_id'] ?? null
+        ];
+        $this->view('taller/editar_orden', $data);
+    }
+
+    public function guardarEdicion() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        try {
+            $input = json_decode(file_get_contents('php://input'), true);
+            if (!$input) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos inválidos'], 400);
+            }
+            $ordenId = (int)($input['orden_id'] ?? 0);
+            if (!$ordenId) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de orden requerido'], 400);
+            }
+            $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
+            if (!$orden) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no encontrada'], 404);
+            }
+            if (in_array($orden->estado, ['ENTREGADO', 'CANCELADO'], true)) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'No se puede editar una orden finalizada'], 400);
+            }
+            if ($this->ordenModel->tieneFacturaProcesada($ordenId)) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'No se puede editar: la orden ya tiene factura procesada'], 400);
+            }
+            $fechaEntrega = trim((string)($input['fecha_entrega'] ?? ''));
+            if ($fechaEntrega !== '') {
+                $fechaEntrega = str_replace('T', ' ', $fechaEntrega);
+                if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $fechaEntrega)) {
+                    $fechaEntrega .= ':00';
+                }
+                $dt = \DateTime::createFromFormat('Y-m-d H:i:s', $fechaEntrega);
+                if (!$dt) {
+                    throw new Exception('Formato de fecha de entrega inválido');
+                }
+                $fechaEntrega = $dt->format('Y-m-d H:i:s');
+            } else {
+                $fechaEntrega = null;
+            }
+            $estadoAnterior = $orden->estado_aprobacion;
+            $this->db->beginTransaction();
+            $this->db->query("UPDATE table_ordenes_servicio SET 
+                                mecanico_id = :mid, kilometraje = :km, nivel_combustible = :comb,
+                                diagnostico_entrada = :diag, observaciones = :obs, fecha_entrega_estimada = :fentrega,
+                                es_ajustable = :ajustable,
+                                estado_aprobacion = 'PENDIENTE', aprobado_por_cliente = NULL,
+                                fecha_aprobacion_cliente = NULL, comentario_aprobacion = NULL,
+                                cotizacion_adicional_activa_id = NULL
+                              WHERE id = :id");
+            $this->db->bind(':mid', !empty($input['mecanico_id']) ? $input['mecanico_id'] : null);
+            $this->db->bind(':km', $input['kilometraje'] ?? $orden->kilometraje);
+            $this->db->bind(':comb', mb_strtoupper($input['nivel_combustible'] ?? $orden->nivel_combustible, 'UTF-8'));
+            $this->db->bind(':diag', mb_strtoupper($input['observaciones_entrada'] ?? $orden->diagnostico_entrada ?? '', 'UTF-8'));
+            $this->db->bind(':obs', mb_strtoupper($input['observaciones'] ?? $orden->observaciones ?? '', 'UTF-8'));
+            $this->db->bind(':fentrega', $fechaEntrega);
+            $this->db->bind(':ajustable', isset($input['es_ajustable']) ? (int)$input['es_ajustable'] : (int)$orden->es_ajustable);
+            $this->db->bind(':id', $ordenId);
+            $this->db->execute();
+            if (!empty($input['marca']) || !empty($input['modelo'])) {
+                $this->db->query("UPDATE table_vehiculos SET marca = COALESCE(:marca, marca), modelo = COALESCE(:modelo, modelo), anio = COALESCE(:anio, anio), color = COALESCE(:color, color) WHERE placa = :placa");
+                $this->db->bind(':marca', !empty($input['marca']) ? mb_strtoupper($input['marca'], 'UTF-8') : null);
+                $this->db->bind(':modelo', !empty($input['modelo']) ? mb_strtoupper($input['modelo'], 'UTF-8') : null);
+                $this->db->bind(':anio', !empty($input['anio']) ? (int)$input['anio'] : null);
+                $this->db->bind(':color', !empty($input['color']) ? mb_strtoupper($input['color'], 'UTF-8') : null);
+                $this->db->bind(':placa', $orden->placa);
+                $this->db->execute();
+            }
+            if (isset($input['checklist']) && is_array($input['checklist'])) {
+                $this->db->query("DELETE FROM table_orden_checklist WHERE orden_id = :oid");
+                $this->db->bind(':oid', $ordenId);
+                $this->db->execute();
+                $this->ordenModel->guardarChecklist($ordenId, $input['checklist']);
+            }
+            if (isset($input['servicios']) && is_array($input['servicios'])) {
+                $this->ordenModel->guardarServicios($ordenId, $input['servicios']);
+            }
+            if (isset($input['items']) && is_array($input['items'])) {
+                $this->ordenModel->guardarRepuestos($ordenId, $input['items']);
+            }
+            $this->ordenModel->quitarBorradorPendienteDeOrden($ordenId);
+            $this->db->commit();
+            $this->enviarSolicitudAprobacion($ordenId);
+            logAction('TALLER', 'EDIT_OS', "Orden #{$ordenId} editada y enviada a reaprobación");
+            return $this->jsonResponse([
+                'success' => true,
+                'mensaje' => 'Orden actualizada y enviada a reaprobación',
+                'orden_id' => $ordenId,
+                'requiere_aprobacion' => true
+            ]);
+        } catch (Exception $e) {
+            $this->db->rollBack();
+            error_log("Error guardarEdicion: " . $e->getMessage());
+            return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
+        }
+    }
+
+    // =========================================================================
     // MÉTODOS AUXILIARES PRIVADOS
     // =========================================================================
 
@@ -841,7 +1017,6 @@ class ControllerOrden extends Controller {
         $this->db->query("SELECT placa FROM table_vehiculos WHERE placa = :placa");
         $this->db->bind(':placa', mb_strtoupper($data['placa'], 'UTF-8'));
         $existe = $this->db->single();
-
         if (!$existe) {
             $this->db->query("INSERT INTO table_vehiculos (placa, cliente_id, marca, modelo, anio, color) 
                               VALUES (:placa, :cid, :marca, :modelo, :anio, :color)");
@@ -853,7 +1028,6 @@ class ControllerOrden extends Controller {
             $this->db->bind(':color', mb_strtoupper($data['color'] ?? '', 'UTF-8'));
             $this->db->execute();
         } else {
-            // Actualizar cliente_id si es diferente
             $this->db->query("UPDATE table_vehiculos SET cliente_id = :cid WHERE placa = :placa");
             $this->db->bind(':cid', $data['cliente_id']);
             $this->db->bind(':placa', mb_strtoupper($data['placa'], 'UTF-8'));
@@ -865,25 +1039,21 @@ class ControllerOrden extends Controller {
         $totalRepuestos = 0;
         $totalManoObra = 0;
         $ivaGeneral = 0;
-
         foreach ($items as $item) {
             $cantidad = (int)($item['cantidad'] ?? 1);
             $precio = (float)($item['precio_unitario'] ?? 0);
             $ivaPct = (float)($item['iva_porcentaje'] ?? 0);
             $tipo = $item['tipo_item'] ?? 'REPUESTO';
-
             $subtotal = $precio * $cantidad;
             $iva = $subtotal * ($ivaPct / 100);
             $total = $subtotal + $iva;
             $ivaGeneral += $iva;
-
             if ($tipo === 'REPUESTO') {
                 $totalRepuestos += $total;
             } else {
                 $totalManoObra += $total;
             }
         }
-
         return [
             'total_repuestos' => $totalRepuestos,
             'total_mano_obra' => $totalManoObra,
@@ -893,12 +1063,9 @@ class ControllerOrden extends Controller {
     }
 
     private function manejarPresupuestoAnexado($ordenId, $presupuestoId, $items) {
-        // Marcar presupuesto como anexado
         $this->db->query("UPDATE table_presupuestos SET estado = 'ANEXADO' WHERE id = :pid");
         $this->db->bind(':pid', $presupuestoId);
         $this->db->execute();
-
-        // Liberar reservas de stock del presupuesto
         $this->db->query("UPDATE table_presupuestos_reservas 
                           SET estado = 'FACTURADA', cantidad_liberada = cantidad_reservada, 
                               fecha_liberacion = NOW(), usuario_liberacion_id = :uid
@@ -911,8 +1078,6 @@ class ControllerOrden extends Controller {
     private function anexarCotizacionAOrden($cotizacionId) {
         $cotizacion = $this->ordenModel->obtenerCotizacionAdicional($cotizacionId);
         if (!$cotizacion || !$cotizacion->items) return;
-
-        // Convertir items de cotización a items de orden
         $itemsOrden = [];
         foreach ($cotizacion->items as $item) {
             $itemsOrden[] = [
@@ -928,14 +1093,13 @@ class ControllerOrden extends Controller {
                 'notas' => $item->notas . ' (Cotización: ' . $cotizacion->numero_cotizacion . ')'
             ];
         }
-
         if (!empty($itemsOrden)) {
             $this->ordenModel->guardarRepuestos($cotizacion->orden_id, $itemsOrden, false);
         }
     }
 
     // =========================================================================
-    // EMAILS
+    // EMAILS (con EmailService real)
     // =========================================================================
 
     private function enviarSolicitudAprobacion($ordenId) {
@@ -943,16 +1107,12 @@ class ControllerOrden extends Controller {
         if (!$orden || !$orden->cliente_email) return;
 
         $empresa = $this->empresaModel->obtenerConfiguracion();
-        
-        // Generar token de aprobación (simplificado - en producción usar tabla segura)
-        $tokenAprobar = base64_encode("aprobar:{$ordenId}:".time());
-        $tokenRechazar = base64_encode("rechazar:{$ordenId}:".time());
-        
+        $tokenAprobar = $this->generarTokenAprobacion('aprobar', $ordenId);
+        $tokenRechazar = $this->generarTokenAprobacion('rechazar', $ordenId);
         $urlBase = URLROOT . "/orden/aprobar-cliente";
         $urlAprobar = "{$urlBase}?token={$tokenAprobar}&accion=aprobar";
         $urlRechazar = "{$urlBase}?token={$tokenRechazar}&accion=rechazar";
 
-        // Construir HTML de items
         $itemsHtml = '';
         foreach ($orden->repuestos as $rep) {
             $tipoLabel = $rep->tipo_item === 'REPUESTO' ? '🔧 Repuesto' : '👨‍🔧 Mano de Obra';
@@ -988,9 +1148,8 @@ class ControllerOrden extends Controller {
             'empresa_direccion' => $empresa->direccion ?? ''
         ];
 
-        $this->enviarEmailDesdePlantilla('ORDEN_SERVICIO_APROBACION', $orden->cliente_email, $orden->cliente_nombre, $variables, $ordenId, 'ORDEN');
-        
-        // Actualizar estado
+        $this->enviarEmailConPlantilla('ORDEN_SERVICIO_APROBACION', $orden->cliente_email, $orden->cliente_nombre, $variables, $ordenId);
+
         $this->ordenModel->actualizarEstadoAprobacion($ordenId, 'ENVIADA');
         $this->ordenModel->registrarLogAprobacion($ordenId, 'SOLICITUD_ENVIADA', 'PENDIENTE', 'ENVIADA', 'SISTEMA', null, 'Solicitud de aprobación enviada por email al cliente');
     }
@@ -998,10 +1157,8 @@ class ControllerOrden extends Controller {
     private function enviarConfirmacionAprobacion($ordenId, $aprobado) {
         $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
         if (!$orden || !$orden->cliente_email) return;
-
         $empresa = $this->empresaModel->obtenerConfiguracion();
         $idFormateado = 'OS-' . str_pad($ordenId, 6, '0', STR_PAD_LEFT);
-
         $variables = [
             'orden_id' => $ordenId,
             'id_formateado' => $idFormateado,
@@ -1012,23 +1169,19 @@ class ControllerOrden extends Controller {
             'empresa_nombre' => $empresa->name ?? 'MultiServicio',
             'empresa_telefono' => $empresa->telefono ?? ''
         ];
-
-        $this->enviarEmailDesdePlantilla('ORDEN_SERVICIO_APROBACION', $orden->cliente_email, $orden->cliente_nombre, $variables, $ordenId, 'ORDEN');
+        $this->enviarEmailConPlantilla('ORDEN_SERVICIO_APROBACION', $orden->cliente_email, $orden->cliente_nombre, $variables, $ordenId);
     }
 
     private function enviarEmailCotizacionAdicional($cotizacionId) {
         $cotizacion = $this->ordenModel->obtenerCotizacionAdicional($cotizacionId);
         if (!$cotizacion || !$cotizacion->cliente_email) return;
-
         $empresa = $this->empresaModel->obtenerConfiguracion();
         $orden = $this->ordenModel->obtenerDetalleParaFacturacion($cotizacion->orden_id);
-        
-        $tokenAprobar = base64_encode("aprobar_ca:{$cotizacionId}:".time());
-        $tokenRechazar = base64_encode("rechazar_ca:{$cotizacionId}:".time());
+        $tokenAprobar = $this->generarTokenCotizacion('aprobar', $cotizacionId);
+        $tokenRechazar = $this->generarTokenCotizacion('rechazar', $cotizacionId);
         $urlBase = URLROOT . "/orden/aprobar-cotizacion";
         $urlAprobar = "{$urlBase}?token={$tokenAprobar}&accion=aprobar";
         $urlRechazar = "{$urlBase}?token={$tokenRechazar}&accion=rechazar";
-
         $itemsHtml = '';
         foreach ($cotizacion->items as $item) {
             $tipoLabel = $item->tipo_item === 'REPUESTO' ? '🔧 Repuesto' : '👨‍🔧 Mano de Obra';
@@ -1040,9 +1193,7 @@ class ControllerOrden extends Controller {
                 <td style='padding: 10px; border-bottom: 1px solid #dee2e6; text-align: right;'>$" . number_format($item->total, 2) . "</td>
             </tr>";
         }
-
         $idFormateado = 'OS-' . str_pad($cotizacion->orden_id, 6, '0', STR_PAD_LEFT);
-
         $variables = [
             'orden_id' => $cotizacion->orden_id,
             'id_formateado' => $idFormateado,
@@ -1062,19 +1213,15 @@ class ControllerOrden extends Controller {
             'empresa_telefono' => $empresa->telefono ?? '',
             'empresa_direccion' => $empresa->direccion ?? ''
         ];
-
-        $this->enviarEmailDesdePlantilla('COTIZACION_ADICIONAL', $cotizacion->cliente_email, $cotizacion->cliente_nombre, $variables, $cotizacion->orden_id, 'ORDEN');
-        
+        $this->enviarEmailConPlantilla('COTIZACION_ADICIONAL', $cotizacion->cliente_email, $cotizacion->cliente_nombre, $variables, $cotizacion->orden_id);
         $this->ordenModel->registrarLogAprobacion($cotizacion->orden_id, 'COTIZACION_ENVIADA', 'BORRADOR', 'ENVIADA', 'SISTEMA', null, "Cotización adicional {$cotizacion->numero_cotizacion} enviada por email");
     }
 
     private function enviarConfirmacionCotizacionAdicional($cotizacionId, $aprobado) {
         $cotizacion = $this->ordenModel->obtenerCotizacionAdicional($cotizacionId);
         if (!$cotizacion || !$cotizacion->cliente_email) return;
-
         $empresa = $this->empresaModel->obtenerConfiguracion();
         $idFormateado = 'OS-' . str_pad($cotizacion->orden_id, 6, '0', STR_PAD_LEFT);
-
         $variables = [
             'orden_id' => $cotizacion->orden_id,
             'id_formateado' => $idFormateado,
@@ -1087,17 +1234,14 @@ class ControllerOrden extends Controller {
             'empresa_nombre' => $empresa->name ?? 'MultiServicio',
             'empresa_telefono' => $empresa->telefono ?? ''
         ];
-
-        $this->enviarEmailDesdePlantilla('COTIZACION_ADICIONAL', $cotizacion->cliente_email, $cotizacion->cliente_nombre, $variables, $cotizacion->orden_id, 'ORDEN');
+        $this->enviarEmailConPlantilla('COTIZACION_ADICIONAL', $cotizacion->cliente_email, $cotizacion->cliente_nombre, $variables, $cotizacion->orden_id);
     }
 
     private function enviarEmailOrdenCreada($ordenId) {
         $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
         if (!$orden || !$orden->cliente_email) return;
-
         $empresa = $this->empresaModel->obtenerConfiguracion();
         $idFormateado = 'OS-' . str_pad($ordenId, 6, '0', STR_PAD_LEFT);
-
         $itemsHtml = '';
         foreach ($orden->repuestos as $rep) {
             $itemsHtml .= "<tr>
@@ -1107,7 +1251,6 @@ class ControllerOrden extends Controller {
                 <td style='padding: 10px; border-bottom: 1px solid #dee2e6; text-align: right;'>$" . number_format($rep->total, 2) . "</td>
             </tr>";
         }
-
         $variables = [
             'orden_id' => $ordenId,
             'id_formateado' => $idFormateado,
@@ -1126,35 +1269,33 @@ class ControllerOrden extends Controller {
             'empresa_telefono' => $empresa->telefono ?? '',
             'empresa_direccion' => $empresa->direccion ?? ''
         ];
-
-        $this->enviarEmailDesdePlantilla('ORDEN_SERVICIO', $orden->cliente_email, $orden->cliente_nombre, $variables, $ordenId, 'ORDEN');
+        $this->enviarEmailConPlantilla('ORDEN_SERVICIO', $orden->cliente_email, $orden->cliente_nombre, $variables, $ordenId);
     }
 
-    private function enviarEmailDesdePlantilla($tipo, $destEmail, $destNombre, $variables, $refId, $refTipo) {
+    private function enviarEmailConPlantilla($tipo, $destEmail, $destNombre, $variables, $refId) {
         try {
+            if (!class_exists('\App\Services\EmailService')) {
+                return false;
+            }
+            $emailService = new \App\Services\EmailService();
             $plantillas = $this->emailModel->obtenerPlantillas($tipo, true);
-            if (empty($plantillas)) return false;
-
+            if (empty($plantillas)) {
+                return false;
+            }
             $plantilla = $plantillas[0];
-            
             $asunto = $this->reemplazarVariables($plantilla->asunto, $variables);
             $cuerpoHtml = $this->reemplazarVariables($plantilla->cuerpo_html, $variables);
-
-            $this->emailModel->registrar([
+            return $emailService->enviarEmailGenerico([
+                'to' => $destEmail,
+                'to_name' => $destNombre,
+                'subject' => $asunto,
+                'body_html' => $cuerpoHtml,
                 'tipo' => $tipo,
-                'destinatario_email' => $destEmail,
-                'destinatario_nombre' => $destNombre,
-                'asunto' => $asunto,
-                'cuerpo_html' => $cuerpoHtml,
-                'referencia_tipo' => $refTipo,
-                'referencia_id' => $refId,
-                'estado' => 'PENDIENTE',
-                'usuario_id' => $_SESSION['user_id'] ?? null
-            ]);
-
-            return true;
+                'referencia_tipo' => 'ORDEN',
+                'referencia_id' => $refId
+            ])['success'] ?? false;
         } catch (Exception $e) {
-            error_log("Error enviando email: " . $e->getMessage());
+            error_log("Error enviando email con plantilla: " . $e->getMessage());
             return false;
         }
     }
@@ -1166,22 +1307,45 @@ class ControllerOrden extends Controller {
         return $texto;
     }
 
+    private function generarTokenAprobacion($accion, $ordenId) {
+        $timestamp = time();
+        $payload = "{$accion}:{$ordenId}:{$timestamp}";
+        $firma = hash_hmac('sha256', $payload, SECRET_KEY);
+        return base64_encode($payload . ':' . $firma);
+    }
+
     private function validarTokenAprobacion($token) {
-        // Implementación simplificada - en producción usar tabla de tokens con expiración
         $decoded = @base64_decode($token, true);
         if (!$decoded) return false;
-        
         $parts = explode(':', $decoded);
-        if (count($parts) !== 3) return false;
-        
-        [$accion, $ordenId, $timestamp] = $parts;
-        $ordenId = (int)$ordenId;
-        
-        // Verificar expiración (7 días)
+        if (count($parts) !== 4) return false;
+        [$accion, $ordenId, $timestamp, $firma] = $parts;
+        $payload = "{$accion}:{$ordenId}:{$timestamp}";
+        $firmaEsperada = hash_hmac('sha256', $payload, SECRET_KEY);
+        if (!hash_equals($firmaEsperada, $firma)) return false;
         if (time() - (int)$timestamp > 7 * 24 * 3600) return false;
-        
-        // Verificar que la orden existe
-        $orden = $this->ordenModel->obtenerDetalleOrden($ordenId);
-        return $orden ? $ordenId : false;
+        $orden = $this->ordenModel->obtenerDetalleOrden((int)$ordenId);
+        return $orden ? (int)$ordenId : false;
+    }
+
+    private function generarTokenCotizacion($accion, $cotizacionId) {
+        $timestamp = time();
+        $payload = "ca_{$accion}:{$cotizacionId}:{$timestamp}";
+        $firma = hash_hmac('sha256', $payload, SECRET_KEY);
+        return base64_encode($payload . ':' . $firma);
+    }
+
+    private function validarTokenCotizacion($token) {
+        $decoded = @base64_decode($token, true);
+        if (!$decoded) return false;
+        $parts = explode(':', $decoded);
+        if (count($parts) !== 4) return false;
+        [$accion, $cotizacionId, $timestamp, $firma] = $parts;
+        $payload = "{$accion}:{$cotizacionId}:{$timestamp}";
+        $firmaEsperada = hash_hmac('sha256', $payload, SECRET_KEY);
+        if (!hash_equals($firmaEsperada, $firma)) return false;
+        if (time() - (int)$timestamp > 7 * 24 * 3600) return false;
+        $cotizacion = $this->ordenModel->obtenerCotizacionAdicional((int)$cotizacionId);
+        return $cotizacion ? (int)$cotizacionId : false;
     }
 }

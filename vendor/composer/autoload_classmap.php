@@ -6,8 +6,11 @@ $vendorDir = dirname(__DIR__);
 $baseDir = dirname($vendorDir);
 
 return array(
+    'App\\Controllers\\ControllerLicencia' => $baseDir . '/app/Controllers/ControllerLicencia.php',
     'App\\Services\\EmailService' => $baseDir . '/app/Services/EmailService.php',
+    'App\\Services\\LicenseService' => $baseDir . '/app/Services/LicenseService.php',
     'App\\Services\\WhatsAppService' => $baseDir . '/app/Services/WhatsAppService.php',
+    'App\\Services\\WorkerHeartbeat' => $baseDir . '/app/Services/WorkerHeartbeat.php',
     'Attribute' => $vendorDir . '/symfony/polyfill-php80/Resources/stubs/Attribute.php',
     'Composer\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',
     'Dompdf\\Adapter\\CPDF' => $vendorDir . '/dompdf/dompdf/src/Adapter/CPDF.php',

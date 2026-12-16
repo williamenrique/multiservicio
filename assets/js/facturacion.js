@@ -16,6 +16,12 @@
  *   • Los items se envían al backend con `condicion_item` para que se
  *     persista en `table_facturas_detalle`.
  * 
+ * v3.11 (2026-12-15) — PRECARGA DE REPUESTOS DE ORDEN DE SERVICIO:
+ *   • Al abrir facturación con ?orden_id=X, se cargan automáticamente
+ *     los repuestos y mano de obra de la orden (table_orden_repuestos).
+ *   • Fix: no duplicar items al recargar la página (si el borrador ya
+ *     tiene items cargados desde el servidor, no se vuelven a agregar).
+ * 
  * DEPENDENCIAS: polling.js, utils.js, DataTableRefactor.js, app.js.
  */
 document.addEventListener('DOMContentLoaded', () => {
@@ -1945,10 +1951,51 @@ const clearInputs = () => {
                 if (res.success && res.data) {
                     activeInvoiceId = 'FAC-' + String(res.data.id).padStart(3, '0');
                     await loadInvoicesFromServer();
+                    await cargarRepuestosDeOrden(ordenId);
                 }
             } catch (e) {
                 console.error("Error al cargar la orden inicial:", e);
             }
+        }
+    }
+
+    /**
+     * v3.11: Carga los repuestos y mano de obra de la orden de servicio
+     * al carrito de la factura.
+     * 
+     * FIX: si el borrador ya tiene items (cargados por loadInvoicesFromServer),
+     * NO se vuelven a agregar (evita duplicación al recargar la página).
+     */
+    async function cargarRepuestosDeOrden(ordenId) {
+        try {
+            const resp = await fetch(`${URLROOT}/facturacion/obtenerRepuestosOrden/${ordenId}`);
+            if (!resp.ok) return;
+            const res = await resp.json();
+            if (!res.success || !res.data || res.data.length === 0) return;
+
+            const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
+            if (!activeInvoice) return;
+
+            // ✅ FIX: Si el borrador ya tiene items, NO duplicar.
+            if (activeInvoice.items.length > 0) return;
+
+            res.data.forEach(item => {
+                activeInvoice.items.push({
+                    id: item.producto_id,
+                    proveedor_id: item.proveedor_id,
+                    proveedor_nombre: item.proveedor_nombre,
+                    nombre: item.descripcion,
+                    precio: parseFloat(item.precio_unitario),
+                    costo_promedio: parseFloat(item.costo_unitario || 0),
+                    cantidad: parseInt(item.cantidad),
+                    tipo: item.tipo_item === 'REPUESTO' ? 'PRODUCTO' : 'SERVICIO',
+                    condicion_item: item.condicion_item || 'NUEVO'
+                });
+            });
+            renderInvoice();
+            await syncActiveInvoice(true);
+        } catch (e) {
+            console.error('Error cargando repuestos de la orden:', e);
         }
     }
 

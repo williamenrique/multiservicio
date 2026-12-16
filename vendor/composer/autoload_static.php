@@ -200,8 +200,11 @@ class ComposerStaticInite2f3b3d32f4325cf3ad9f672e2bc193e
     );
 
     public static $classMap = array (
+        'App\\Controllers\\ControllerLicencia' => __DIR__ . '/../..' . '/app/Controllers/ControllerLicencia.php',
         'App\\Services\\EmailService' => __DIR__ . '/../..' . '/app/Services/EmailService.php',
+        'App\\Services\\LicenseService' => __DIR__ . '/../..' . '/app/Services/LicenseService.php',
         'App\\Services\\WhatsAppService' => __DIR__ . '/../..' . '/app/Services/WhatsAppService.php',
+        'App\\Services\\WorkerHeartbeat' => __DIR__ . '/../..' . '/app/Services/WorkerHeartbeat.php',
         'Attribute' => __DIR__ . '/..' . '/symfony/polyfill-php80/Resources/stubs/Attribute.php',
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
         'Dompdf\\Adapter\\CPDF' => __DIR__ . '/..' . '/dompdf/dompdf/src/Adapter/CPDF.php',

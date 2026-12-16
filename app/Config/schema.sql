@@ -1068,5 +1068,9 @@ WHERE vd.producto_id IS NOT NULL
 -- ============================================================================
 -- Actualizar version del esquema
 UPDATE `table_system_flags` SET `valor` = '4.0' WHERE `clave` = 'schema_version';
+-- v4.1: asegurar columnas de trazabilidad
+ALTER TABLE `table_ordenes_servicio` ADD COLUMN IF NOT EXISTS `factura_id` int(11) DEFAULT NULL COMMENT 'Factura generada al aprobar y facturar';
+ALTER TABLE `table_ordenes_servicio` ADD COLUMN IF NOT EXISTS `fecha_facturacion` datetime DEFAULT NULL;
+ALTER TABLE `table_ordenes_servicio` ADD KEY IF NOT EXISTS `idx_orden_factura` (`factura_id`);
 
 SET FOREIGN_KEY_CHECKS = 1;

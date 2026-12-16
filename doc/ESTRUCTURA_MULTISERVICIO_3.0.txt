@@ -1,19 +1,20 @@
 ============================================
 ESTRUCTURA DE ARCHIVOS (RAÍZ DEL SISTEMA)
 ============================================
-Fecha: 2026-12-10 13:06:49
+Fecha: 2026-12-16 14:15:16
 Raíz: C:\xampp\htdocs\multiservicio
-Total Items: 284
-Directorios: 64
-Archivos: 220
-Tamaño Total: 8.8 MB
+Total Items: 301
+Directorios: 66
+Archivos: 235
+Tamaño Total: 11.2 MB
 ============================================
 
 📁 app
   📁 Config
     📄 config.php (5.2 KB)
-    📄 routes.php (9.7 KB)
-    📄 schema.sql (39.7 KB)
+    📄 license_public.pem (460 B)
+    📄 routes.php (13.3 KB)
+    📄 schema.sql (55.1 KB)
   📁 Controllers
     📄 ControllerAudit.php (1.7 KB)
     📄 ControllerAuth.php (11.7 KB)
@@ -26,23 +27,25 @@ Tamaño Total: 8.8 MB
     📄 ControllerEmail.php (21.5 KB)
     📄 ControllerEmpresa.php (5 KB)
     📄 ControllerErrores.php (654 B)
-    📄 ControllerFacturacion.php (36.8 KB)
+    📄 ControllerFacturacion.php (39.9 KB)
     📄 ControllerFacturas.php (3.1 KB)
     📄 ControllerGarantia.php (9.5 KB)
     📄 ControllerGastos.php (1.8 KB)
     📄 ControllerHistorial.php (1.8 KB)
     📄 ControllerHistorial_vehiculos.php (4.3 KB)
     📄 ControllerInventario.php (23.9 KB)
-    📄 ControllerMantenimiento.php (122.1 KB)
+    📄 ControllerLicencia.php (3.2 KB)
+    📄 ControllerMantenimiento.php (129.1 KB)
+    📄 ControllerOrden.php (65.2 KB)
     📄 ControllerPerfil.php (4.9 KB)
     📄 ControllerPersonal.php (10.6 KB)
     📄 ControllerPresupuesto.php (34.6 KB)
     📄 ControllerProveedores.php (10.2 KB)
     📄 ControllerRecuperar.php (457 B)
-    📄 ControllerReportes.php (12 KB)
+    📄 ControllerReportes.php (13.6 KB)
     📄 ControllerSearch.php (5 KB)
     📄 ControllerSetup.php (20.6 KB)
-    📄 ControllerTaller.php (36.8 KB)
+    📄 ControllerTaller.php (37.7 KB)
     📄 ControllerVenta.php (4 KB)
   📁 Core
     📄 App.php (5.2 KB)
@@ -60,6 +63,8 @@ Tamaño Total: 8.8 MB
     📄 SetupHelper.php (2.5 KB)
   📁 Middleware
     📄 AuthGuard.php (6.8 KB)
+    📄 deepseek_php_20261210_67d84e.php (2.8 KB)
+    📄 LicenseGuard.php (3.2 KB)
     📄 MaintenanceGuard.php (10.5 KB)
     📄 RoleGuard.php (4.1 KB)
   📁 Models
@@ -71,29 +76,30 @@ Tamaño Total: 8.8 MB
     📄 ModelDevoluciones.php (17.5 KB)
     📄 ModelEmail.php (10.3 KB)
     📄 ModelEmpresa.php (3.3 KB)
-    📄 ModelFacturacion.php (56.1 KB)
+    📄 ModelFacturacion.php (58.3 KB)
     📄 ModelFacturas.php (12.3 KB)
     📄 ModelGarantia.php (38.5 KB)
     📄 ModelGasto.php (3.7 KB)
     📄 ModelHistorial.php (5.1 KB)
     📄 ModelHistorialVehiculos.php (24.4 KB)
     📄 ModelInventario.php (37.2 KB)
-    📄 ModelOrden.php (26.6 KB)
+    📄 ModelOrden.php (48.1 KB)
     📄 ModelPerfil.php (2.1 KB)
     📄 Modelpersonal.php (10.6 KB)
-    📄 ModelPresupuesto.php (66.5 KB)
+    📄 ModelPresupuesto.php (69.5 KB)
     📄 ModelProveedor.php (28.5 KB)
-    📄 ModelReportes.php (28.7 KB)
+    📄 ModelReportes.php (31.6 KB)
     📄 ModelUsuario.php (6.3 KB)
     📄 ModelVehiculo.php (3.1 KB)
   📁 Scripts
     📄 notificar_proveedores.php (6.9 KB)
     📄 test_whatsapp.php (3.1 KB)
   📁 Services
-    📄 BillingService.php (12 KB)
+    📄 BillingService.php (14.4 KB)
     📄 CalculadoraFinaciera.php (2 B)
     📄 CompraService.php (2.2 KB)
     📄 EmailService.php (26.4 KB)
+    📄 LicenseService.php (2.1 KB)
     📄 PdfService.php (5 KB)
     📄 WhatsAppService.php (9.1 KB)
     📄 WorkerHeartbeat.php (3.8 KB)
@@ -140,10 +146,10 @@ Tamaño Total: 8.8 MB
     📁 errors
       📄 mantenimiento.php (14.2 KB)
     📁 facturacion
-      📄 index.php (19.9 KB)
+      📄 index.php (20.4 KB)
     📁 facturas
       📄 index.php (6.4 KB)
-      📄 ver.php (33.4 KB)
+      📄 ver.php (33.5 KB)
     📁 garantia
       📄 index.php (64.5 KB)
     📁 gastos
@@ -156,8 +162,10 @@ Tamaño Total: 8.8 MB
     📁 inventario
       📄 index.php (19.5 KB)
       📄 kardex.php (11.5 KB)
+    📁 licencia
+      📄 certificado.php (5.5 KB)
     📁 mantenimiento
-      📄 index.php (176.8 KB)
+      📄 index.php (107.8 KB)
     📁 pdf
       📁 inc
         📄 footer.php (413 B)
@@ -170,11 +178,13 @@ Tamaño Total: 8.8 MB
         📄 kardex_individual.php (6.6 KB)
         📄 kardex_reporte.php (6.2 KB)
         📄 orden.php (15.8 KB)
+        📄 orden_sin_costos.php (8.1 KB)
         📄 presupuesto.php (17.5 KB)
         📄 recibo_abono.php (7.7 KB)
         📄 recibo_pago.php (8.8 KB)
         📄 reporte_auditoria.php (6.3 KB)
         📄 reporte_cartera_proveedores.php (3.9 KB)
+        📄 reporte_ganancias_productos.php (11.9 KB)
         📄 reporte_gastos.php (6.4 KB)
         📄 reporte_mostrador.php (2.4 KB)
         📄 reporte_proveedor_individual.php (14.4 KB)
@@ -198,20 +208,24 @@ Tamaño Total: 8.8 MB
     📁 recuperar
       📄 index.php (853 B)
     📁 reportes
-      📄 index.php (31.9 KB)
+      📄 index.php (39.4 KB)
     📁 setup
       📄 index.php (27 KB)
     📁 taller
+      📄 aprobacion_exitosa.php (1.9 KB)
+      📄 aprobacion_invalida.php (1.1 KB)
+      📄 aprobacion_rechazada.php (1.7 KB)
       📄 cerradas.php (26.2 KB)
+      📄 detalle_orden.php (63.8 KB)
+      📄 editar_orden.php (56.6 KB)
       📄 historial.php (20 KB)
       📄 index.php (24.6 KB)
-      📄 nueva_orden.php (34.7 KB)
+      📄 nueva_orden.php (56.8 KB)
     📁 venta
-      📄 index.php (60.2 KB)
+      📄 index.php (60.9 KB)
 📁 assets
   📁 css
     📄 app-alert.css (7.6 KB)
-    📄 styles.min - copia.css (5.8 KB)
     📄 styles.min.css (9.8 KB)
     📄 styles_catalogo.css (14.8 KB)
     📄 stylesd.css (12.5 KB)
@@ -229,19 +243,22 @@ Tamaño Total: 8.8 MB
     📄 DataTableRefactor.js (8 KB)
     📄 detalle.js (3.4 KB)
     📄 empresa.js (1.8 KB)
-    📄 facturacion.js (85.8 KB)
+    📄 facturacion.js (93 KB)
     📄 facturas.js (14.7 KB)
     📄 form-validation.js (6.4 KB)
     📄 gastos.js (7.2 KB)
     📄 historial.js (11.3 KB)
     📄 inventario.js (34.7 KB)
-    📄 login.js (5.1 KB)
+    📄 license-warning.js (2.9 KB)
+    📄 login.js (5.3 KB)
     📄 perfil.js (2.2 KB)
     📄 personal.js (14.9 KB)
     📄 polling.js (4.6 KB)
     📄 proveedores.js (47.4 KB)
     📄 recuperar.js (0 B)
-    📄 reportes.js (115.2 KB)
+    📄 reportes.js (122 KB)
+    📄 taller_detalle_orden.js (188 B)
+    📄 taller_editar_orden.js (6.1 KB)
     📄 taller_nueva_orden.js (26.9 KB)
     📄 utils.js (12 KB)
   📁 sound
@@ -271,6 +288,10 @@ Tamaño Total: 8.8 MB
         📄 audit_2026-12-09__backup_20261209_164521_21409b70.log (1.2 MB)
       📄 audit_2026-12-08.log (332.1 KB)
       📄 audit_2026-12-09.log (124.2 KB)
+      📄 audit_2026-12-10.log (1.1 MB)
+      📄 audit_2026-12-11.log (569 KB)
+      📄 audit_2026-12-15.log (498.6 KB)
+      📄 audit_2026-12-16.log (54.3 KB)
       📄 monitor_history.json (3.4 KB)
     📁 perfiles
       📄 14607920_avatar_1796739358.png (64.6 KB)
@@ -278,18 +299,14 @@ Tamaño Total: 8.8 MB
     📁 tmp_pdf
 📁 doc
   📄 descripcion_interfaces_funcionalidad.txt (19.8 KB)
-  📄 ESTRUCTURA_MULTISERVICIO_3.0.txt (9.6 KB)
+  📄 ESTRUCTURA_MULTISERVICIO_3.0.txt (9.7 KB)
   📄 EVALUACION_SISTEMA.md (26.4 KB)
   📄 MANUAL_INSTALACION.txt (28.6 KB)
 📁 sql
-  📄 migration_config_sistema.sql (1.7 KB)
-  📄 migration_email_config.sql (997 B)
-  📄 migration_mantenimiento_bypass_sesion.sql (763 B)
-  📄 migration_mantenimiento_programado.sql (2.2 KB)
-  📄 migration_mantenimiento_v2.sql (1.5 KB)
-  📄 multiservicio_3.0_limipa.sql (37.6 KB)
+  📁 migrations
+    📄 migration_orden_servicio_completo_v2.sql (26.6 KB)
 📁 tailwind-build
   📄 input.css (566 B)
   📄 tailwind.config.js (604 B)
 📄 estructura.php (24.5 KB)
-📄 index.php (7 KB)
+📄 index.php (7.8 KB)

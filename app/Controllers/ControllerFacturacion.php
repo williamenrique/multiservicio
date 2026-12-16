@@ -25,18 +25,15 @@ class ControllerFacturacion extends Controller {
 
         if (isset($_GET['orden_id'])) {
             $ordenModel = $this->model('Orden');
-            $orden = $ordenModel->obtenerDetalleOrden($_GET['orden_id']);
+            $orden = $ordenModel->obtenerDetalleParaFacturacion($_GET['orden_id']);
             if ($orden) {
                 $orden->cliente_id = trim($orden->cliente_id ?? '');
-
                 $borrador = $this->facturaModel->obtenerBorradorPorOrden($_GET['orden_id']);
                 if ($borrador && !empty($borrador->observaciones)) {
                     $orden->observaciones_factura = $borrador->observaciones;
                 }
-
-                        // Cargar servicios de la orden para mostrar en la vista
-                        $orden->servicios_os = $ordenModel->obtenerServicios($_GET['orden_id']);
-
+                $orden->servicios_os = $ordenModel->obtenerServicios($_GET['orden_id']);
+                $orden->repuestos_os = $ordenModel->obtenerRepuestos($_GET['orden_id']);
                 $data['orden'] = $orden;
             }
         }
@@ -69,45 +66,45 @@ class ControllerFacturacion extends Controller {
         }
     }
 
-        public function obtenerServiciosOrden($ordenId) {
-            try {
-                $ordenModel = $this->model('Orden');
-                $servicios = $ordenModel->obtenerServicios($ordenId);
-                return $this->jsonResponse(['success' => true, 'data' => $servicios]);
-            } catch (\Throwable $e) {
-                return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
-            }
+    public function obtenerServiciosOrden($ordenId) {
+        try {
+            $ordenModel = $this->model('Orden');
+            $servicios = $ordenModel->obtenerServicios($ordenId);
+            return $this->jsonResponse(['success' => true, 'data' => $servicios]);
+        } catch (\Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
         }
+    }
 
-        public function actualizarEstadoServicio() {
-            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-                return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
-            }
-            try {
-                $input = json_decode(file_get_contents('php://input'), true);
-                $servicioId = $input['servicio_id'] ?? null;
-                $estado = $input['estado'] ?? null;
-            
-                if (!$servicioId || !$estado) {
-                    return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos incompletos'], 400);
-                }
-            
-                $estadosValidos = ['PENDIENTE', 'EN_PROCESO', 'COMPLETADO', 'CANCELADO'];
-                if (!in_array($estado, $estadosValidos)) {
-                    return $this->jsonResponse(['success' => false, 'mensaje' => 'Estado no válido'], 400);
-                }
-            
-                $ordenModel = $this->model('Orden');
-                $resultado = $ordenModel->actualizarEstadoServicio($servicioId, $estado);
-            
-                if ($resultado) {
-                    return $this->jsonResponse(['success' => true, 'mensaje' => 'Estado actualizado']);
-                }
-                return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al actualizar'], 500);
-            } catch (\Throwable $e) {
-                return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
-            }
+    public function actualizarEstadoServicio() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        try {
+            $input = json_decode(file_get_contents('php://input'), true);
+            $servicioId = $input['servicio_id'] ?? null;
+            $estado = $input['estado'] ?? null;
+
+            if (!$servicioId || !$estado) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos incompletos'], 400);
+            }
+
+            $estadosValidos = ['PENDIENTE', 'EN_PROCESO', 'COMPLETADO', 'CANCELADO'];
+            if (!in_array($estado, $estadosValidos)) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Estado no válido'], 400);
+            }
+
+            $ordenModel = $this->model('Orden');
+            $resultado = $ordenModel->actualizarEstadoServicio($servicioId, $estado);
+
+            if ($resultado) {
+                return $this->jsonResponse(['success' => true, 'mensaje' => 'Estado actualizado']);
+            }
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al actualizar'], 500);
+        } catch (\Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
+        }
+    }
 
     public function procesar() {
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
@@ -873,6 +870,16 @@ class ControllerFacturacion extends Controller {
                 'total' => 0,
                 'error' => $e->getMessage()
             ], 500);
+        }
+    }
+
+    public function obtenerRepuestosOrden($ordenId) {
+        try {
+            $ordenModel = $this->model('Orden');
+            $repuestos = $ordenModel->obtenerRepuestos($ordenId);
+            return $this->jsonResponse(['success' => true, 'data' => $repuestos]);
+        } catch (\Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
         }
     }
 }

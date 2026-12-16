@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>tailwind.min.css">
     <script src="https://unpkg.com/lucide@latest"></script>
     <link rel="stylesheet" href="<?php echo URL_CSS; ?>app-alert.css">
-    <link rel="stylesheet" href="<?php echo URL_CSS; ?>styles.css">
+    <!-- <link rel="stylesheet" href="<?php echo URL_CSS; ?>styles.css"> -->
     <style>
     .glass-login {
         background: rgba(15, 23, 42, 0.8);

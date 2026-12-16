@@ -31,7 +31,10 @@ if (typeof URLROOT === 'undefined') {
             <button onclick="solicitarAprobacion()" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center gap-2">
                 <i data-lucide="send" class="w-4 h-4"></i> Enviar Aprobación
             </button>
-            <?php elseif ($orden->estado_aprobacion === 'APROBADA'): ?>
+            <button onclick="marcarComoAprobada()" class="bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-emerald-700 transition flex items-center gap-2">
+                <i data-lucide="check-circle" class="w-4 h-4"></i> Marcar Aprobada
+            </button>
+            <?php elseif ($orden->estado_aprobacion === 'APROBADA' || $orden->estado_aprobacion === 'NO_REQUERIDA'): ?>
             <a href="<?php echo URLROOT; ?>/facturacion?orden_id=<?php echo $orden->id; ?>" class="bg-neon-green text-navy-blue px-4 py-2 rounded-lg font-bold hover:brightness-110 transition flex items-center gap-2">
                 <i data-lucide="file-plus" class="w-4 h-4"></i> Facturar
             </a>
@@ -42,6 +45,12 @@ if (typeof URLROOT === 'undefined') {
             <?php endif; ?>
             <button onclick="imprimirOrden()" class="bg-slate-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-slate-700 transition flex items-center gap-2">
                 <i data-lucide="printer" class="w-4 h-4"></i> Imprimir
+            </button>
+            <button onclick="imprimirOrdenSinCostos()" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-indigo-700 transition flex items-center gap-2">
+                <i data-lucide="printer" class="w-4 h-4"></i> Imprimir Sin Costos
+            </button>
+            <button onclick="verLogAprobaciones()" class="bg-purple-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-purple-700 transition flex items-center gap-2">
+                <i data-lucide="history" class="w-4 h-4"></i> Historial Aprob.
             </button>
         </div>
     </div>
@@ -477,11 +486,20 @@ if (typeof URLROOT === 'undefined') {
             <div class="glass-card p-6 rounded-xl">
                 <h3 class="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Acciones Rápidas</h3>
                 <div class="space-y-2">
+                    <?php if ($orden->estado !== 'ENTREGADO' && $orden->estado !== 'CANCELADO'): ?>
+                    <button onclick="abrirModalEditar()" class="w-full bg-yellow-600 text-white py-3 rounded-lg font-bold hover:bg-yellow-700 transition flex items-center justify-center gap-2">
+                        <i data-lucide="edit" class="w-5 h-5"></i> Editar Orden
+                    </button>
+                    <?php endif; ?>
+
                     <?php if ($orden->estado_aprobacion === 'PENDIENTE' || $orden->estado_aprobacion === 'ENVIADA'): ?>
                     <button onclick="solicitarAprobacion()" class="w-full bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 transition flex items-center justify-center gap-2">
                         <i data-lucide="send" class="w-5 h-5"></i> Enviar/Reenviar Solicitud de Aprobación
                     </button>
-                    <?php elseif ($orden->estado_aprobacion === 'APROBADA'): ?>
+                    <button onclick="marcarComoAprobada()" class="w-full bg-emerald-600 text-white py-3 rounded-lg font-bold hover:bg-emerald-700 transition flex items-center justify-center gap-2">
+                        <i data-lucide="check-circle" class="w-5 h-5"></i> Marcar como Aprobada (Comunicación con Cliente)
+                    </button>
+                    <?php elseif ($orden->estado_aprobacion === 'APROBADA' || $orden->estado_aprobacion === 'NO_REQUERIDA'): ?>
                     <a href="<?php echo URLROOT; ?>/facturacion?orden_id=<?php echo $orden->id; ?>" class="w-full bg-neon-green text-navy-blue py-3 rounded-lg font-bold hover:brightness-110 transition flex items-center justify-center gap-2 block text-center">
                         <i data-lucide="file-plus" class="w-5 h-5"></i> Generar Factura
                     </a>
@@ -499,6 +517,10 @@ if (typeof URLROOT === 'undefined') {
                     
                     <button onclick="imprimirOrden()" class="w-full bg-slate-600 text-white py-3 rounded-lg font-bold hover:bg-slate-700 transition flex items-center justify-center gap-2">
                         <i data-lucide="printer" class="w-5 h-5"></i> Imprimir Orden
+                    </button>
+
+                    <button onclick="imprimirOrdenSinCostos()" class="w-full bg-indigo-600 text-white py-3 rounded-lg font-bold hover:bg-indigo-700 transition flex items-center justify-center gap-2">
+                        <i data-lucide="printer" class="w-5 h-5"></i> Imprimir Sin Costos
                     </button>
                     
                     <button onclick="enviarEmailCliente()" class="w-full bg-green-600 text-white py-3 rounded-lg font-bold hover:bg-green-700 transition flex items-center justify-center gap-2">
@@ -643,8 +665,11 @@ window.caItemVisual = 0;
 
 // Funciones para modales
 function abrirModalEditar() {
-    // TODO: Implementar modal de edición
-    AppUtils.showToast('Función en desarrollo', 'info');
+    window.location.href = `${URLROOT}/orden/editar/${window.ordenId}`;
+}
+
+function imprimirOrdenSinCostos() {
+    window.open(`${URLROOT}/orden/imprimirSinCostos/${window.ordenId}`, '_blank');
 }
 
 function cerrarModalEstado() {
@@ -691,6 +716,21 @@ function solicitarAprobacion() {
     fetch(`${URLROOT}/orden/solicitarAprobacion/${window.ordenId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' }
+    })
+    .then(r => r.json())
+    .then(res => {
+        AppUtils.showToast(res.mensaje, res.success ? 'success' : 'error');
+        if (res.success) setTimeout(() => location.reload(), 1500);
+    });
+}
+
+function marcarComoAprobada() {
+    if (!confirm('¿Marcar esta orden como APROBADA?\n\nEsto:\n• Cambiará el estado de aprobación a APROBADA\n• Registrará la aprobación en el historial\n• Enviará email de confirmación al cliente\n• Creará/actualizará el borrador en Facturación con los repuestos y mano de obra\n\n¿Continuar?')) return;
+
+    fetch(`${URLROOT}/orden/marcarAprobada`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' },
+        body: JSON.stringify({ orden_id: window.ordenId })
     })
     .then(r => r.json())
     .then(res => {
@@ -968,7 +1008,52 @@ function imprimirOrden() {
     window.open(`${URLROOT}/orden/imprimir/${window.ordenId}`, '_blank');
 }
 
+function imprimirOrdenSinCostos() {
+    window.open(`${URLROOT}/orden/imprimirSinCostos/${window.ordenId}`, '_blank');
+}
+
 function enviarEmailCliente() {
     AppUtils.showToast('Función en desarrollo', 'info');
+}
+
+function verLogAprobaciones() {
+    fetch(`${URLROOT}/orden/logAprobaciones/${window.ordenId}`)
+        .then(r => r.json())
+        .then(res => {
+            if (res.success && res.data.length > 0) {
+                let html = '<div class="space-y-3 max-h-96 overflow-y-auto">';
+                res.data.forEach(log => {
+                    const montos = log.montos_json ? JSON.parse(log.montos_json) : null;
+                    html += `
+                        <div class="border-l-2 border-slate-200 pl-4 pb-4 relative">
+                            <div class="absolute left-[-6px] top-0 w-2 h-2 rounded-full bg-slate-400"></div>
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="font-medium text-slate-800">${log.tipo_evento}</p>
+                                    <p class="text-xs text-slate-500">${new Date(log.fecha).toLocaleString()} • Por: ${log.usuario_staff_nombre || log.usuario_username || log.cliente_nombre || 'Sistema'} (${log.usuario_tipo})</p>
+                                    ${log.detalle ? `<p class="text-sm text-slate-600 mt-1">${log.detalle}</p>` : ''}
+                                    ${montos ? `<div class="mt-2 p-2 bg-slate-50 rounded text-xs font-mono">Repuestos: $${Number(montos.total_repuestos||0).toFixed(2)} | MO: $${Number(montos.total_mano_obra||0).toFixed(2)} | Total: $${Number(montos.total_general||0).toFixed(2)}</div>` : ''}
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-600">${log.estado_anterior}</span>
+                                    <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400"></i>
+                                    <span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-100 text-emerald-700">${log.estado_nuevo}</span>
+                                </div>
+                            </div>
+                        </div>`;
+                });
+                html += '</div>';
+                AppAlert.fire({
+                    title: 'Historial de Aprobaciones',
+                    html: html,
+                    width: '700px',
+                    showConfirmButton: true,
+                    confirmButtonText: 'Cerrar',
+                    didOpen: () => { if (window.lucide) lucide.createIcons(); }
+                });
+            } else {
+                AppUtils.showToast('No hay historial de aprobaciones', 'info');
+            }
+        });
 }
 </script>
