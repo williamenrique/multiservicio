@@ -1969,7 +1969,12 @@ class ControllerMantenimiento extends Controller {
 
     private function requireAdmin(): ?array {
         if (!$this->isAdmin) {
-            return ['success' => false, 'error' => 'Acceso denegado: Se requiere rol de administrador', 'message' => 'Acceso denegado: Se requiere rol de administrador', 'code' => 403];
+                // Para endpoints AJAX, devolver JSON; para vistas, redirigir
+                if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest') {
+                    return ['success' => false, 'error' => 'Acceso denegado: Se requiere rol de administrador', 'message' => 'Acceso denegado: Se requiere rol de administrador', 'code' => 403];
+                }
+                header('Location: ' . URLROOT . '/auth');
+                exit;
         }
         return null;
     }
@@ -2317,7 +2322,7 @@ class ControllerMantenimiento extends Controller {
 
         $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
         if (!is_dir($logDir)) {
-            return $this->jsonResponse(['success' => true, 'data' => []]);
+            return $this->jsonResponse(['success' => true, 'logs' => []]);
         }
 
         $files = [];
@@ -2338,7 +2343,7 @@ class ControllerMantenimiento extends Controller {
         }
         usort($files, fn($a, $b) => strtotime($b['modified']) - strtotime($a['modified']));
 
-        return $this->jsonResponse(['success' => true, 'data' => $files]);
+        return $this->jsonResponse(['success' => true, 'logs' => $files]);
     }
 
     private function isLogBackupName($name) {
@@ -2461,7 +2466,7 @@ class ControllerMantenimiento extends Controller {
             return $this->jsonResponse(['success' => false, 'message' => 'No se puede acceder a la carpeta de respaldos.'], 500);
         }
         if (!is_dir($backupDir)) {
-            return $this->jsonResponse(['success' => true, 'data' => []]);
+            return $this->jsonResponse(['success' => true, 'backups' => []]);
         }
 
         $items = @scandir($backupDir);
@@ -2490,7 +2495,7 @@ class ControllerMantenimiento extends Controller {
         }
         usort($backups, fn($a, $b) => strtotime($b['modified']) - strtotime($a['modified']));
 
-        return $this->jsonResponse(['success' => true, 'data' => $backups]);
+        return $this->jsonResponse(['success' => true, 'backups' => $backups]);
     }
 
     public function actionCreateLogBackup() {
@@ -2602,7 +2607,7 @@ class ControllerMantenimiento extends Controller {
 
         return $this->jsonResponse([
             'success' => true,
-            'data' => $lines,
+            'lines' => $lines,
             'path' => $rel,
             'file' => basename($abs),
             'size' => $size,

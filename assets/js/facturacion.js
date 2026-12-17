@@ -114,6 +114,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const serverInvoices = drafts.map(d => {
                 const existingInv = openInvoices.find(inv => inv.id_db === d.id);
                 const preservedMecanicoId = (existingInv && !d.mecanico_id) ? existingInv.mecanico_id : d.mecanico_id;
+                
+                            // Usar IVA de la orden si la factura viene de una orden, sino usar el estado actual del borrador
+                            const ivaActivo = d.orden_id ? (d.orden_iva_activo === 1 || d.orden_iva_activo === true) : (parseFloat(d.iva_monto) > 0);
+                            const tasaIva = d.orden_id ? (d.orden_tasa_iva || IVA_PERCENT) : IVA_PERCENT;
 
                 return {
                     id: 'FAC-' + String(d.id).padStart(3, '0'),
@@ -122,7 +126,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     modelo: d.modelo_vehiculo || '',
                     cliente_id: d.cliente_id || '',
                     mecanico_id: preservedMecanicoId || '',
-                    iva_activo: (parseFloat(d.iva_monto) > 0),
+                                iva_activo: ivaActivo,
+                                tasa_iva: tasaIva,
                     pago_efectivo: parseFloat(d.pago_efectivo || 0),
                     pago_transferencia: parseFloat(d.pago_transferencia || 0),
                     saldo_pendiente: parseFloat(d.saldo_pendiente || 0),
@@ -316,6 +321,7 @@ document.addEventListener('DOMContentLoaded', () => {
             cliente_id: forceSave ? '' : domClienteId,
             mecanico_id: forceSave ? (isMechanic ? staffId : '') : (domMecanicoId || (isMechanic ? staffId : '')),
             iva_activo: false,
+                    tasa_iva: IVA_PERCENT,
             pago_efectivo: 0,
             pago_transferencia: 0,
             saldo_pendiente: 0,
@@ -1264,7 +1270,8 @@ const clearInputs = () => {
 
         const subtotal = inv.items.reduce((acc, item) => acc + (item.precio * item.cantidad), 0);
         const isIvaEnabled = inv.iva_activo === true;
-        const ivaMonto = isIvaEnabled ? (subtotal * (IVA_PERCENT / 100)) : 0;
+                const tasaIva = inv.tasa_iva || IVA_PERCENT;
+                const ivaMonto = isIvaEnabled ? (subtotal * (tasaIva / 100)) : 0;
         const total = subtotal + ivaMonto;
 
         const pef = parseFloat(inv.pago_efectivo || 0);
@@ -1541,7 +1548,8 @@ const clearInputs = () => {
 
         const subtotal = activeInvoice.items.reduce((acc, item) => acc + (item.precio * item.cantidad), 0);
         const isIvaEnabled = activeInvoice.iva_activo !== false;
-        const currentIvaRate = isIvaEnabled ? (IVA_PERCENT / 100) : 0;
+                const tasaIva = activeInvoice.tasa_iva || IVA_PERCENT;
+                const currentIvaRate = isIvaEnabled ? (tasaIva / 100) : 0;
         const ivaMonto = subtotal * currentIvaRate;
         const total = subtotal + ivaMonto;
 
@@ -1551,7 +1559,7 @@ const clearInputs = () => {
         if (ivaDisplay) ivaDisplay.textContent = AppUtils.formatCurrency(ivaMonto);
 
         const ivaPercentLabel = document.getElementById('pos-iva-percent-display');
-        if (ivaPercentLabel) ivaPercentLabel.textContent = isIvaEnabled ? IVA_PERCENT.toFixed(0) : "0";
+                if (ivaPercentLabel) ivaPercentLabel.textContent = isIvaEnabled ? (tasaIva).toFixed(0) : "0";
 
         document.getElementById('pos-total').textContent = AppUtils.formatCurrency(total);
 
@@ -1659,7 +1667,8 @@ const clearInputs = () => {
         // ─── FIX v3.10: Bloquear si el pago excede el total ───
         const totalFactura = activeInvoice.items.reduce((acc, item) => acc + (item.precio * item.cantidad), 0);
         const isIvaEnabledCheck = activeInvoice.iva_activo === true;
-        const ivaCheck = isIvaEnabledCheck ? (totalFactura * (IVA_PERCENT / 100)) : 0;
+                const tasaIvaCheck = activeInvoice.tasa_iva || IVA_PERCENT;
+                const ivaCheck = isIvaEnabledCheck ? (totalFactura * (tasaIvaCheck / 100)) : 0;
         const totalConIvaCheck = totalFactura + ivaCheck;
         const pagadoCheck = parseFloat(activeInvoice.pago_efectivo || 0) + parseFloat(activeInvoice.pago_transferencia || 0);
 
@@ -1703,7 +1712,8 @@ const clearInputs = () => {
 
             const subtotal = activeInvoice.items.reduce((acc, item) => acc + (item.precio * item.cantidad), 0);
             const isIvaEnabled = activeInvoice.iva_activo === true;
-            const ivaMonto = isIvaEnabled ? (subtotal * (IVA_PERCENT / 100)) : 0;
+                        const tasaIva = activeInvoice.tasa_iva || IVA_PERCENT;
+                        const ivaMonto = isIvaEnabled ? (subtotal * (tasaIva / 100)) : 0;
 
             activeInvoice.subtotal = subtotal;
             activeInvoice.iva_monto = ivaMonto;
@@ -1950,6 +1960,17 @@ const clearInputs = () => {
                 const res = await resp.json();
                 if (res.success && res.data) {
                     activeInvoiceId = 'FAC-' + String(res.data.id).padStart(3, '0');
+                    
+                        // Aplicar configuración de IVA de la orden al toggle
+                        if (res.data.iva_activo !== undefined) {
+                            inputIvaToggle.checked = !!res.data.iva_activo;
+                            // Actualizar el display del porcentaje de IVA
+                            const ivaPercentLabel = document.getElementById('pos-iva-percent-display');
+                            if (ivaPercentLabel) {
+                                ivaPercentLabel.textContent = res.data.iva_activo ? (res.data.tasa_iva || IVA_PERCENT).toFixed(0) : "0";
+                            }
+                        }
+                    
                     await loadInvoicesFromServer();
                     await cargarRepuestosDeOrden(ordenId);
                 }
@@ -1960,7 +1981,7 @@ const clearInputs = () => {
     }
 
     /**
-     * v3.11: Carga los repuestos y mano de obra de la orden de servicio
+     * v3.11: Carga los repuestos, mano de obra Y SERVICIOS de la orden de servicio
      * al carrito de la factura.
      * 
      * FIX: si el borrador ya tiene items (cargados por loadInvoicesFromServer),
@@ -1968,34 +1989,71 @@ const clearInputs = () => {
      */
     async function cargarRepuestosDeOrden(ordenId) {
         try {
-            const resp = await fetch(`${URLROOT}/facturacion/obtenerRepuestosOrden/${ordenId}`);
-            if (!resp.ok) return;
-            const res = await resp.json();
-            if (!res.success || !res.data || res.data.length === 0) return;
-
             const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
             if (!activeInvoice) return;
 
             // ✅ FIX: Si el borrador ya tiene items, NO duplicar.
             if (activeInvoice.items.length > 0) return;
 
-            res.data.forEach(item => {
-                activeInvoice.items.push({
-                    id: item.producto_id,
-                    proveedor_id: item.proveedor_id,
-                    proveedor_nombre: item.proveedor_nombre,
-                    nombre: item.descripcion,
-                    precio: parseFloat(item.precio_unitario),
-                    costo_promedio: parseFloat(item.costo_unitario || 0),
-                    cantidad: parseInt(item.cantidad),
-                    tipo: item.tipo_item === 'REPUESTO' ? 'PRODUCTO' : 'SERVICIO',
-                    condicion_item: item.condicion_item || 'NUEVO'
-                });
-            });
+            // Cargar repuestos y mano de obra
+            const respRepuestos = await fetch(`${URLROOT}/facturacion/obtenerRepuestosOrden/${ordenId}`);
+            if (respRepuestos.ok) {
+                const resRepuestos = await respRepuestos.json();
+                if (resRepuestos.success && resRepuestos.data && resRepuestos.data.length > 0) {
+                    resRepuestos.data.forEach(item => {
+                                            const tieneOferta = item.en_oferta_vigente && item.oferta_porcentaje > 0;
+                                            const precioFinal = parseFloat(item.precio_final || item.precio_unitario || 0);
+                                            const precioOriginal = tieneOferta ? parseFloat(item.precio_unitario || 0) : precioFinal;
+                                            const ofertaPct = tieneOferta ? parseFloat(item.oferta_porcentaje || 0) : 0;
+                        
+                        activeInvoice.items.push({
+                            id: item.producto_id,
+                            proveedor_id: item.proveedor_id,
+                            proveedor_nombre: item.proveedor_nombre,
+                            nombre: item.descripcion,
+                                                precio: precioFinal,
+                                                precio_base: precioOriginal,
+                                                en_oferta: tieneOferta,
+                                                oferta_porcentaje: ofertaPct,
+                            costo_promedio: parseFloat(item.costo_unitario || 0),
+                            cantidad: parseInt(item.cantidad),
+                            tipo: item.tipo_item === 'REPUESTO' ? 'PRODUCTO' : 'SERVICIO',
+                                                condicion_item: item.condicion_item || 'NUEVO',
+                                                iva_porcentaje: parseFloat(item.iva_porcentaje || 0),
+                                                iva_monto: parseFloat(item.iva_monto || 0)
+                        });
+                    });
+                }
+            }
+
+            // Cargar servicios de la orden (table_orden_servicios)
+            const respServicios = await fetch(`${URLROOT}/facturacion/obtenerServiciosOrden/${ordenId}`);
+            if (respServicios.ok) {
+                const resServicios = await respServicios.json();
+                if (resServicios.success && resServicios.data && resServicios.data.length > 0) {
+                    resServicios.data.forEach(servicio => {
+                        // Solo agregar servicios que no estén cancelados
+                        if (servicio.estado !== 'CANCELADO') {
+                            activeInvoice.items.push({
+                                id: null,
+                                proveedor_id: null,
+                                proveedor_nombre: null,
+                                nombre: servicio.descripcion,
+                                precio: 0,  // Los servicios no tienen precio en la orden, se define en facturación
+                                costo_promedio: 0,
+                                cantidad: 1,
+                                tipo: 'SERVICIO',
+                                condicion_item: 'SERVICIO'
+                            });
+                        }
+                    });
+                }
+            }
+
             renderInvoice();
             await syncActiveInvoice(true);
         } catch (e) {
-            console.error('Error cargando repuestos de la orden:', e);
+            console.error('Error cargando repuestos/servicios de la orden:', e);
         }
     }
 

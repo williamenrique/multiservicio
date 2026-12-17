@@ -106,6 +106,9 @@
                                         <!-- Contenedor dinámico para Servicios de la Orden de Servicio (se llena via JS) -->
                                         <div id="container-servicios-os" class="hidden mt-3"></div>
 
+                                        <!-- NUEVO: Contenedor para Repuestos/Mano de Obra de la OS -->
+                                        <div id="container-repuestos-os" class="hidden mt-3"></div>
+
                 <div class="pt-2 border-t border-slate-100">
                     <label id="label-obs" class="block text-[10px] font-bold text-slate-400 mb-1 uppercase"><?php echo isset($data['orden']) ? 'Observaciones de Salida (Factura)' : 'Observaciones / Detalles del Trabajo'; ?></label>
                     <textarea id="pos-observaciones" rows="3" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-neon-green outline-none uppercase text-xs font-bold text-navy-blue" 
@@ -186,10 +189,13 @@
                     <div class="flex items-center justify-between mb-6 pb-4 border-b border-gray-700/50">
                         <div class="flex flex-col">
                             <span class="text-[10px] font-black text-neon-green uppercase tracking-widest">Impuesto al Valor Agregado</span>
-                            <span class="text-[9px] text-gray-400 uppercase font-bold">Aplicar tarifa del <?php echo $data['iva_defecto']; ?>%</span>
+                                                    <span class="text-[9px] text-gray-400 uppercase font-bold">Aplicar tarifa del <?php echo isset($data['orden']) ? (float)($data['orden']->tasa_iva ?? $data['iva_defecto']) : $data['iva_defecto']; ?>%</span>
                         </div>
                         <label class="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" id="pos-iva-toggle" class="sr-only peer">
+                                            <input type="checkbox" id="pos-iva-toggle" class="sr-only peer"
+                                                   <?php echo isset($data['orden']) && ($data['orden']->iva_activo ?? 0) ? 'checked' : ''; ?>
+                                                   data-orden-iva-activo="<?php echo isset($data['orden']) ? (int)($data['orden']->iva_activo ?? 0) : 0; ?>"
+                                                   data-orden-tasa-iva="<?php echo isset($data['orden']) ? (float)($data['orden']->tasa_iva ?? 19) : $data['iva_defecto']; ?>">
                             <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-neon-green"></div>
                         </label>
                     </div>
@@ -276,5 +282,115 @@
     if(obsInput) {
         obsInput.addEventListener('input', updateObsPreview);
         updateObsPreview(); // Ejecutar al cargar por si viene de O.S.
+    }
+
+    // Cargar servicios y repuestos de la OS al iniciar si viene de orden_id
+    document.addEventListener('DOMContentLoaded', function() {
+        const ordenId = document.getElementById('pos-factura-id')?.dataset?.ordenId;
+        if (ordenId) {
+            cargarServiciosYRepuestosOS(ordenId);
+        }
+    });
+
+    async function cargarServiciosYRepuestosOS(ordenId) {
+        try {
+            // Esperar a que facturacion.js esté listo (openInvoices, activeInvoiceId, renderInvoice, syncActiveInvoice)
+            await waitForFacturacionReady();
+            
+            const resp = await fetch(`${URLROOT}/facturacion/obtenerServiciosOrden/${ordenId}`);
+            const data = await resp.json();
+            if (data.success && data.data.length > 0) {
+                const activeInvoice = getActiveInvoice();
+                if (activeInvoice) {
+                    data.data.forEach(s => {
+                        // Solo agregar si no existe ya un servicio con la misma descripción
+                        const yaExiste = activeInvoice.items.some(item => 
+                            item.tipo === 'SERVICIO' && item.nombre === s.descripcion.toUpperCase()
+                        );
+                        if (!yaExiste) {
+                            activeInvoice.items.push({
+                                id: null,
+                                nombre: s.descripcion.toUpperCase(),
+                                precio: 0, // Los servicios de la OS no tienen precio, se pone 0 y el usuario lo edita
+                                cantidad: 1,
+                                tipo: 'SERVICIO',
+                                condicion_item: 'SERVICIO'
+                            });
+                        }
+                    });
+                    renderInvoice();
+                    syncActiveInvoice();
+                }
+                // También mostrar botones como referencia
+                const container = document.getElementById('container-servicios-os');
+                container.innerHTML = '<label class="block text-[10px] font-black text-blue-600 mb-2 uppercase">Servicios de la O.S. (ya cargados arriba)</label><div class="flex flex-wrap gap-2">' + 
+                    data.data.map(s => `<span class="px-3 py-1 bg-blue-100 text-blue-800 text-xs rounded-lg">${s.descripcion}</span>`).join('') + '</div>';
+                container.classList.remove('hidden');
+            }
+            
+            const resp2 = await fetch(`${URLROOT}/facturacion/obtenerRepuestosOrden/${ordenId}`);
+            const data2 = await resp2.json();
+            if (data2.success && data2.data.length > 0) {
+                const activeInvoice = getActiveInvoice();
+                if (activeInvoice) {
+                    data2.data.forEach(r => {
+                        const tipo = r.tipo_item === 'REPUESTO' ? 'PRODUCTO' : 'SERVICIO';
+                        const precio = parseFloat(r.precio_unitario) || 0;
+                        const cantidad = parseInt(r.cantidad) || 1;
+                        
+                        // Solo agregar si no existe ya un item con la misma descripción y proveedor
+                        const yaExiste = activeInvoice.items.some(item => 
+                            item.nombre === r.descripcion.toUpperCase() && 
+                            String(item.proveedor_id || '') === String(r.proveedor_id || '')
+                        );
+                        if (!yaExiste) {
+                            activeInvoice.items.push({
+                                id: r.producto_id || null,
+                                proveedor_id: r.proveedor_id || null,
+                                proveedor_nombre: r.proveedor_nombre || '',
+                                nombre: r.descripcion.toUpperCase(),
+                                precio: precio,
+                                precio_base: precio,
+                                en_oferta: false,
+                                oferta_porcentaje: 0,
+                                condicion_item: r.condicion_item || (tipo === 'SERVICIO' ? 'SERVICIO' : 'NUEVO'),
+                                costo_promedio: parseFloat(r.costo_unitario) || 0,
+                                cantidad: cantidad,
+                                tipo: tipo,
+                                temp_id: 'os_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9)
+                            });
+                        }
+                    });
+                    renderInvoice();
+                    syncActiveInvoice();
+                }
+                // También mostrar botones como referencia
+                const container = document.getElementById('container-repuestos-os');
+                container.innerHTML = '<label class="block text-[10px] font-black text-purple-600 mb-2 uppercase">Repuestos/MO de la O.S. (ya cargados arriba)</label><div class="flex flex-wrap gap-2">' + 
+                    data2.data.map(r => `<span class="px-3 py-1 bg-purple-100 text-purple-800 text-xs rounded-lg">${r.descripcion} (${r.tipo_item === 'REPUESTO' ? '🔧' : '👨‍🔧'} $${Number(r.precio_unitario).toFixed(2)})</span>`).join('') + '</div>';
+                container.classList.remove('hidden');
+            }
+        } catch (e) {
+            console.error('Error cargando items OS:', e);
+        }
+    }
+
+    // Helpers para acceder al estado de facturacion.js
+    function waitForFacturacionReady() {
+        return new Promise(resolve => {
+            const check = () => {
+                if (typeof openInvoices !== 'undefined' && typeof activeInvoiceId !== 'undefined' && typeof renderInvoice === 'function' && typeof syncActiveInvoice === 'function') {
+                    resolve();
+                } else {
+                    setTimeout(check, 50);
+                }
+            };
+            check();
+        });
+    }
+
+    function getActiveInvoice() {
+        if (typeof openInvoices === 'undefined' || typeof activeInvoiceId === 'undefined') return null;
+        return openInvoices.find(i => i.id === activeInvoiceId) || null;
     }
 </script>

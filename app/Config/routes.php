@@ -79,6 +79,7 @@ return [
     'taller/buscar'                    => 'Taller@buscar',
     'taller/obtenerVehiculoPorPlaca'   => 'Taller@obtenerVehiculoPorPlaca',
     'taller/imprimir'                  => 'Taller@imprimir',
+    'taller/obtenerDetalle'            => 'Taller@obtenerDetalle',
 
     // Catálogo
     'catalogo/procesar-pedido'    => 'Catalogo@procesarPedido',
@@ -157,7 +158,7 @@ return [
     'historial_vehiculos/obtener' => 'Historial_vehiculos@obtener',
     'historial_vehiculos/buscar'  => 'Historial_vehiculos@buscar',
 
-    // Órdenes de Servicio v4.0
+    // Órdenes de Servicio v4.2
     'orden'                              => 'Orden@index',
     'orden/nueva'                        => 'Orden@nueva',
     'orden/detalle'                      => 'Orden@detalle',
@@ -167,6 +168,10 @@ return [
     'orden/agregarRepuesto'              => 'Orden@agregarRepuesto',
     'orden/eliminarRepuesto'             => 'Orden@eliminarRepuesto',
     'orden/obtenerRepuestos'             => 'Orden@obtenerRepuestosOrden',
+    'orden/obtenerTotales'               => 'Orden@obtenerTotales',
+    'orden/toggleIvaSistema'             => 'Orden@toggleIvaSistema',
+    'orden/sincronizarFacturacion'       => 'Orden@sincronizarFacturacion',
+    'orden/actualizarIvaItem'            => 'Orden@actualizarIvaItem',
     'orden/solicitarAprobacion'          => 'Orden@solicitarAprobacion',
     'orden/aprobarCliente'               => 'Orden@aprobarOrdenCliente',
     'orden/aprobar-cliente'              => 'Orden@aprobarOrdenCliente',
@@ -178,6 +183,7 @@ return [
     'orden/crearCotizacionAdicional'     => 'Orden@crearCotizacionAdicional',
     'orden/enviarCotizacionAdicional'    => 'Orden@enviarCotizacionAdicional',
     'orden/aprobarCotizacionAdicional'   => 'Orden@aprobarCotizacionAdicional',
+    'orden/eliminarCotizacionAdicional'  => 'Orden@eliminarCotizacionAdicional',
     'orden/obtenerCotizacionesAdicionales' => 'Orden@obtenerCotizacionesAdicionales',
     'orden/subirAdjuntoCotizacion'       => 'Orden@subirAdjuntoCotizacion',
     'orden/facturarDesdeOrden'           => 'Orden@facturarDesdeOrden',
@@ -187,6 +193,7 @@ return [
     'orden/imprimirSinCostos'            => 'Orden@imprimirSinCostos',
     'orden/editar'                       => 'Orden@editar',
     'orden/guardarEdicion'               => 'Orden@guardarEdicion',
+    'orden/reenviarCotizacion'           => 'Orden@reenviarCotizacion',
 
     // Facturación
     'facturacion'                          => 'Facturacion@index',

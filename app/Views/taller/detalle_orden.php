@@ -27,12 +27,20 @@ if (typeof URLROOT === 'undefined') {
             <button onclick="abrirModalEditar()" class="bg-yellow-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-yellow-700 transition flex items-center gap-2">
                 <i data-lucide="edit" class="w-4 h-4"></i> Editar
             </button>
+                
+            <!-- BOTÓN REENVIAR COTIZACIÓN - VISIBLE SI HAY ITEMS Y NO ESTÁ APROBADA -->
+            <?php if (($orden->estado_aprobacion === 'PENDIENTE' || $orden->estado_aprobacion === 'ENVIADA' || $orden->estado_aprobacion === 'RECHAZADA' || $orden->estado_aprobacion === 'MODIFICADA') && ($orden->total_general > 0)): ?>
+            <button onclick="reenviarCotizacion()" class="bg-orange-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-orange-700 transition flex items-center gap-2">
+                <i data-lucide="send" class="w-4 h-4"></i> Reenviar Cotización
+            </button>
+            <?php endif; ?>
+                
             <?php if ($orden->estado_aprobacion === 'PENDIENTE' || $orden->estado_aprobacion === 'ENVIADA'): ?>
             <button onclick="solicitarAprobacion()" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center gap-2">
                 <i data-lucide="send" class="w-4 h-4"></i> Enviar Aprobación
             </button>
             <button onclick="marcarComoAprobada()" class="bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-emerald-700 transition flex items-center gap-2">
-                <i data-lucide="check-circle" class="w-4 h-4"></i> Marcar Aprobada
+                <i data-lucide="check-circle" class="w-4 h-4"></i> Aprobar (Cliente confirmó)
             </button>
             <?php elseif ($orden->estado_aprobacion === 'APROBADA' || $orden->estado_aprobacion === 'NO_REQUERIDA'): ?>
             <a href="<?php echo URLROOT; ?>/facturacion?orden_id=<?php echo $orden->id; ?>" class="bg-neon-green text-navy-blue px-4 py-2 rounded-lg font-bold hover:brightness-110 transition flex items-center gap-2">
@@ -212,7 +220,25 @@ if (typeof URLROOT === 'undefined') {
                                 </td>
                                 <td class="p-3 text-center"><?php echo $rep->cantidad; ?></td>
                                 <td class="p-3 text-right">$<?php echo number_format($rep->precio_unitario, 2); ?></td>
-                                <td class="p-3 text-right"><?php echo $rep->iva_porcentaje; ?>%</td>
+                                <td class="p-3 text-right">
+                                    <div class="flex items-center gap-2">
+                                        <label class="flex items-center gap-1 cursor-pointer">
+                                            <input type="checkbox" class="item-iva-activo w-4 h-4 text-purple-600 border-purple-300 rounded focus:ring-purple-500" 
+                                                   data-item-id="<?php echo $rep->id; ?>"
+                                                   <?php echo ($rep->iva_porcentaje ?? 0) > 0 ? 'checked' : ''; ?>
+                                                   onchange="toggleIvaItem(this)">
+                                            <span class="text-xs font-medium text-slate-700">IVA</span>
+                                        </label>
+                                        <div class="item-iva-container <?php echo ($rep->iva_porcentaje ?? 0) > 0 ? '' : 'hidden'; ?> flex items-center gap-1">
+                                            <span class="text-xs text-slate-500">%</span>
+                                            <input type="number" class="item-iva w-full p-1 border border-slate-300 rounded text-xs text-center" 
+                                                   value="<?php echo $rep->iva_porcentaje ?? 0; ?>" 
+                                                   min="0" max="100" step="0.01"
+                                                   data-item-id="<?php echo $rep->id; ?>"
+                                                   oninput="actualizarIvaItem(this)">
+                                        </div>
+                                    </div>
+                                </td>
                                 <td class="p-3 text-right font-bold text-navy-blue">$<?php echo number_format($rep->total, 2); ?></td>
                                 <td class="p-3 text-center">
                                     <?php if ($orden->estado !== 'ENTREGADO' && $orden->estado !== 'CANCELADO'): ?>
@@ -362,9 +388,9 @@ if (typeof URLROOT === 'undefined') {
                 </div>
                 
                 <?php if (!empty($orden->cotizaciones_adicionales)): ?>
-                <div class="space-y-4">
+                <div class="space-y-4" id="cotizaciones-adicionales-list">
                     <?php foreach ($orden->cotizaciones_adicionales as $ca): ?>
-                    <div class="border border-slate-200 rounded-xl overflow-hidden <?php echo $ca->estado === 'APROBADA' ? 'border-green-300 bg-green-50' : ($ca->estado === 'RECHAZADA' ? 'border-red-300 bg-red-50' : 'bg-amber-50 border-amber-200'); ?>">
+                    <div class="border border-slate-200 rounded-xl overflow-hidden <?php echo $ca->estado === 'APROBADA' ? 'border-green-300 bg-green-50' : ($ca->estado === 'RECHAZADA' ? 'border-red-300 bg-red-50' : 'bg-amber-50 border-amber-200'); ?>" data-ca-id="<?php echo $ca->id; ?>">
                         <div class="p-4 border-b border-slate-200 flex justify-between items-start">
                             <div>
                                 <p class="font-bold text-slate-800"><?php echo htmlspecialchars($ca->numero_cotizacion); ?></p>
@@ -424,6 +450,27 @@ if (typeof URLROOT === 'undefined') {
                                 <img src="<?php echo URLROOT . '/' . $adj->ruta_archivo; ?>" alt="" class="h-20 w-auto object-cover rounded border">
                                 <?php endforeach; ?>
                             </div>
+                        </div>
+                        <?php endif; ?>
+                        
+                        <!-- Acciones para cotizaciones en BORRADOR o ENVIADA -->
+                        <?php if (in_array($ca->estado, ['BORRADOR', 'ENVIADA'])): ?>
+                        <div class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex gap-2">
+                            <?php if ($ca->estado === 'ENVIADA'): ?>
+                            <button onclick="aprobarCotizacionAdicional(<?php echo $ca->id; ?>)" class="flex-1 bg-emerald-600 text-white py-2 rounded-lg font-bold hover:bg-emerald-700 transition flex items-center justify-center gap-2">
+                                <i data-lucide="check-circle" class="w-4 h-4"></i> Aprobar y Anexar
+                            </button>
+                            <button onclick="rechazarCotizacionAdicional(<?php echo $ca->id; ?>)" class="px-4 bg-red-600 text-white py-2 rounded-lg font-bold hover:bg-red-700 transition flex items-center gap-2">
+                                <i data-lucide="x-circle" class="w-4 h-4"></i> Rechazar
+                            </button>
+                            <?php else: ?>
+                            <button onclick="enviarCotizacionAdicional(<?php echo $ca->id; ?>)" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center justify-center gap-2">
+                                <i data-lucide="send" class="w-4 h-4"></i> Enviar al Cliente
+                            </button>
+                            <?php endif; ?>
+                            <button onclick="eliminarCotizacionAdicional(<?php echo $ca->id; ?>)" class="px-4 bg-rose-600 text-white py-2 rounded-lg font-bold hover:bg-rose-700 transition flex items-center gap-2">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar
+                            </button>
                         </div>
                         <?php endif; ?>
                     </div>
@@ -532,11 +579,10 @@ if (typeof URLROOT === 'undefined') {
             <!-- Resumen Financiero -->
             <div class="glass-card p-6 rounded-xl border-t-4 border-neon-green">
                 <h3 class="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Resumen Financiero</h3>
-                <div class="space-y-3 text-sm">
-                    <div class="flex justify-between"><span class="text-slate-600">Total Repuestos</span><span class="font-bold text-purple-700">$<?php echo number_format($orden->total_repuestos ?? 0, 2); ?></span></div>
-                    <div class="flex justify-between"><span class="text-slate-600">Total Mano de Obra</span><span class="font-bold text-blue-700">$<?php echo number_format($orden->total_mano_obra ?? 0, 2); ?></span></div>
-                    <div class="flex justify-between border-t border-slate-200 pt-2"><span class="text-slate-600">IVA (19%)</span><span class="font-bold text-slate-700">$<?php echo number_format(($orden->total_general ?? 0) * 0.19 / 1.19, 2); ?></span></div>
-                    <div class="flex justify-between text-lg border-t-2 border-slate-300 pt-3"><span class="font-black text-navy-blue">TOTAL GENERAL</span><span class="font-black text-neon-green">$<?php echo number_format($orden->total_general ?? 0, 2); ?></span></div>
+                <div class="space-y-3 text-sm" id="resumenFinanciero">
+                    <div class="flex justify-between"><span class="text-slate-600">Total Repuestos</span><span class="font-bold text-purple-700" id="totalRepuestos">$<?php echo number_format($orden->total_repuestos ?? 0, 2); ?></span></div>
+                    <div class="flex justify-between"><span class="text-slate-600">Total Mano de Obra</span><span class="font-bold text-blue-700" id="totalManoObra">$<?php echo number_format($orden->total_mano_obra ?? 0, 2); ?></span></div>
+                    <div class="flex justify-between text-lg border-t-2 border-slate-300 pt-3"><span class="font-black text-navy-blue">TOTAL GENERAL</span><span class="font-black text-neon-green" id="totalGeneral">$<?php echo number_format($orden->total_general ?? 0, 2); ?></span></div>
                 </div>
                 
                 <?php if (!empty($orden->cotizaciones_adicionales)): ?>
@@ -552,11 +598,11 @@ if (typeof URLROOT === 'undefined') {
                     ?>
                     <div class="flex justify-between text-sm">
                         <span class="text-slate-600">Total Adicionales Aprobados</span>
-                        <span class="font-bold text-orange-700">$<?php echo number_format($totalAdicionales, 2); ?></span>
+                        <span class="font-bold text-orange-700" id="totalAdicionales">$<?php echo number_format($totalAdicionales, 2); ?></span>
                     </div>
                     <div class="flex justify-between text-lg font-black text-navy-blue">
                         <span>TOTAL CON ADICIONALES</span>
-                        <span>$<?php echo number_format(($orden->total_general ?? 0) + $totalAdicionales, 2); ?></span>
+                        <span id="totalConAdicionales">$<?php echo number_format(($orden->total_general ?? 0) + $totalAdicionales, 2); ?></span>
                     </div>
                 </div>
                 <?php endif; ?>
@@ -632,9 +678,19 @@ if (typeof URLROOT === 'undefined') {
             
             <div class="border-t border-slate-200 pt-4">
                 <h4 class="font-bold text-slate-700 mb-3">Items de la Cotización</h4>
+                
+                <!-- Buscador de Repuestos/Productos -->
+                <div class="mb-4">
+                    <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Buscar Repuesto/Producto</label>
+                    <div class="relative">
+                        <input type="text" id="ca_buscar_repuesto" placeholder="Escribe para buscar repuestos (código, nombre, categoría, marca)..." class="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-neon-green outline-none" autocomplete="off">
+                        <div id="ca_repuesto_results" class="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg hidden max-h-60 overflow-y-auto"></div>
+                    </div>
+                </div>
+                
                 <div id="ca-items-container" class="space-y-2"></div>
                 <button type="button" onclick="agregarItemCotizacion()" class="w-full bg-orange-600 text-white py-2 rounded-lg font-bold uppercase hover:bg-orange-700 transition flex items-center justify-center gap-2">
-                    <i data-lucide="plus" class="w-4 h-4"></i> Agregar Item
+                    <i data-lucide="plus" class="w-4 h-4"></i> Agregar Item Manual
                 </button>
             </div>
 
@@ -653,6 +709,27 @@ if (typeof URLROOT === 'undefined') {
     </div>
 </div>
 
+<!-- Side Panel para Historial de Aprobaciones -->
+<div id="sidepanelAprobaciones" class="fixed inset-y-0 right-0 z-50 hidden flex flex-col bg-white shadow-2xl w-full max-w-2xl" role="dialog" aria-modal="true" aria-labelledby="sidepanelAprobacionesTitle">
+    <div class="fixed inset-0 bg-black/50" onclick="cerrarSidepanelAprobaciones()" aria-hidden="true"></div>
+    <div class="relative flex flex-col h-full">
+        <div class="p-4 border-b flex justify-between items-center bg-slate-50">
+            <h3 id="sidepanelAprobacionesTitle" class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <i data-lucide="history" class="text-purple-600"></i> Historial de Aprobaciones
+            </h3>
+            <button onclick="cerrarSidepanelAprobaciones()" class="text-slate-400 hover:text-slate-600 p-2 rounded-lg hover:bg-slate-200 transition" aria-label="Cerrar">
+                <i data-lucide="x" class="w-6 h-6"></i>
+            </button>
+        </div>
+        <div class="flex-1 overflow-y-auto p-4" id="sidepanelAprobacionesContent">
+            <div class="text-center text-slate-400 py-8">
+                <i data-lucide="loader-2" class="w-8 h-8 mx-auto mb-2 animate-spin"></i>
+                <p>Cargando historial...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script src="<?php echo URL_JS; ?>taller_detalle_orden.js"></script>
 
 <script>
@@ -662,6 +739,21 @@ window.ordenEstado = '<?php echo $orden->estado; ?>';
 window.ordenEstadoAprobacion = '<?php echo $orden->estado_aprobacion; ?>';
 window.caItems = [];
 window.caItemVisual = 0;
+
+// Helper para fetch seguro (igual que en nueva_orden.php)
+async function fetchJsonSeguro(url, options = {}) {
+    const resp = await fetch(url, options);
+    const contentType = resp.headers.get('content-type') || '';
+    if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        throw new Error('HTTP ' + resp.status + ': ' + text.slice(0, 200));
+    }
+    if (!contentType.includes('application/json')) {
+        const text = await resp.text().catch(() => '');
+        throw new Error('Respuesta no JSON: ' + text.slice(0, 200));
+    }
+    return resp.json();
+}
 
 // Funciones para modales
 function abrirModalEditar() {
@@ -695,7 +787,7 @@ function confirmarCambioEstado() {
 
     fetch(`${URLROOT}/orden/actualizarEstado`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
         body: JSON.stringify({ orden_id: window.ordenId, estado: nuevoEstado, comentario })
     })
     .then(r => r.json())
@@ -712,43 +804,158 @@ function confirmarCambioEstado() {
     cerrarModalEstado();
 }
 
-function solicitarAprobacion() {
+// Función global para solicitar aprobación
+window.solicitarAprobacion = function solicitarAprobacion() {
     fetch(`${URLROOT}/orden/solicitarAprobacion/${window.ordenId}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' }
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' }
     })
     .then(r => r.json())
     .then(res => {
         AppUtils.showToast(res.mensaje, res.success ? 'success' : 'error');
         if (res.success) setTimeout(() => location.reload(), 1500);
     });
-}
+};
 
-function marcarComoAprobada() {
-    if (!confirm('¿Marcar esta orden como APROBADA?\n\nEsto:\n• Cambiará el estado de aprobación a APROBADA\n• Registrará la aprobación en el historial\n• Enviará email de confirmación al cliente\n• Creará/actualizará el borrador en Facturación con los repuestos y mano de obra\n\n¿Continuar?')) return;
-
-    fetch(`${URLROOT}/orden/marcarAprobada`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' },
-        body: JSON.stringify({ orden_id: window.ordenId })
-    })
-    .then(r => r.json())
-    .then(res => {
-        AppUtils.showToast(res.mensaje, res.success ? 'success' : 'error');
-        if (res.success) setTimeout(() => location.reload(), 1500);
-    });
-}
+// Función global para aprobar orden - definida explícitamente en window para evitar problemas de scope
+window.marcarComoAprobada = async function marcarComoAprobada() {
+    const confirmed = await AppUtils.confirmAction(
+        '¿Marcar esta orden como APROBADA?',
+        'Esto:\n• Cambiará el estado de aprobación a APROBADA\n• Registrará la aprobación en el historial\n• Enviará email de confirmación al cliente\n• Creará/actualizará el borrador en Facturación con los repuestos y mano de obra\n\n¿Continuar?',
+        async () => {
+            const response = await fetch(`${URLROOT}/orden/marcarAprobada`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
+                body: JSON.stringify({ orden_id: window.ordenId })
+            });
+            const res = await response.json();
+            AppUtils.showToast(res.mensaje, res.success ? 'success' : 'error');
+            if (res.success) setTimeout(() => location.reload(), 1500);
+        },
+        'question',
+        'Sí, aprobar',
+        '#10b981',
+        'Cancelar'
+    );
+};
 
 function crearCotizacionAdicional() {
     window.caItems = [];
     window.caItemVisual = 0;
+    window.caLastRepuestoResults = [];
     document.getElementById('ca_motivo').value = '';
     document.getElementById('ca_descripcion').value = '';
     document.getElementById('ca-items-container').innerHTML = '';
+    document.getElementById('ca_buscar_repuesto').value = '';
+    document.getElementById('ca_repuesto_results').classList.add('hidden');
     actualizarTotalesCotizacion();
     document.getElementById('modalCotizacion').classList.remove('hidden');
     document.getElementById('modalCotizacion').classList.add('flex');
+    
+    // Inicializar buscador de repuestos
+    initCABuscarRepuestos();
 }
+
+function initCABuscarRepuestos() {
+    const input = document.getElementById('ca_buscar_repuesto');
+    const results = document.getElementById('ca_repuesto_results');
+    if (!input || !results) return;
+    
+    let searchTimer;
+    
+    input.addEventListener('focus', function() {
+        if (this.value.trim().length === 0) this.dispatchEvent(new Event('input'));
+    });
+    
+    input.addEventListener('input', function() {
+        const term = this.value.trim();
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(async () => {
+            if (term.length < 2) {
+                results.classList.add('hidden');
+                return;
+            }
+            try {
+                const data = await fetchJsonSeguro(`${URLROOT}/orden/buscarRepuestos?term=${encodeURIComponent(term)}`);
+                if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+                    window.caLastRepuestoResults = data.data;
+                    results.innerHTML = data.data.map((item, idx) => {
+                        const precioFinal = Number(item.precio_final || item.precio || 0);
+                        const precioOriginal = Number(item.precio || 0);
+                        const tienePromo = item.en_oferta_vigente && item.oferta_porcentaje > 0;
+                        const proveedor = item.proveedor_nombre || 'Sin proveedor';
+                        const esPropio = item.es_propio ? ' (PROPIO)' : '';
+                        return `
+                            <div class="p-3 hover:bg-slate-50 cursor-pointer border-b border-slate-100 last:border-0 flex items-center gap-3 group"
+                                 onclick="caSeleccionarRepuestoPorIndex(${idx})">
+                                <div class="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center text-purple-700 group-hover:bg-purple-600 group-hover:text-white transition-colors">
+                                    <i data-lucide="package" class="w-4 h-4"></i>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <p class="text-xs font-black text-navy-blue uppercase truncate">${item.nombre}</p>
+                                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest truncate">${item.categoria || 'Sin categoría'} • ${item.marca || 'Sin marca'}</p>
+                                    <div class="flex items-center gap-2 mt-1">
+                                        <span class="text-[10px] text-neon-green font-bold">Stock: ${item.stock_disponible || item.stock || 0}</span>
+                                        <span class="text-[10px] text-slate-500">|</span>
+                                        ${tienePromo ? `
+                                            <span class="text-[10px] text-rose-600 font-bold line-through">$${precioOriginal.toFixed(2)}</span>
+                                            <span class="text-[10px] text-neon-green font-bold bg-green-100 px-1.5 py-0.5 rounded">$${precioFinal.toFixed(2)}</span>
+                                            <span class="text-[9px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-bold">-${item.oferta_porcentaje}%</span>
+                                        ` : `<span class="text-[10px] text-neon-green font-bold">$${precioFinal.toFixed(2)}</span>`}
+                                        <span class="text-[10px] text-slate-500">|</span>
+                                        <span class="text-[10px] text-blue-600 font-medium truncate max-w-[150px]">${proveedor}${esPropio}</span>
+                                    </div>
+                                </div>
+                            </div>`;
+                    }).join('');
+                    results.classList.remove('hidden');
+                    if (window.lucide) lucide.createIcons();
+                } else {
+                    results.classList.add('hidden');
+                }
+            } catch (e) {
+                console.error('Error buscando repuestos:', e);
+                results.classList.add('hidden');
+                AppUtils.showToast('No se pudieron buscar repuestos.', 'error');
+            }
+        }, 300);
+    });
+    
+    // Cerrar resultados al hacer clic fuera
+    document.addEventListener('click', function(e) {
+        if (!input.contains(e.target) && !results.contains(e.target)) {
+            results.classList.add('hidden');
+        }
+    });
+}
+
+window.caSeleccionarRepuestoPorIndex = function(idx) {
+    const item = (window.caLastRepuestoResults || [])[idx];
+    if (!item) return;
+    caSeleccionarRepuesto(item);
+};
+
+window.caSeleccionarRepuesto = function(item) {
+    const results = document.getElementById('ca_repuesto_results');
+    const input = document.getElementById('ca_buscar_repuesto');
+    results?.classList.add('hidden');
+    if (input) input.value = '';
+    
+    // Agregar item con los datos del producto
+    agregarItemCotizacion({
+        tipo_item: 'REPUESTO',
+        descripcion: item.nombre || '',
+        cantidad: 1,
+        precio_unitario: item.precio_final || item.precio || 0,
+        costo_unitario: item.costo_promedio || 0,
+        iva_porcentaje: 19,
+        iva_activo: true, // IVA activado por defecto para productos del catálogo
+        condicion_item: item.condicion || 'NUEVO',
+        notas: `Código: ${item.codigo || 'N/A'} | Marca: ${item.marca || 'N/A'} | Proveedor: ${item.proveedor_nombre || 'N/A'}${item.es_propio ? ' (PROPIO)' : ''}`,
+        producto_id: item.id || null,
+        proveedor_id: item.proveedor_id || null
+    });
+};
 
 function cerrarModalCotizacion() {
     document.getElementById('modalCotizacion').classList.add('hidden');
@@ -772,6 +979,9 @@ function agregarItemCotizacion(item = null) {
     const notas = item?.notas || '';
     const prodId = item?.producto_id || '';
     const provId = item?.proveedor_id || '';
+    // IVA desactivado por defecto para nuevos items; solo true si explícitamente viene true
+    const ivaActivo = item?.iva_activo === true;
+    const ivaPorcentaje = item?.iva_porcentaje || 19;
     
     div.innerHTML = `
         <div class="flex justify-between items-center">
@@ -789,7 +999,19 @@ function agregarItemCotizacion(item = null) {
             <input type="number" class="ca-cantidad w-full p-2 border border-orange-300 rounded text-xs text-center" value="${cant}" min="1" oninput="actualizarItemCotizacion(this)">
             <input type="number" class="ca-precio w-full p-2 border border-orange-300 rounded text-xs text-right" value="${precio}" step="0.01" min="0" oninput="actualizarItemCotizacion(this)">
             <input type="number" class="ca-costo w-full p-2 border border-orange-300 rounded text-xs text-right" value="${costo}" step="0.01" min="0" oninput="actualizarItemCotizacion(this)">
-            <input type="number" class="ca-iva w-full p-2 border border-orange-300 rounded text-xs text-center" value="${iva}" min="0" max="100" step="0.01" oninput="actualizarItemCotizacion(this)">
+            
+            <!-- IVA Toggle + Porcentaje -->
+            <div class="md:col-span-2 flex items-center gap-3">
+                <label class="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" class="ca-iva-activo w-4 h-4 text-orange-600 border-orange-300 rounded focus:ring-orange-500" ${ivaActivo ? 'checked' : ''} onchange="toggleIvaCotizacion(this)">
+                    <span class="text-xs font-medium text-slate-700">IVA</span>
+                </label>
+                <div class="ca-iva-container ${!ivaActivo ? 'hidden' : ''} flex items-center gap-2">
+                    <span class="text-xs text-slate-500">%</span>
+                    <input type="number" class="ca-iva w-full p-2 border border-orange-300 rounded text-xs text-center" value="${ivaPorcentaje}" min="0" max="100" step="0.01" oninput="actualizarItemCotizacion(this)">
+                </div>
+            </div>
+            
             <select class="ca-condicion w-full p-2 border border-orange-300 rounded text-xs bg-white" onchange="actualizarItemCotizacion(this)">
                 <option value="NUEVO" ${cond === 'NUEVO' ? 'selected' : ''}>Nuevo</option>
                 <option value="USADO" ${cond === 'USADO' ? 'selected' : ''}>Usado</option>
@@ -806,7 +1028,23 @@ function agregarItemCotizacion(item = null) {
     if (!item) {
         window.caItems.push({});
         actualizarItemCotizacion(div.querySelector('.ca-descripcion'));
+    } else {
+        // Inicializar el item en caItems con los datos del producto seleccionado
+        actualizarItemCotizacion(div.querySelector('.ca-descripcion'));
     }
+}
+
+function toggleIvaCotizacion(checkbox) {
+    const container = checkbox.closest('.ca-item-row').querySelector('.ca-iva-container');
+    const ivaInput = checkbox.closest('.ca-item-row').querySelector('.ca-iva');
+    if (checkbox.checked) {
+        container.classList.remove('hidden');
+        ivaInput.value = ivaInput.value || 19;
+    } else {
+        container.classList.add('hidden');
+        ivaInput.value = 0;
+    }
+    actualizarItemCotizacion(checkbox);
 }
 
 function actualizarItemCotizacion(input) {
@@ -818,7 +1056,8 @@ function actualizarItemCotizacion(input) {
     const cantidad = parseInt(row.querySelector('.ca-cantidad').value) || 1;
     const precio = parseFloat(row.querySelector('.ca-precio').value) || 0;
     const costo = parseFloat(row.querySelector('.ca-costo').value) || 0;
-    const iva = parseFloat(row.querySelector('.ca-iva').value) || 0;
+    const ivaActivo = row.querySelector('.ca-iva-activo')?.checked || false;
+    const iva = ivaActivo ? (parseFloat(row.querySelector('.ca-iva').value) || 0) : 0;
     const condicion = row.querySelector('.ca-condicion').value;
     const notas = row.querySelector('.ca-notas').value.trim().toUpperCase();
     const producto_id = row.querySelector('.ca-producto-id').value || null;
@@ -839,6 +1078,7 @@ function actualizarItemCotizacion(input) {
         condicion_item: condicion,
         tipo_item: tipo,
         iva_porcentaje: iva,
+        iva_activo: ivaActivo,
         iva_monto: ivaMonto,
         subtotal: subtotal,
         total: total,
@@ -862,6 +1102,192 @@ function actualizarTotalesCotizacion() {
     document.getElementById('ca_total_mano_obra').textContent = '$' + totalManoObra.toFixed(2);
     document.getElementById('ca_total_adicional').textContent = '$' + (totalRepuestos + totalManoObra).toFixed(2);
 }
+
+// Actualizar totales de la orden dinámicamente vía AJAX
+function actualizarTotalesOrden() {
+    fetch(`${URLROOT}/orden/obtenerTotales/${window.ordenId}`)
+        .then(r => r.json())
+        .then(res => {
+            if (res.success && res.data) {
+                const t = res.data;
+
+                document.getElementById('totalRepuestos').textContent = '$' + Number(t.total_repuestos || 0).toFixed(2);
+                document.getElementById('totalManoObra').textContent = '$' + Number(t.total_mano_obra || 0).toFixed(2);
+                document.getElementById('totalGeneral').textContent = '$' + Number(t.total_general || 0).toFixed(2);
+
+                const elAd = document.getElementById('totalAdicionales');
+                if (elAd) elAd.textContent = '$' + Number(t.total_adicionales || 0).toFixed(2);
+                const elConAd = document.getElementById('totalConAdicionales');
+                if (elConAd) elConAd.textContent = '$' + Number(t.total_con_adicionales || 0).toFixed(2);
+            }
+        })
+        .catch(() => {});
+}
+
+// Recargar items de la orden dinámicamente
+async function recargarItemsOrden() {
+    try {
+        const response = await fetch(`${URLROOT}/orden/obtenerRepuestosOrden/${window.ordenId}`);
+        if (!response.ok) throw new Error('Error al cargar items');
+        
+        const res = await response.json();
+        if (!res.success) throw new Error(res.mensaje || 'Error al cargar items');
+        
+        const repuestos = res.data;
+        const tbody = document.getElementById('listaItems');
+        const vacioPlaceholder = document.getElementById('vacioPlaceholder');
+        
+        if (!repuestos || repuestos.length === 0) {
+            if (tbody) tbody.innerHTML = '';
+            if (vacioPlaceholder) vacioPlaceholder.classList.remove('hidden');
+            return;
+        }
+        
+        if (vacioPlaceholder) vacioPlaceholder.classList.add('hidden');
+        
+        let html = '';
+        repuestos.forEach((rep, index) => {
+            const tipoBadge = rep.tipo_item === 'REPUESTO' 
+                ? '<span class="px-2 py-0.5 rounded text-xs font-bold bg-purple-100 text-purple-700">🔧 Repuesto</span>'
+                : '<span class="px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-700">👨‍🔧 Mano de Obra</span>';
+            
+            const ivaActivo = (rep.iva_porcentaje ?? 0) > 0;
+            const ivaContainerClass = ivaActivo ? '' : 'hidden';
+            
+            const deleteBtn = (window.ordenEstado !== 'ENTREGADO' && window.ordenEstado !== 'CANCELADO')
+                ? `<button onclick="eliminarRepuestoOrden(${rep.id})" class="text-rose-500 hover:text-rose-700 p-1" title="Eliminar"><i data-lucide="trash-2" class="w-4 h-4"></i></button>`
+                : '';
+            
+            html += `
+                <tr class="hover:bg-slate-50" data-id="${rep.id}">
+                    <td class="p-3 text-slate-600">${index + 1}</td>
+                    <td class="p-3">${tipoBadge}</td>
+                    <td class="p-3">
+                        <p class="font-medium text-navy-blue">${rep.descripcion}</p>
+                        ${rep.notas ? `<p class="text-[10px] text-slate-500">${rep.notas}</p>` : ''}
+                    </td>
+                    <td class="p-3 text-center">${rep.cantidad}</td>
+                    <td class="p-3 text-right">$${Number(rep.precio_unitario).toFixed(2)}</td>
+                    <td class="p-3 text-right">
+                        <div class="flex items-center gap-2">
+                            <label class="flex items-center gap-1 cursor-pointer">
+                                <input type="checkbox" class="item-iva-activo w-4 h-4 text-purple-600 border-purple-300 rounded focus:ring-purple-500" 
+                                       data-item-id="${rep.id}"
+                                       ${ivaActivo ? 'checked' : ''}
+                                       onchange="toggleIvaItem(this)">
+                                <span class="text-xs font-medium text-slate-700">IVA</span>
+                            </label>
+                            <div class="item-iva-container ${ivaActivo ? '' : 'hidden'} flex items-center gap-1">
+                                <span class="text-xs text-slate-500">%</span>
+                                <input type="number" class="item-iva w-full p-1 border border-slate-300 rounded text-xs text-center" 
+                                       value="${rep.iva_porcentaje ?? 0}" 
+                                       min="0" max="100" step="0.01"
+                                       data-item-id="${rep.id}"
+                                       oninput="actualizarIvaItem(this)">
+                            </div>
+                        </div>
+                    </td>
+                    <td class="p-3 text-right font-bold text-navy-blue">$${Number(rep.total).toFixed(2)}</td>
+                    <td class="p-3 text-center">${deleteBtn}</td>
+                </tr>
+            `;
+        });
+        
+        const tbody = document.getElementById('listaItems');
+        if (tbody) tbody.innerHTML = html;
+        
+        const vacioPlaceholder = document.getElementById('vacioPlaceholder');
+        if (vacioPlaceholder) vacioPlaceholder.classList.add('hidden');
+        
+        if (window.lucide) lucide.createIcons();
+        
+    } catch (error) {
+        console.error('Error recargando items:', error);
+        AppUtils.showToast('Error al recargar items', 'error');
+    }
+}
+
+// Actualizar totales de la orden desde respuesta del servidor
+function actualizarTotalesOrdenDesdeRespuesta(totales) {
+    const totalRepuestos = Number(totales.total_repuestos || 0);
+    const totalManoObra = Number(totales.total_mano_obra || 0);
+    const totalGeneral = Number(totales.total_general || 0);   // ya incluye IVA
+
+    document.getElementById('totalRepuestos').textContent = '$' + totalRepuestos.toFixed(2);
+    document.getElementById('totalManoObra').textContent = '$' + totalManoObra.toFixed(2);
+    document.getElementById('totalGeneral').textContent = '$' + totalGeneral.toFixed(2);
+
+    const totalAdicionalesEl = document.getElementById('totalAdicionales');
+    const totalConAdicionalesEl = document.getElementById('totalConAdicionales');
+    if (totalAdicionalesEl && totalConAdicionalesEl) {
+        const totalAdicionales = Number(String(totalAdicionalesEl.textContent).replace(/[^0-9.,-]/g, '').replace(',', '')) || 0;
+        totalConAdicionalesEl.textContent = '$' + (totalGeneral + totalAdicionales).toFixed(2);
+    }
+}
+
+// Toggle IVA por item individual (en la tabla de repuestos)
+function toggleIvaItem(checkbox) {
+    const itemId = checkbox.dataset.itemId;
+    const container = checkbox.closest('td').querySelector('.item-iva-container');
+    const ivaInput = checkbox.closest('td').querySelector('.item-iva');
+    
+    if (checkbox.checked) {
+        container.classList.remove('hidden');
+        ivaInput.value = ivaInput.value || 19;
+    } else {
+        container.classList.add('hidden');
+        ivaInput.value = 0;
+    }
+    
+    // Actualizar en servidor
+    actualizarIvaItemServidor(itemId, checkbox.checked ? (parseFloat(ivaInput.value) || 19) : 0);
+}
+
+// Actualizar IVA por item individual (input porcentaje)
+function actualizarIvaItem(input) {
+    const itemId = input.dataset.itemId;
+    const ivaActivo = input.closest('td').querySelector('.item-iva-activo')?.checked ?? false;
+    const ivaPorcentaje = ivaActivo ? (parseFloat(input.value) || 0) : 0;
+    
+    actualizarIvaItemServidor(itemId, ivaPorcentaje);
+}
+
+// Actualizar IVA de item en servidor
+async function actualizarIvaItemServidor(itemId, ivaPorcentaje) {
+    try {
+        const response = await fetch(`${URLROOT}/orden/actualizarIvaItem`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
+            body: JSON.stringify({ item_id: itemId, iva_porcentaje: ivaPorcentaje })
+        });
+        const res = await response.json();
+        if (res.success) {
+            // Actualizar totales en la UI
+            if (res.totales) {
+                actualizarTotalesOrdenDesdeRespuesta(res.totales);
+            }
+            // Actualizar el total del item en la fila
+            const row = document.querySelector(`tr[data-id="${itemId}"]`);
+            if (row && res.item_total) {
+                const totalCell = row.querySelector('td:nth-child(7)');
+                if (totalCell) totalCell.textContent = '$' + Number(res.item_total).toFixed(2);
+            }
+        } else {
+            AppUtils.showToast(res.mensaje || 'Error al actualizar IVA', 'error');
+        }
+    } catch (e) {
+        console.error('Error actualizando IVA item:', e);
+        AppUtils.showToast('Error de conexión', 'error');
+    }
+}
+
+// Sincronizar facturación con la orden actual
+async function sincronizarFacturacionConOrden() {
+    try {
+        const resp = await fetch(`${URLROOT}/orden/sincronizarFacturacion/${window.ordenId}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' }
+        });
 
 function eliminarItemCotizacion(btn) {
     const row = btn.closest('.ca-item-row');
@@ -900,7 +1326,7 @@ function guardarCotizacionAdicional(enviar = false) {
     
     fetch(`${URLROOT}/orden/crearCotizacionAdicional`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
         body: JSON.stringify({
             orden_id: window.ordenId,
             motivo: motivo,
@@ -913,10 +1339,12 @@ function guardarCotizacionAdicional(enviar = false) {
         if (res.success) {
             AppUtils.showToast(res.mensaje, 'success');
             cerrarModalCotizacion();
+            // Actualizar lista de cotizaciones dinámicamente
+            if (res.cotizacion) {
+                agregarCotizacionALista(res.cotizacion);
+            }
             if (enviar && res.cotizacion_id) {
                 setTimeout(() => enviarCotizacionAdicional(res.cotizacion_id), 500);
-            } else {
-                setTimeout(() => location.reload(), 1000);
             }
         } else {
             AppUtils.showToast(res.mensaje || 'Error', 'error');
@@ -932,7 +1360,7 @@ function guardarYEnviarCotizacion() {
 function enviarCotizacionAdicional(cotizacionId) {
     fetch(`${URLROOT}/orden/enviarCotizacionAdicional/${cotizacionId}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' }
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' }
     })
     .then(r => r.json())
     .then(res => {
@@ -942,22 +1370,32 @@ function enviarCotizacionAdicional(cotizacionId) {
 }
 
 function eliminarRepuestoOrden(itemId) {
-    if (!confirm('¿Eliminar este repuesto/item?')) return;
-    
-    fetch(`${URLROOT}/orden/eliminarRepuesto`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' },
-        body: JSON.stringify({ item_id: itemId })
-    })
-    .then(r => r.json())
-    .then(res => {
-        if (res.success) {
-            AppUtils.showToast('Item eliminado', 'success');
-            setTimeout(() => location.reload(), 800);
-        } else {
-            AppUtils.showToast(res.mensaje || 'Error', 'error');
+    AppUtils.confirmAction(
+        '¿Eliminar este repuesto/item?',
+        '',
+        async () => {
+            const response = await fetch(`${URLROOT}/orden/eliminarRepuesto`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
+                body: JSON.stringify({ item_id: itemId })
+            });
+            const res = await response.json();
+            if (res.success) {
+                AppUtils.showToast('Item eliminado', 'success');
+                // Actualizar UI dinámicamente sin recargar
+                const row = document.querySelector(`tr[data-id="${itemId}"]`);
+                if (row) row.remove();
+                // Actualizar totales en la orden
+                if (res.totales) {
+                    actualizarTotalesOrdenDesdeRespuesta(res.totales);
+                }
+                // Sincronizar facturación si hay borrador
+                await sincronizarFacturacionConOrden();
+            } else {
+                AppUtils.showToast(res.mensaje || 'Error', 'error');
+            }
         }
-    });
+    );
 }
 
 function subirAdjunto(file) {
@@ -971,7 +1409,7 @@ function subirAdjunto(file) {
     
     fetch(`${URLROOT}/orden/subirAdjunto`, {
         method: 'POST',
-        headers: { 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' },
+        headers: { 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
         body: formData
     })
     .then(r => r.json())
@@ -986,22 +1424,322 @@ function subirAdjunto(file) {
 }
 
 function eliminarAdjunto(adjuntoId) {
-    if (!confirm('¿Eliminar este adjunto?')) return;
+    AppUtils.confirmAction(
+        '¿Eliminar este adjunto?',
+        '',
+        async () => {
+            const response = await fetch(`${URLROOT}/orden/eliminarAdjunto`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
+                body: JSON.stringify({ adjunto_id: adjuntoId })
+            });
+            const res = await response.json();
+            if (res.success) {
+                AppUtils.showToast('Adjunto eliminado', 'success');
+                setTimeout(() => location.reload(), 800);
+            } else {
+                AppUtils.showToast(res.mensaje || 'Error', 'error');
+            }
+        }
+    );
+}
+
+// Side Panel para Historial de Aprobaciones
+function verLogAprobaciones() {
+    const panel = document.getElementById('sidepanelAprobaciones');
+    const content = document.getElementById('sidepanelAprobacionesContent');
+    panel.classList.remove('hidden');
+    panel.classList.add('flex');
+    document.body.style.overflow = 'hidden';
     
-    fetch(`${URLROOT}/orden/eliminarAdjunto`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' },
-        body: JSON.stringify({ adjunto_id: adjuntoId })
-    })
-    .then(r => r.json())
-    .then(res => {
-        if (res.success) {
-            AppUtils.showToast('Adjunto eliminado', 'success');
-            setTimeout(() => location.reload(), 800);
-        } else {
-            AppUtils.showToast(res.mensaje || 'Error', 'error');
+    fetch(`${URLROOT}/orden/logAprobaciones/${window.ordenId}`)
+        .then(r => r.json())
+        .then(res => {
+            if (res.success && res.data.length > 0) {
+                let html = '<div class="space-y-3">';
+                res.data.forEach(log => {
+                    const montos = log.montos_json ? JSON.parse(log.montos_json) : null;
+                    const tipoIcon = {
+                        'SOLICITUD_ENVIADA': '📤',
+                        'APROBADA_CLIENTE': '✅',
+                        'RECHAZADA_CLIENTE': '❌',
+                        'MODIFICADA_MECANICO': '🔧',
+                        'COTIZACION_ENVIADA': '📋',
+                        'COTIZACION_APROBADA': '✅',
+                        'COTIZACION_RECHAZADA': '❌',
+                        'APROBADA_SISTEMA': '✅',
+                        'FACTURADA': '🧾',
+                        'REENVIO_COTIZACION': '🔄'
+                    };
+                    const icon = tipoIcon[log.tipo_evento] || '📝';
+                    html += `
+                        <div class="border-l-2 border-slate-200 pl-4 pb-4 relative">
+                            <div class="absolute left-[-6px] top-0 w-2 h-2 rounded-full bg-slate-400"></div>
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="font-medium text-slate-800 flex items-center gap-2">
+                                        <span class="text-lg">${icon}</span>
+                                        ${log.tipo_evento}
+                                    </p>
+                                    <p class="text-xs text-slate-500">${new Date(log.fecha).toLocaleString()} • Por: ${log.usuario_staff_nombre || log.usuario_username || log.cliente_nombre || 'Sistema'} (${log.usuario_tipo})</p>
+${log.detalle ? `<p class="text-sm text-slate-600 mt-1">${log.detalle}</p>` : ''}
+${montos ? `<div class="mt-2 p-2 bg-slate-50 rounded text-xs font-mono">Repuestos: $\${Number(montos.total_repuestos||0).toFixed(2)} | MO: $\${Number(montos.total_mano_obra||0).toFixed(2)} | Total: $\${Number(montos.total_general||0).toFixed(2)}</div>` : ''}
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-600">${log.estado_anterior}</span>
+                                    <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400"></i>
+                                    <span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-100 text-emerald-700">${log.estado_nuevo}</span>
+                                </div>
+                            </div>
+                        </div>`;
+                });
+                html += '</div>';
+                content.innerHTML = html;
+                if (window.lucide) lucide.createIcons();
+            } else {
+                content.innerHTML = '<div class="text-center text-slate-400 py-8"><i data-lucide="history" class="w-12 h-12 mx-auto mb-2 opacity-50"></i><p>No hay historial de aprobaciones</p></div>';
+                if (window.lucide) lucide.createIcons();
+            }
+        })
+        .catch(() => {
+            content.innerHTML = '<div class="text-center text-red-500 py-8"><i data-lucide="alert-circle" class="w-12 h-12 mx-auto mb-2"></i><p>Error al cargar historial</p></div>';
+        });
+}
+
+function cerrarSidepanelAprobaciones() {
+    const panel = document.getElementById('sidepanelAprobaciones');
+    panel.classList.add('hidden');
+    panel.classList.remove('flex');
+    document.body.style.overflow = '';
+}
+
+// Acciones para Cotizaciones Adicionales
+async function aprobarCotizacionAdicional(cotizacionId) {
+    AppUtils.confirmAction(
+        '¿Aprobar esta cotización adicional?',
+        'Esto anexará los items a la orden de servicio y actualizará el borrador en facturación.',
+        async () => {
+            try {
+                const response = await fetch(`${URLROOT}/orden/aprobarCotizacionAdicional`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
+                    body: JSON.stringify({ cotizacion_id: cotizacionId, accion: 'aprobar' })
+                });
+                const res = await response.json();
+                if (res.success) {
+                    AppUtils.showToast('Cotización aprobada y anexada a la orden', 'success');
+                    // Actualizar UI dinámicamente
+                    actualizarCotizacionEnLista(cotizacionId, 'APROBADA');
+                    // Actualizar totales de la orden dinámicamente
+                    actualizarTotalesOrden();
+                    // Recargar items de la orden dinámicamente
+                    await recargarItemsOrden();
+                } else {
+                    AppUtils.showToast(res.mensaje || 'Error al aprobar', 'error');
+                }
+            } catch (e) {
+                AppUtils.showToast('Error de conexión', 'error');
+            }
+        },
+        'question',
+        'Sí, aprobar',
+        '#10b981',
+        'Cancelar'
+    );
+}
+
+async function rechazarCotizacionAdicional(cotizacionId) {
+    const { value: comentario } = await AppAlert.fire({
+        title: 'Rechazar Cotización',
+        html: '<p class="text-left">¿Rechazar esta cotización adicional?</p><textarea id="ca_rechazo_comentario" class="w-full p-3 border border-slate-300 rounded-lg mt-2" rows="3" placeholder="Motivo del rechazo (opcional)"></textarea>',
+        showCancelButton: true,
+        confirmButtonText: 'Sí, rechazar',
+        confirmButtonColor: '#ef4444',
+        cancelButtonText: 'Cancelar',
+        preConfirm: () => {
+            return document.getElementById('ca_rechazo_comentario').value;
         }
     });
+    
+    if (comentario === undefined) return;
+    
+    try {
+        const response = await fetch(`${URLROOT}/orden/aprobarCotizacionAdicional`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
+            body: JSON.stringify({ cotizacion_id: cotizacionId, accion: 'rechazar', comentario })
+        });
+        const res = await response.json();
+        if (res.success) {
+            AppUtils.showToast('Cotización rechazada', 'success');
+            actualizarCotizacionEnLista(cotizacionId, 'RECHAZADA');
+            actualizarTotalesOrden();
+        } else {
+            AppUtils.showToast(res.mensaje || 'Error al rechazar', 'error');
+        }
+    } catch (e) {
+        AppUtils.showToast('Error de conexión', 'error');
+    }
+}
+
+async function eliminarCotizacionAdicional(cotizacionId) {
+    AppUtils.confirmAction(
+        '¿Eliminar esta cotización adicional?',
+        'Esta acción no se puede deshacer.',
+        async () => {
+            try {
+                const response = await fetch(`${URLROOT}/orden/eliminarCotizacionAdicional`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
+                    body: JSON.stringify({ cotizacion_id: cotizacionId })
+                });
+                const res = await response.json();
+                if (res.success) {
+                    AppUtils.showToast('Cotización eliminada', 'success');
+                    // Eliminar del DOM
+                    const el = document.querySelector(`[data-ca-id="${cotizacionId}"]`);
+                    if (el) el.remove();
+                    // Actualizar contador
+                    const countEl = document.querySelector('h3.flex.items-center.gap-2');
+                    if (countEl) {
+                        const currentCount = parseInt(countEl.textContent.match(/\((\d+)\)/)?.[1] || '0');
+                        countEl.innerHTML = countEl.innerHTML.replace(/\(\d+\)/, `(${currentCount - 1})`);
+                    }
+                } else {
+                    AppUtils.showToast(res.mensaje || 'Error al eliminar', 'error');
+                }
+            } catch (e) {
+                AppUtils.showToast('Error de conexión', 'error');
+            }
+        }
+    );
+}
+
+function actualizarCotizacionEnLista(cotizacionId, nuevoEstado) {
+    const el = document.querySelector(`[data-ca-id="${cotizacionId}"]`);
+    if (!el) return;
+    
+    const estadoColors = {
+        'APROBADA': 'border-green-300 bg-green-50',
+        'RECHAZADA': 'border-red-300 bg-red-50',
+        'ENVIADA': 'bg-amber-50 border-amber-200',
+        'BORRADOR': 'bg-amber-50 border-amber-200'
+    };
+    const badgeColors = {
+        'APROBADA': 'bg-green-100 text-green-800',
+        'RECHAZADA': 'bg-red-100 text-red-800',
+        'ENVIADA': 'bg-blue-100 text-blue-800',
+        'BORRADOR': 'bg-gray-100 text-gray-800'
+    };
+    
+    el.className = `border border-slate-200 rounded-xl overflow-hidden ${estadoColors[nuevoEstado] || ''}`;
+    el.querySelector('span.px-3').className = `px-3 py-1 rounded-full text-xs font-bold uppercase ${badgeColors[nuevoEstado] || ''}`;
+    el.querySelector('span.px-3').textContent = nuevoEstado;
+    
+    // Remover botones de acción si ya no aplica
+    const accionesDiv = el.querySelector('.px-4.py-3.border-t');
+    if (accionesDiv && (nuevoEstado === 'APROBADA' || nuevoEstado === 'RECHAZADA')) {
+        accionesDiv.remove();
+    }
+}
+
+// Agregar cotización nueva a la lista dinámicamente
+function agregarCotizacionALista(ca) {
+    const container = document.getElementById('cotizaciones-adicionales-list');
+    if (!container) return;
+    
+    // Si estaba el mensaje "No hay cotizaciones", eliminarlo
+    const emptyMsg = container.querySelector('.text-center.py-8');
+    if (emptyMsg) emptyMsg.remove();
+    
+    const estadoColors = {
+        'BORRADOR': 'bg-amber-50 border-amber-200',
+        'ENVIADA': 'bg-amber-50 border-amber-200',
+        'APROBADA': 'border-green-300 bg-green-50',
+        'RECHAZADA': 'border-red-300 bg-red-50',
+        'EXPIRADA': 'bg-gray-100 border-gray-200'
+    };
+    const badgeColors = {
+        'BORRADOR': 'bg-gray-100 text-gray-800',
+        'ENVIADA': 'bg-blue-100 text-blue-800',
+        'APROBADA': 'bg-green-100 text-green-800',
+        'RECHAZADA': 'bg-red-100 text-red-800',
+        'EXPIRADA': 'bg-gray-100 text-gray-500'
+    };
+    
+    const div = document.createElement('div');
+    div.className = `border border-slate-200 rounded-xl overflow-hidden ${estadoColors[ca.estado] || ''}`;
+    div.dataset.caId = ca.id;
+    
+    const fechaCreacion = ca.fecha_creacion ? new Date(ca.fecha_creacion).toLocaleString('es-ES', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : '';
+    
+    div.innerHTML = `
+        <div class="p-4 border-b border-slate-200 flex justify-between items-start">
+            <div>
+                <p class="font-bold text-slate-800">${ca.numero_cotizacion}</p>
+                <p class="text-xs text-slate-500">${fechaCreacion}</p>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold uppercase ${badgeColors[ca.estado] || ''}">
+                ${ca.estado}
+            </span>
+        </div>
+        <div class="p-4">
+            <p class="text-sm text-slate-700 mb-2"><strong>Motivo:</strong> ${ca.motivo}</p>
+            <p class="text-sm text-slate-700 mb-3"><strong>Trabajos:</strong> ${ca.descripcion_trabajos_nuevos}</p>
+            <div class="grid grid-cols-3 gap-2 text-sm">
+                <div class="bg-white p-2 rounded border">
+                    <p class="text-xs text-slate-500">Repuestos Nuevos</p>
+                    <p class="font-bold text-purple-700">$${Number(ca.total_repuestos_nuevos).toFixed(2)}</p>
+                </div>
+                <div class="bg-white p-2 rounded border">
+                    <p class="text-xs text-slate-500">Mano de Obra Nueva</p>
+                    <p class="font-bold text-blue-700">$${Number(ca.total_mano_obra_nueva).toFixed(2)}</p>
+                </div>
+                <div class="bg-white p-2 rounded border border-2 border-orange-300">
+                    <p class="text-xs text-slate-500">Total Adicional</p>
+                    <p class="font-black text-orange-700">$${Number(ca.total_adicional).toFixed(2)}</p>
+                </div>
+            </div>
+            <div class="mt-3 pt-3 border-t border-slate-200 text-sm">
+                <p class="text-slate-600"><strong>Total Acumulado:</strong> <span class="font-black text-navy-blue">$${Number(ca.total_acumulado).toFixed(2)}</span></p>
+            </div>
+        </div>
+        ${ca.adjuntos && ca.adjuntos.length > 0 ? `
+        <div class="px-4 pb-4 border-t border-slate-200">
+            <p class="text-xs font-bold text-slate-500 uppercase mb-2">Fotos de hallazgos:</p>
+            <div class="flex gap-2 overflow-x-auto">
+                ${ca.adjuntos.map(adj => `<img src="${URLROOT}/${adj.ruta_archivo}" alt="" class="h-20 w-auto object-cover rounded border">`).join('')}
+            </div>
+        </div>` : ''}
+        
+        <!-- Acciones para cotizaciones en BORRADOR o ENVIADA -->
+        ${['BORRADOR', 'ENVIADA'].includes(ca.estado) ? `
+        <div class="px-4 py-3 border-t border-slate-200 bg-slate-50 flex gap-2">
+            ${ca.estado === 'ENVIADA' ? `
+            <button onclick="aprobarCotizacionAdicional(${ca.id})" class="flex-1 bg-emerald-600 text-white py-2 rounded-lg font-bold hover:bg-emerald-700 transition flex items-center justify-center gap-2">
+                <i data-lucide="check-circle" class="w-4 h-4"></i> Aprobar y Anexar
+            </button>
+            <button onclick="rechazarCotizacionAdicional(${ca.id})" class="px-4 bg-red-600 text-white py-2 rounded-lg font-bold hover:bg-red-700 transition flex items-center gap-2">
+                <i data-lucide="x-circle" class="w-4 h-4"></i> Rechazar
+            </button>` : `
+            <button onclick="enviarCotizacionAdicional(${ca.id})" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center justify-center gap-2">
+                <i data-lucide="send" class="w-4 h-4"></i> Enviar al Cliente
+            </button>`}
+            <button onclick="eliminarCotizacionAdicional(${ca.id})" class="px-4 bg-rose-600 text-white py-2 rounded-lg font-bold hover:bg-rose-700 transition flex items-center gap-2">
+                <i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar
+            </button>
+        </div>` : ''}
+    `;
+    
+    container.prepend(div);
+    if (window.lucide) lucide.createIcons();
+    
+    // Actualizar contador
+    const countEl = document.querySelector('h3.flex.items-center.gap-2');
+    if (countEl) {
+        const currentCount = parseInt(countEl.textContent.match(/\((\d+)\)/)?.[1] || '0');
+        countEl.innerHTML = countEl.innerHTML.replace(/\(\d+\)/, `(${currentCount + 1})`);
+    }
 }
 
 function imprimirOrden() {
@@ -1016,44 +1754,23 @@ function enviarEmailCliente() {
     AppUtils.showToast('Función en desarrollo', 'info');
 }
 
-function verLogAprobaciones() {
-    fetch(`${URLROOT}/orden/logAprobaciones/${window.ordenId}`)
-        .then(r => r.json())
-        .then(res => {
-            if (res.success && res.data.length > 0) {
-                let html = '<div class="space-y-3 max-h-96 overflow-y-auto">';
-                res.data.forEach(log => {
-                    const montos = log.montos_json ? JSON.parse(log.montos_json) : null;
-                    html += `
-                        <div class="border-l-2 border-slate-200 pl-4 pb-4 relative">
-                            <div class="absolute left-[-6px] top-0 w-2 h-2 rounded-full bg-slate-400"></div>
-                            <div class="flex justify-between items-start">
-                                <div>
-                                    <p class="font-medium text-slate-800">${log.tipo_evento}</p>
-                                    <p class="text-xs text-slate-500">${new Date(log.fecha).toLocaleString()} • Por: ${log.usuario_staff_nombre || log.usuario_username || log.cliente_nombre || 'Sistema'} (${log.usuario_tipo})</p>
-                                    ${log.detalle ? `<p class="text-sm text-slate-600 mt-1">${log.detalle}</p>` : ''}
-                                    ${montos ? `<div class="mt-2 p-2 bg-slate-50 rounded text-xs font-mono">Repuestos: $${Number(montos.total_repuestos||0).toFixed(2)} | MO: $${Number(montos.total_mano_obra||0).toFixed(2)} | Total: $${Number(montos.total_general||0).toFixed(2)}</div>` : ''}
-                                </div>
-                                <div class="flex items-center gap-2">
-                                    <span class="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-600">${log.estado_anterior}</span>
-                                    <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400"></i>
-                                    <span class="px-2 py-0.5 rounded text-xs font-bold bg-emerald-100 text-emerald-700">${log.estado_nuevo}</span>
-                                </div>
-                            </div>
-                        </div>`;
-                });
-                html += '</div>';
-                AppAlert.fire({
-                    title: 'Historial de Aprobaciones',
-                    html: html,
-                    width: '700px',
-                    showConfirmButton: true,
-                    confirmButtonText: 'Cerrar',
-                    didOpen: () => { if (window.lucide) lucide.createIcons(); }
-                });
-            } else {
-                AppUtils.showToast('No hay historial de aprobaciones', 'info');
-            }
-        });
+function reenviarCotizacion() {
+    AppUtils.confirmAction(
+        '¿Reenviar la cotización al cliente?',
+        'Esto reseteará el estado a PENDIENTE y enviará un nuevo email al cliente para que apruebe o rechace.',
+        async () => {
+            const response = await fetch(`${URLROOT}/orden/reenviarCotizacion/${window.ordenId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' }
+            });
+            const res = await response.json();
+            AppUtils.showToast(res.mensaje, res.success ? 'success' : 'error');
+            if (res.success) setTimeout(() => location.reload(), 1500);
+        },
+        'warning',
+        'Sí, reenviar',
+        '#f59e0b',
+        'Cancelar'
+    );
 }
 </script>

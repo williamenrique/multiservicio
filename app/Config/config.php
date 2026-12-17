@@ -110,3 +110,7 @@ if (!function_exists('getallheaders')) {
         return $headers;
     }
 }
+// Alias defensivo: compatibilidad con código legado que use APP_ROOT
+if (!defined('APP_ROOT')) {
+    define('APP_ROOT', APPROOT);
+}

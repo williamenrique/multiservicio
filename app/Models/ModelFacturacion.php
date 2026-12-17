@@ -1,38 +1,24 @@
 <?php
 /**
  * Modelo de Facturación
- * 
- * v2.2 (2026-10-08):
- *   • Nuevo: obtenerAbonosPorFactura() — historial de abonos.
- *   • Nuevo: obtenerReciboAbono() — datos para PDF del recibo.
- *   • Nuevo: actualizarEstadoGestion() — semáforo de cobranza.
- *   • Modificado: obtenerFacturasCreditoPorCliente() ahora incluye
- *     `estado_gestion` y `ultimo_abono` (fecha + monto del último pago).
- * 
- * v2.3 (2026-10-09) — FIX CRÍTICO:
- *   • registrarAbono() ahora inserta usuario_id en table_abonos_clientes.
- *     Antes lo dejaba NULL aunque la columna se usa en:
- *       - ModelFacturas::obtenerPorId (JOIN para mostrar "Registrado por")
- *       - ModelFacturacion::obtenerAbonosPorFactura
- *       - ModelFacturacion::obtenerReciboAbono
- *     Requiere migración: sql/migration_abonos_usuario_id.sql
- * 
- * v2.4 (2026-10-14) — FIX CRÍTICO:
- *   • guardarCabeceraVenta() ahora vincula/crea el vehículo en
- *     `table_vehiculos` cuando se guarda una factura con placa y
- *     cliente_id. Antes la factura guardaba placa + cliente_id
- *     pero la relación vehículo↔cliente quedaba huérfana en la BD,
- *     lo que rompía búsquedas por placa y el historial del vehículo.
- * 
- *     Casos cubiertos:
- *       1. Vehículo existe con cliente_id DIFERENTE → se reasigna al nuevo cliente.
- *       2. Vehículo existe con cliente_id NULL → se asigna.
- *       3. Vehículo NO existe → se crea con datos extraídos del campo
- *          `modelo` (formato "MARCA MODELO" o solo "MODELO").
- * 
- *     IMPORTANTE: No se ejecuta si falta placa o cliente_id, o si la
- *     factura viene de una O.S. (porque la O.S. ya gestionó el vínculo).
+ * v3.0 (2026-12-17) — IVA ÚNICO DESDE BD + SINCRONIZACIÓN BIDIRECCIONAL OS↔FACTURA
+ *   • Toda tasa de IVA se lee de table_company_settings.iva (IvaHelper).
+ *   • Convención única:
+ *       - Orden: total_repuestos y total_mano_obra YA incluyen IVA por ítem;
+ *                total_general = total_repuestos + total_mano_obra.
+ *       - Factura: subtotal (sin IVA) + iva_monto = total.
+ *   • sincronizarOrdenDesdeBorradorFactura(): si el borrador de factura se edita
+ *     y su origen es TALLER con orden_id, actualiza ítems y totales en la OS.
+ *   • guardarCabeceraVenta() persiste iva_activo y tasa_iva del payload.
  */
+// require_once APP_ROOT . '/app/Helpers/IvaHelper.php';
+if (!class_exists('IvaHelper')) {
+    $__ivaHelper = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'Helpers' . DIRECTORY_SEPARATOR . 'IvaHelper.php';
+    if (is_file($__ivaHelper)) {
+        require_once $__ivaHelper;
+    }
+}
+
 class ModelFacturacion {
     private $db;
 
@@ -71,42 +57,25 @@ class ModelFacturacion {
     public function buscarItems($termino, $facturaActualId = null) {
         $like = "%$termino%";
         $this->db->query("SELECT 
-                            i.id, 
-                            i.codigo,
-                            i.nombre, 
-                            i.marca,
-                            i.categoria, 
-                            i.condicion,
-                            i.stock, 
-                            i.stock as stock_total,
-                            i.precio, 
-                            i.costo_promedio,
-                            i.oferta_activa,
-                            i.oferta_porcentaje,
-                            i.oferta_fecha_inicio,
-                            i.oferta_fecha_fin,
+                            i.id, i.codigo, i.nombre, i.marca, i.categoria, i.condicion,
+                            i.stock, i.stock as stock_total, i.precio, i.costo_promedio,
+                            i.oferta_activa, i.oferta_porcentaje, i.oferta_fecha_inicio, i.oferta_fecha_fin,
                             CASE 
-                                WHEN i.oferta_activa = 1 
-                                     AND i.oferta_porcentaje > 0 
+                                WHEN i.oferta_activa = 1 AND i.oferta_porcentaje > 0
                                      AND (i.oferta_fecha_inicio IS NULL OR i.oferta_fecha_inicio <= CURDATE())
                                      AND (i.oferta_fecha_fin IS NULL OR i.oferta_fecha_fin >= CURDATE())
                                 THEN ROUND(i.precio * (1 - i.oferta_porcentaje / 100), 2)
                                 ELSE i.precio
                             END as precio_final,
                             CASE 
-                                WHEN i.oferta_activa = 1 
-                                     AND i.oferta_porcentaje > 0 
+                                WHEN i.oferta_activa = 1 AND i.oferta_porcentaje > 0
                                      AND (i.oferta_fecha_inicio IS NULL OR i.oferta_fecha_inicio <= CURDATE())
                                      AND (i.oferta_fecha_fin IS NULL OR i.oferta_fecha_fin >= CURDATE())
-                                THEN 1
-                                ELSE 0
+                                THEN 1 ELSE 0
                             END as en_oferta_vigente,
-                            sp.proveedor_id,
-                            p.nombre as proveedor_nombre,
-                            p.es_propio,
+                            sp.proveedor_id, p.nombre as proveedor_nombre, p.es_propio,
                             (COALESCE(sp.cantidad, 0) - COALESCE((
-                                SELECT SUM(vd.cantidad)
-                                FROM table_facturas_detalle vd
+                                SELECT SUM(vd.cantidad) FROM table_facturas_detalle vd
                                 INNER JOIN table_facturas v ON vd.factura_id = v.id
                                 WHERE vd.producto_id = i.id
                                   AND vd.proveedor_id = sp.proveedor_id
@@ -116,9 +85,7 @@ class ModelFacturacion {
                           FROM table_inventario i
                           LEFT JOIN table_stock_proveedor sp ON sp.producto_id = i.id
                           LEFT JOIN table_proveedores p ON p.id = sp.proveedor_id
-                          WHERE (i.nombre LIKE :term_nom 
-                              OR i.categoria LIKE :term_cat 
-                              OR i.id LIKE :term_id) 
+                          WHERE (i.nombre LIKE :term_nom OR i.categoria LIKE :term_cat OR i.id LIKE :term_id)
                             AND i.estado = 'ACTIVO'
                           ORDER BY (stock_disponible > 0) DESC, i.nombre ASC
                           LIMIT 30");
@@ -134,9 +101,13 @@ class ModelFacturacion {
         return $this->db->resultSet();
     }
 
+    /**
+     * Lista borradores con info de la orden (incluye IVA de la orden) e ítems con snapshot.
+     */
     public function obtenerBorradoresCompleto() {
         $this->db->query("SELECT v.*, v.observaciones as observaciones, 
                                  os.diagnostico_entrada as diagnostico_entrada, os.observaciones as observaciones_orden,
+                                 os.iva_activo as orden_iva_activo, os.tasa_iva as orden_tasa_iva,
                                  CONCAT('FAC-', LPAD(v.id, 3, '0')) as id_formateado,
                                  COALESCE(sm.id, (SELECT vd.mecanico_id FROM table_facturas_detalle vd WHERE vd.factura_id = v.id AND vd.mecanico_id IS NOT NULL LIMIT 1)) as mecanico_id,
                                  COALESCE(sm.nombre, (SELECT s2.nombre FROM table_facturas_detalle vd2 JOIN table_staff s2 ON vd2.mecanico_id = s2.id WHERE vd2.factura_id = v.id AND vd2.mecanico_id IS NOT NULL LIMIT 1), su.nombre, u.username) as usuario_nombre, 
@@ -154,27 +125,14 @@ class ModelFacturacion {
         $ventas = $this->db->resultSet();
 
         foreach ($ventas as $key => $venta) {
-            // ─── FIX v3.7: Recuperar info de oferta desde table_inventario ───
-            // ─── v3.0: vd.* ya incluye condicion_item (snapshot histórico) ───
-            $this->db->query("SELECT 
-                                vd.*,
-                                p.nombre as proveedor_nombre,
-                                i.id as prod_id,
-                                i.nombre as producto_nombre,
-                                i.precio as producto_precio_actual,
+            $this->db->query("SELECT vd.*, p.nombre as proveedor_nombre,
+                                i.id as prod_id, i.nombre as producto_nombre, i.precio as producto_precio_actual,
                                 i.condicion as producto_condicion_actual,
-                                i.oferta_activa,
-                                i.oferta_porcentaje,
-                                i.oferta_fecha_inicio,
-                                i.oferta_fecha_fin,
-                                CASE 
-                                    WHEN i.oferta_activa = 1 
-                                         AND i.oferta_porcentaje > 0 
-                                         AND (i.oferta_fecha_inicio IS NULL OR i.oferta_fecha_inicio <= CURDATE())
-                                         AND (i.oferta_fecha_fin IS NULL OR i.oferta_fecha_fin >= CURDATE())
-                                    THEN 1
-                                    ELSE 0
-                                END as en_oferta_vigente
+                                i.oferta_activa, i.oferta_porcentaje, i.oferta_fecha_inicio, i.oferta_fecha_fin,
+                                CASE WHEN i.oferta_activa = 1 AND i.oferta_porcentaje > 0
+                                     AND (i.oferta_fecha_inicio IS NULL OR i.oferta_fecha_inicio <= CURDATE())
+                                     AND (i.oferta_fecha_fin IS NULL OR i.oferta_fecha_fin >= CURDATE())
+                                THEN 1 ELSE 0 END as en_oferta_vigente
                               FROM table_facturas_detalle vd 
                               LEFT JOIN table_inventario i ON vd.producto_id = i.id
                               LEFT JOIN table_proveedores p ON vd.proveedor_id = p.id
@@ -183,25 +141,18 @@ class ModelFacturacion {
             $items = $this->db->resultSet();
             
             $ventas[$key]->items = array_map(function($it) {
-                // ─── FIX v3.7: Reconstruir metadatos de oferta ───
-                // Si el producto tiene oferta vigente Y el precio_unitario
-                // guardado es menor al precio base actual del producto,
-                // entonces el item fue vendido con oferta.
                 $enOferta = false;
                 $precioBase = null;
                 $ofertaPct = 0;
-
                 if ($it->producto_id && (int)$it->en_oferta_vigente === 1) {
                     $precioUnitarioGuardado = (float)$it->precio_unitario;
                     $precioBaseActual = (float)$it->producto_precio_actual;
-
                     if ($precioUnitarioGuardado < $precioBaseActual - 0.01) {
                         $enOferta = true;
                         $precioBase = $precioBaseActual;
                         $ofertaPct = (float)$it->oferta_porcentaje;
                     }
                 }
-
                 return [
                     'id' => $it->producto_id,
                     'proveedor_id' => $it->proveedor_id,
@@ -211,18 +162,22 @@ class ModelFacturacion {
                     'precio_base' => $precioBase,
                     'en_oferta' => $enOferta,
                     'oferta_porcentaje' => $ofertaPct,
-                    'condicion_item' => $it->condicion_item ?? $it->producto_condicion_actual ?? null, // v3.0
+                    'condicion_item' => $it->condicion_item ?? $it->producto_condicion_actual ?? null,
                     'costo_promedio' => (float)($it->costo_unitario ?? 0),
                     'cantidad' => (int)$it->cantidad,
-                    'tipo' => $it->producto_id ? 'PRODUCTO' : 'SERVICIO'
+                    'tipo' => $it->producto_id ? 'PRODUCTO' : 'SERVICIO',
+                    'iva_porcentaje' => (float)($it->iva_porcentaje ?? 0),
+                    'iva_monto' => (float)($it->iva_monto ?? 0),
                 ];
             }, $items);
         }
         return $ventas;
     }
+
     public function obtenerBorradorPorOrden($ordenId) {
         $this->db->query("SELECT v.*, v.observaciones as observaciones, 
                                  os.diagnostico_entrada as diagnostico_entrada, os.observaciones as observaciones_orden,
+                                 os.iva_activo as orden_iva_activo, os.tasa_iva as orden_tasa_iva,
                                  c.nombre as cliente_nombre, COALESCE(vh.placa, v.placa) as placa, 
                                  COALESCE(vh.modelo, v.modelo_vehiculo) as modelo_vehiculo,
                                  os.mecanico_id,
@@ -236,27 +191,14 @@ class ModelFacturacion {
         $venta = $this->db->single();
 
         if ($venta) {
-            // ─── FIX v3.7: Recuperar info de oferta desde table_inventario ───
-            // ─── v3.0: vd.* ya incluye condicion_item ───
-            $this->db->query("SELECT 
-                                vd.*,
-                                p.nombre as proveedor_nombre,
-                                i.id as prod_id,
-                                i.nombre as producto_nombre,
-                                i.precio as producto_precio_actual,
+            $this->db->query("SELECT vd.*, p.nombre as proveedor_nombre,
+                                i.id as prod_id, i.nombre as producto_nombre, i.precio as producto_precio_actual,
                                 i.condicion as producto_condicion_actual,
-                                i.oferta_activa,
-                                i.oferta_porcentaje,
-                                i.oferta_fecha_inicio,
-                                i.oferta_fecha_fin,
-                                CASE 
-                                    WHEN i.oferta_activa = 1 
-                                         AND i.oferta_porcentaje > 0 
-                                         AND (i.oferta_fecha_inicio IS NULL OR i.oferta_fecha_inicio <= CURDATE())
-                                         AND (i.oferta_fecha_fin IS NULL OR i.oferta_fecha_fin >= CURDATE())
-                                    THEN 1
-                                    ELSE 0
-                                END as en_oferta_vigente
+                                i.oferta_activa, i.oferta_porcentaje, i.oferta_fecha_inicio, i.oferta_fecha_fin,
+                                CASE WHEN i.oferta_activa = 1 AND i.oferta_porcentaje > 0
+                                     AND (i.oferta_fecha_inicio IS NULL OR i.oferta_fecha_inicio <= CURDATE())
+                                     AND (i.oferta_fecha_fin IS NULL OR i.oferta_fecha_fin >= CURDATE())
+                                THEN 1 ELSE 0 END as en_oferta_vigente
                               FROM table_facturas_detalle vd 
                               LEFT JOIN table_inventario i ON vd.producto_id = i.id
                               LEFT JOIN table_proveedores p ON vd.proveedor_id = p.id
@@ -268,18 +210,15 @@ class ModelFacturacion {
                 $enOferta = false;
                 $precioBase = null;
                 $ofertaPct = 0;
-
                 if ($it->producto_id && (int)$it->en_oferta_vigente === 1) {
                     $precioUnitarioGuardado = (float)$it->precio_unitario;
                     $precioBaseActual = (float)$it->producto_precio_actual;
-
                     if ($precioUnitarioGuardado < $precioBaseActual - 0.01) {
                         $enOferta = true;
                         $precioBase = $precioBaseActual;
                         $ofertaPct = (float)$it->oferta_porcentaje;
                     }
                 }
-
                 return [
                     'id' => $it->producto_id,
                     'proveedor_id' => $it->proveedor_id,
@@ -289,53 +228,59 @@ class ModelFacturacion {
                     'precio_base' => $precioBase,
                     'en_oferta' => $enOferta,
                     'oferta_porcentaje' => $ofertaPct,
-                    'condicion_item' => $it->condicion_item ?? $it->producto_condicion_actual ?? null, // v3.0
+                    'condicion_item' => $it->condicion_item ?? $it->producto_condicion_actual ?? null,
                     'costo_promedio' => (float)($it->costo_unitario ?? 0),
                     'cantidad' => (int)$it->cantidad,
                     'tipo' => $it->producto_id ? 'PRODUCTO' : 'SERVICIO',
-                    'temp_id' => bin2hex(random_bytes(4))
+                    'temp_id' => bin2hex(random_bytes(4)),
+                    'iva_porcentaje' => (float)($it->iva_porcentaje ?? 0),
+                    'iva_monto' => (float)($it->iva_monto ?? 0),
+                    'en_oferta' => (int)($it->en_oferta ?? $enOferta) === 1,
+                    'oferta_porcentaje' => (float)($it->oferta_porcentaje ?? $ofertaPct),
+                    'precio_original' => (float)($it->precio_original ?? $precioBase),
                 ];
             }, $items);
 
-                        // ─── NUEVO: Cargar servicios de la Orden de Servicio y fusionar con items existentes ───
-                        // Siempre cargar los servicios de la OS para que estén disponibles en la factura
-                        $this->db->query("SELECT * FROM table_orden_servicios WHERE orden_id = :oid ORDER BY orden_visual ASC, id ASC");
-                        $this->db->bind(':oid', $ordenId);
-                        $serviciosOS = $this->db->resultSet();
-            
-                        // Crear un mapa de servicios existentes para evitar duplicados
-                        $serviciosExistentes = [];
-                        foreach ($venta->items as $item) {
-                            if ($item['tipo'] === 'SERVICIO') {
-                                $key = strtoupper(trim($item['nombre']));
-                                $serviciosExistentes[$key] = true;
-                            }
-                        }
-            
-                        foreach ($serviciosOS as $servicio) {
-                            $key = strtoupper(trim($servicio->descripcion));
-                            // Solo agregar si no existe ya un servicio con el mismo nombre
-                            if (!isset($serviciosExistentes[$key])) {
-                                $venta->items[] = [
-                                    'id' => null,
-                                    'proveedor_id' => null,
-                                    'proveedor_nombre' => '',
-                                    'nombre' => $servicio->descripcion,
-                                    'precio' => 0, // La tabla orden_servicios no tiene precio, se pone 0 y el usuario lo edita en facturación
-                                    'precio_base' => null,
-                                    'en_oferta' => false,
-                                    'oferta_porcentaje' => 0,
-                                    'condicion_item' => 'SERVICIO',
-                                    'costo_promedio' => 0,
-                                    'cantidad' => 1,
-                                    'tipo' => 'SERVICIO',
-                                    'temp_id' => bin2hex(random_bytes(4))
-                                ];
-                            }
-                        }
+            // Fusionar servicios de la OS que no estén ya como items
+            $this->db->query("SELECT * FROM table_orden_servicios WHERE orden_id = :oid ORDER BY orden_visual ASC, id ASC");
+            $this->db->bind(':oid', $ordenId);
+            $serviciosOS = $this->db->resultSet();
+            $serviciosExistentes = [];
+            foreach ($venta->items as $item) {
+                if ($item['tipo'] === 'SERVICIO') {
+                    $serviciosExistentes[strtoupper(trim($item['nombre']))] = true;
+                }
+            }
+            foreach ($serviciosOS as $servicio) {
+                $key = strtoupper(trim($servicio->descripcion));
+                if (!isset($serviciosExistentes[$key])) {
+                    $venta->items[] = [
+                        'id' => null,
+                        'proveedor_id' => null,
+                        'proveedor_nombre' => '',
+                        'nombre' => $servicio->descripcion,
+                        'precio' => 0,
+                        'precio_base' => null,
+                        'en_oferta' => false,
+                        'oferta_porcentaje' => 0,
+                        'condicion_item' => 'SERVICIO',
+                        'costo_promedio' => 0,
+                        'cantidad' => 1,
+                        'tipo' => 'SERVICIO',
+                        'temp_id' => bin2hex(random_bytes(4)),
+                        'iva_porcentaje' => 0,
+                        'iva_monto' => 0,
+                    ];
+                }
+            }
         }
         return $venta;
     }
+
+    /**
+     * Guarda cabecera de factura (borrador o final).
+     * Persiste iva_activo y tasa_iva del payload (con IvaHelper como fallback).
+     */
     public function guardarCabeceraVenta($datos, $status, $totales, $usuarioId) {
         try {
             $ventaId = !empty($datos['id_db']) ? $datos['id_db'] : null;
@@ -354,7 +299,12 @@ class ModelFacturacion {
                 }
             }
 
-            $origen = !empty($datos['origen']) ? mb_strtoupper($datos['origen'], 'UTF-8') : 'MOSTRADOR';
+            $tipoProcedencia = !empty($datos['tipo_procedencia']) ? mb_strtoupper($datos['tipo_procedencia'], 'UTF-8') : '';
+$origen = !empty($datos['origen']) ? mb_strtoupper($datos['origen'], 'UTF-8') : ($tipoProcedencia === 'OS' ? 'TALLER' : ($tipoProcedencia ? $tipoProcedencia : 'MOSTRADOR'));
+            $ivaActivo = isset($datos['iva_activo']) ? ((int)$datos['iva_activo'] ? 1 : 0) : 0;
+            $tasaIva = isset($datos['tasa_iva']) && $datos['tasa_iva'] !== ''
+                ? (float)$datos['tasa_iva']
+                : IvaHelper::getRate();
 
             if ($ventaId) {
                 $this->db->query("UPDATE table_facturas SET
@@ -362,13 +312,14 @@ class ModelFacturacion {
                                   placa = :placa, modelo_vehiculo = :modelo,
                                   subtotal = :sub, iva_monto = :iva, total = :total, 
                                   pago_efectivo = :pef, pago_transferencia = :ptra, saldo_pendiente = :spend,
-                                  status = :status, origen = :origen, observaciones = :obs
+                                  status = :status, origen = :origen, observaciones = :obs,
+                                  iva_activo = :iva_act, tasa_iva = :tasa_iva
                                   WHERE id = :id");
                 $this->db->bind(':id', $ventaId);
             } else {
                 $this->db->query("INSERT INTO table_facturas (cliente_id, orden_id, presupuesto_activo_id, placa, modelo_vehiculo, subtotal, iva_monto, total, 
-                                  pago_efectivo, pago_transferencia, saldo_pendiente, usuario_id, status, origen, observaciones) 
-                                  VALUES (:cid, :oid, :paid, :placa, :modelo, :sub, :iva, :total, :pef, :ptra, :spend, :uid, :status, :origen, :obs)");
+                                  pago_efectivo, pago_transferencia, saldo_pendiente, usuario_id, status, origen, observaciones, iva_activo, tasa_iva) 
+                                  VALUES (:cid, :oid, :paid, :placa, :modelo, :sub, :iva, :total, :pef, :ptra, :spend, :uid, :status, :origen, :obs, :iva_act, :tasa_iva)");
                 $this->db->bind(':uid', $usuarioId);
             }
             $this->db->bind(':origen', $origen);
@@ -385,6 +336,8 @@ class ModelFacturacion {
             $this->db->bind(':spend', $totales['saldo']);
             $this->db->bind(':status', mb_strtoupper($status, 'UTF-8'));
             $this->db->bind(':obs', mb_strtoupper($datos['observaciones'] ?? '', 'UTF-8'));
+            $this->db->bind(':iva_act', $ivaActivo);
+            $this->db->bind(':tasa_iva', $tasaIva);
             $this->db->execute();
 
             $esFacturaOrdenServicio = !empty($ordenIdPersist);
@@ -401,9 +354,6 @@ class ModelFacturacion {
 
             $ventaIdFinal = $ventaId ?: $this->db->lastInsertId();
 
-            // ─── FIX v2.4: Vincular cliente ↔ vehículo en table_vehiculos ───
-            // Solo se ejecuta si tenemos placa Y cliente_id, y NO viene de una
-            // O.S. (porque en ese flujo el vehículo ya existe y está vinculado).
             if (!empty($datos['placa']) && !empty($datos['cliente_id']) && !$esFacturaOrdenServicio) {
                 $this->vincularClienteVehiculo(
                     strtoupper(trim($datos['placa'])),
@@ -419,120 +369,61 @@ class ModelFacturacion {
         }
     }
 
-    /**
-     * Vincula un cliente a un vehículo en `table_vehiculos`.
-     * 
-     * Casos:
-     *   1. El vehículo NO existe → se crea con datos básicos extraídos
-     *      del campo $modeloCompleto (formato "MARCA MODELO" o "MODELO").
-     *   2. El vehículo SÍ existe pero con cliente_id diferente → se reasigna.
-     *   3. El vehículo SÍ existe con el mismo cliente → no hace nada.
-     * 
-     * IMPORTANTE: Este método NUNCA lanza excepción hacia arriba. Si algo
-     * falla, solo se loguea. Motivo: no queremos que una falla al vincular
-     * el vehículo impida guardar la factura (que es lo importante).
-     * 
-     * @param string $placa           Placa ya normalizada (uppercase, trim).
-     * @param string $clienteId       ID del cliente (varchar).
-     * @param string $modeloCompleto  Texto libre con marca/modelo (ej: "CHEVROLET CORSA").
-     * @return void
-     */
     private function vincularClienteVehiculo($placa, $clienteId, $modeloCompleto = '') {
         try {
-            if (empty($placa) || empty($clienteId)) {
-                return;
-            }
-
+            if (empty($placa) || empty($clienteId)) return;
             $this->db->query("SELECT placa, cliente_id FROM table_vehiculos WHERE placa = :placa");
             $this->db->bind(':placa', $placa);
             $vehiculo = $this->db->single();
-
             if ($vehiculo) {
-                // Caso 2: existe pero con otro cliente (o sin cliente) → reasignar
                 if ((string)$vehiculo->cliente_id !== (string)$clienteId) {
                     $this->db->query("UPDATE table_vehiculos SET cliente_id = :cid WHERE placa = :placa");
                     $this->db->bind(':cid', $clienteId);
                     $this->db->bind(':placa', $placa);
                     $this->db->execute();
-                    error_log("[Facturación] Vehículo $placa re-vinculado al cliente $clienteId (antes: " . ($vehiculo->cliente_id ?? 'NULL') . ").");
                 }
-                // Caso 3: ya está vinculado al mismo cliente → nada.
                 return;
             }
-
-            // Caso 1: el vehículo NO existe → extraer marca/modelo y crearlo.
-            $marca = '';
-            $modelo = '';
-
+            $marca = ''; $modelo = '';
             $texto = trim((string)$modeloCompleto);
             if ($texto !== '') {
-                // Intentar separar "MARCA MODELO" (primera palabra = marca)
                 $partes = preg_split('/\s+/', $texto, 2);
-                if (count($partes) === 2) {
-                    $marca = $partes[0];
-                    $modelo = $partes[1];
-                } else {
-                    // Solo hay un token, lo usamos como modelo y dejamos marca vacía.
-                    $modelo = $partes[0];
-                }
+                if (count($partes) === 2) { $marca = $partes[0]; $modelo = $partes[1]; }
+                else { $modelo = $partes[0]; }
             }
-
-            $this->db->query("INSERT INTO table_vehiculos (placa, cliente_id, marca, modelo) 
-                              VALUES (:placa, :cid, :marca, :modelo)");
+            $this->db->query("INSERT INTO table_vehiculos (placa, cliente_id, marca, modelo) VALUES (:placa, :cid, :marca, :modelo)");
             $this->db->bind(':placa', $placa);
             $this->db->bind(':cid', $clienteId);
             $this->db->bind(':marca', $marca !== '' ? mb_strtoupper($marca, 'UTF-8') : null);
             $this->db->bind(':modelo', $modelo !== '' ? mb_strtoupper($modelo, 'UTF-8') : null);
             $this->db->execute();
-
-            error_log("[Facturación] Vehículo $placa creado y vinculado al cliente $clienteId (marca: $marca, modelo: $modelo).");
-
         } catch (\Throwable $e) {
-            // No relanzamos la excepción: la factura ya se guardó, este es un
-            // efecto secundario que no debe romper el flujo principal.
             error_log("[Facturación] Error al vincular vehículo $placa con cliente $clienteId: " . $e->getMessage());
         }
     }
 
     private function sincronizarOrdenServicio($ordenId, $statusFactura, $observacionesFactura, $diagnosticoSalidaFactura, $usuarioId, $motivo) {
-        if (!$ordenId || !in_array($statusFactura, ['COMPLETADO', 'CREDITO'], true)) {
-            return;
-        }
-
+        if (!$ordenId || !in_array($statusFactura, ['COMPLETADO', 'CREDITO'], true)) return;
         $this->db->query("SELECT id, estado, diagnostico_salida, observaciones FROM table_ordenes_servicio WHERE id = :oid");
         $this->db->bind(':oid', $ordenId);
         $ordenActual = $this->db->single();
-
-        if (!$ordenActual) {
-            return;
-        }
-
+        if (!$ordenActual) return;
         $estadoPrevio = $ordenActual->estado ?? 'DESCONOCIDO';
         $diagnosticoSalida = trim((string)($diagnosticoSalidaFactura !== '' ? $diagnosticoSalidaFactura : ($ordenActual->diagnostico_salida ?? '')));
         $observacionesFactura = trim((string)$observacionesFactura);
-
-        if ($diagnosticoSalida === '' && $observacionesFactura !== '') {
-            $diagnosticoSalida = $observacionesFactura;
-        }
-
+        if ($diagnosticoSalida === '' && $observacionesFactura !== '') $diagnosticoSalida = $observacionesFactura;
         $observacionesOrden = trim((string)($ordenActual->observaciones ?? ''));
         if ($observacionesFactura !== '' && stripos($observacionesOrden, $observacionesFactura) === false) {
-            $observacionesOrden = $observacionesOrden === ''
-                ? $observacionesFactura
-                : $observacionesOrden . "\n" . $observacionesFactura;
+            $observacionesOrden = $observacionesOrden === '' ? $observacionesFactura : $observacionesOrden . "\n" . $observacionesFactura;
         }
-
         $this->db->query("UPDATE table_ordenes_servicio
-                          SET estado = 'ENTREGADO',
-                              fecha_entrega_real = NOW(),
-                              diagnostico_salida = :diag,
-                              observaciones = :obs
+                          SET estado = 'ENTREGADO', fecha_entrega_real = NOW(),
+                              diagnostico_salida = :diag, observaciones = :obs
                           WHERE id = :oid");
         $this->db->bind(':diag', $diagnosticoSalida !== '' ? mb_strtoupper($diagnosticoSalida, 'UTF-8') : null);
         $this->db->bind(':obs', $observacionesOrden !== '' ? mb_strtoupper($observacionesOrden, 'UTF-8') : null);
         $this->db->bind(':oid', $ordenId);
         $this->db->execute();
-
         $this->db->query("INSERT INTO table_orden_estados_log (orden_id, estado_anterior, estado_nuevo, usuario_id, comentario)
                           VALUES (:oid, :ant, 'ENTREGADO', :uid, :txt)");
         $this->db->bind(':oid', $ordenId);
@@ -540,6 +431,75 @@ class ModelFacturacion {
         $this->db->bind(':uid', $usuarioId);
         $this->db->bind(':txt', mb_strtoupper(trim($motivo . ' (' . $statusFactura . ')'), 'UTF-8'));
         $this->db->execute();
+    }
+
+    /**
+     * Sincronización inversa: cuando se modifica un borrador de factura con
+     * origen TALLER y orden_id, actualiza los ítems y totales de la orden.
+     * Devuelve el orden_id si sincronizó, false si no aplica.
+     */
+    public function sincronizarOrdenDesdeBorradorFactura($facturaId) {
+        $this->db->query("SELECT orden_id, origen, status FROM table_facturas WHERE id = :fid");
+        $this->db->bind(':fid', $facturaId);
+        $factura = $this->db->single();
+        if (!$factura || !$factura->orden_id || $factura->status !== 'PENDIENTE' || $factura->origen !== 'TALLER') {
+            return false;
+        }
+        $ordenId = (int)$factura->orden_id;
+        $this->db->query("SELECT * FROM table_facturas_detalle WHERE factura_id = :fid ORDER BY id ASC");
+        $this->db->bind(':fid', $facturaId);
+        $detalles = $this->db->resultSet();
+
+        $tasaNegocio = IvaHelper::getRate();
+        $this->db->query("DELETE FROM table_orden_repuestos WHERE orden_id = :oid");
+        $this->db->bind(':oid', $ordenId);
+        $this->db->execute();
+
+        $totalRep = 0.0; $totalMO = 0.0;
+        foreach ($detalles as $idx => $d) {
+            $cantidad = max(1, (int)$d->cantidad);
+            $precio = (float)$d->precio_unitario;
+            $ivaPct = (float)($d->iva_porcentaje ?? 0);
+            $ivaMonto = (float)($d->iva_monto ?? 0);
+            if ($ivaPct > 0 && $ivaMonto == 0) {
+                $ivaMonto = round($precio * $cantidad * ($ivaPct / 100), 2);
+            }
+            $subtotal = round($precio * $cantidad, 2);
+            $total = round($subtotal + $ivaMonto, 2);
+            $tipoItem = ($d->condicion_item === 'SERVICIO') ? 'MANO_OBRA' : 'REPUESTO';
+
+            $this->db->query("INSERT INTO table_orden_repuestos 
+                              (orden_id, producto_id, proveedor_id, descripcion, cantidad, precio_unitario, costo_unitario,
+                               condicion_item, tipo_item, subtotal, iva_porcentaje, iva_monto, total, orden_visual, aplicar_iva)
+                              VALUES (:oid, :pid, :prov, :desc, :cant, :precio, :costo,
+                                      :cond, :tipo, :sub, :iva_pct, :iva_monto, :total, :orden, :aplicar)");
+            $this->db->bind(':oid', $ordenId);
+            $this->db->bind(':pid', $d->producto_id ?: null);
+            $this->db->bind(':prov', $d->proveedor_id ?: null);
+            $this->db->bind(':desc', mb_strtoupper($d->descripcion, 'UTF-8'));
+            $this->db->bind(':cant', $cantidad);
+            $this->db->bind(':precio', $precio);
+            $this->db->bind(':costo', (float)($d->costo_unitario ?? 0));
+            $this->db->bind(':cond', $d->condicion_item ?: ($tipoItem === 'MANO_OBRA' ? 'SERVICIO' : 'NUEVO'));
+            $this->db->bind(':tipo', $tipoItem);
+            $this->db->bind(':sub', $subtotal);
+            $this->db->bind(':iva_pct', $ivaPct);
+            $this->db->bind(':iva_monto', $ivaMonto);
+            $this->db->bind(':total', $total);
+            $this->db->bind(':orden', $idx + 1);
+            $this->db->bind(':aplicar', $ivaPct > 0 ? 1 : 0);
+            $this->db->execute();
+
+            if ($tipoItem === 'REPUESTO') $totalRep += $total;
+            else $totalMO += $total;
+        }
+        $this->db->query("UPDATE table_ordenes_servicio SET total_repuestos = :tr, total_mano_obra = :tmo, total_general = :tg WHERE id = :oid");
+        $this->db->bind(':tr', round($totalRep, 2));
+        $this->db->bind(':tmo', round($totalMO, 2));
+        $this->db->bind(':tg', round($totalRep + $totalMO, 2));
+        $this->db->bind(':oid', $ordenId);
+        $this->db->execute();
+        return $ordenId;
     }
 
     public function obtenerVentaCompleta($id) {
@@ -563,8 +523,6 @@ class ModelFacturacion {
         $venta = $this->db->single();
 
         if ($venta) {
-            // ─── v3.0: vd.* ya incluye condicion_item ───
-            // ─── v3.1: agregar días de garantía aplicados por item ───
             $this->db->query("SELECT vd.*, s.nombre as mecanico_nombre,
                                      i.condicion as producto_condicion_actual,
                                      i.dias_garantia as producto_dias_garantia,
@@ -576,51 +534,31 @@ class ModelFacturacion {
             $this->db->bind(':vid', $id);
             $venta->items = $this->db->resultSet();
 
-            // ─── v3.1: calcular días de garantía aplicados por item ───
-            // Regla:
-            //   - SERVICIO → dias_garantia_servicio global (15 por defecto).
-            //   - PRODUCTO USADO → 5 días fijos.
-            //   - PRODUCTO NUEVO → dias_garantia del producto → global → 15.
-            // Fallbacks duros para que NUNCA quede en 0 por datos mal cargados.
             $diasServicioGlobal = 15;
             $diasGlobalRepuesto = 5;
-
             $this->db->query("SELECT dias_garantia_servicio, dias_garantia_devolucion FROM table_company_settings WHERE id = 1");
             $cfg = $this->db->single();
             if ($cfg) {
                 $dServ = isset($cfg->dias_garantia_servicio) ? (int)$cfg->dias_garantia_servicio : 0;
                 if ($dServ > 0) $diasServicioGlobal = $dServ;
-
                 $dRep = isset($cfg->dias_garantia_devolucion) ? (int)$cfg->dias_garantia_devolucion : 0;
                 if ($dRep > 0) $diasGlobalRepuesto = $dRep;
             }
 
             foreach ($venta->items as $item) {
-                // Resolver condición
                 $cond = strtoupper(trim((string)($item->condicion_item ?? '')));
-                if ($cond === '') {
-                    $cond = strtoupper(trim((string)($item->producto_condicion_actual ?? '')));
-                }
-                if ($cond === '' && empty($item->producto_id)) {
-                    $cond = 'SERVICIO';
-                }
-                if ($cond === '') {
-                    $cond = 'NUEVO';
-                }
-
-                // Calcular días con fallback duro
+                if ($cond === '') $cond = strtoupper(trim((string)($item->producto_condicion_actual ?? '')));
+                if ($cond === '' && empty($item->producto_id)) $cond = 'SERVICIO';
+                if ($cond === '') $cond = 'NUEVO';
                 if ($cond === 'SERVICIO') {
-                    $dias = $diasServicioGlobal;
-                    if ($dias <= 0) $dias = 15;
+                    $dias = $diasServicioGlobal; if ($dias <= 0) $dias = 15;
                 } elseif ($cond === 'USADO') {
-                    $dias = 5; // USADO = 5 días fijos, sin excepciones
+                    $dias = 5;
                 } else {
-                    // NUEVO
                     $dProd = isset($item->producto_dias_garantia) ? (int)$item->producto_dias_garantia : 0;
                     $dias = $dProd > 0 ? $dProd : $diasGlobalRepuesto;
                     if ($dias <= 0) $dias = 15;
                 }
-
                 $item->dias_garantia_aplicado = $dias;
                 $item->condicion_item = $cond;
             }
@@ -631,28 +569,20 @@ class ModelFacturacion {
             $this->db->bind(':oid', $venta->orden_id);
             $venta->checklist = $this->db->resultSet();
         }
-
         return $venta;
     }
 
     public function obtenerVentasMostrador($limit = 10, $offset = 0, $search = null, $desde = null, $hasta = null) {
         $where = "WHERE v.orden_id IS NULL AND (v.placa IS NULL OR v.placa = '') AND v.status IN ('COMPLETADO', 'CREDITO')";
         $params = [];
-        
         if ($search) {
             $where .= " AND (v.id LIKE :search_id OR c.nombre LIKE :search_cli)";
             $like = "%$search%";
-            $params[':search_id']  = $like;
+            $params[':search_id'] = $like;
             $params[':search_cli'] = $like;
         }
-        if ($desde) {
-            $where .= " AND DATE(v.fecha) >= :desde";
-            $params[':desde'] = $desde;
-        }
-        if ($hasta) {
-            $where .= " AND DATE(v.fecha) <= :hasta";
-            $params[':hasta'] = $hasta;
-        }
+        if ($desde) { $where .= " AND DATE(v.fecha) >= :desde"; $params[':desde'] = $desde; }
+        if ($hasta) { $where .= " AND DATE(v.fecha) <= :hasta"; $params[':hasta'] = $hasta; }
 
         $this->db->query("SELECT COUNT(*) as total FROM table_facturas v LEFT JOIN table_clientes c ON v.cliente_id = c.id $where");
         foreach ($params as $k => $v) $this->db->bind($k, $v);
@@ -671,7 +601,6 @@ class ModelFacturacion {
         foreach ($params as $k => $v) $this->db->bind($k, $v);
         $this->db->bind(':limit', (int)$limit);
         $this->db->bind(':offset', (int)$offset);
-        
         return ['data' => $this->db->resultSet(), 'total' => $total];
     }
 
@@ -685,7 +614,6 @@ class ModelFacturacion {
         $this->db->query("DELETE FROM table_facturas_detalle WHERE factura_id = :id");
         $this->db->bind(':id', $id);
         $this->db->execute();
-
         $this->db->query("DELETE FROM table_facturas WHERE id = :id AND status = 'PENDIENTE'");
         $this->db->bind(':id', $id);
         return $this->db->execute();
@@ -702,11 +630,7 @@ class ModelFacturacion {
         $this->db->query("SELECT v.id, CONCAT('FAC-', LPAD(v.id, 3, '0')) as id_formateado,
                                  v.fecha, v.total, v.saldo_pendiente, v.status,
                                  c.nombre as cliente_nombre, c.telefono as cliente_telefono, sv.nombre as vendedor_nombre, 
-                                 COALESCE(
-                                     sm.nombre, 
-                                     (SELECT st2.nombre FROM table_facturas_detalle vd2 JOIN table_staff st2 ON vd2.mecanico_id = st2.id WHERE vd2.factura_id = v.id AND vd2.mecanico_id IS NOT NULL LIMIT 1),
-                                     sv.nombre, 
-                                     'ADMIN') as responsable_nombre,
+                                 COALESCE(sm.nombre, (SELECT st2.nombre FROM table_facturas_detalle vd2 JOIN table_staff st2 ON vd2.mecanico_id = st2.id WHERE vd2.factura_id = v.id AND vd2.mecanico_id IS NOT NULL LIMIT 1), sv.nombre, 'ADMIN') as responsable_nombre,
                                  COALESCE(vh.placa, v.placa) as placa, 
                                  COALESCE(vh.modelo, v.modelo_vehiculo, 'N/A') as modelo_vehiculo,
                                  CASE WHEN v.orden_id IS NOT NULL THEN 'OS' WHEN v.placa IS NOT NULL THEN 'TALLER' ELSE 'MOSTRADOR' END as tipo_procedencia
@@ -724,11 +648,7 @@ class ModelFacturacion {
         $this->db->bind(':offset', (int)$offset);
         $lista = $this->db->resultSet();
 
-        return [
-            'resumen' => $resumen,
-            'lista' => $lista,
-            'total' => $total
-        ];
+        return ['resumen' => $resumen, 'lista' => $lista, 'total' => $total];
     }
 
     public function registrarAbono($ventaId, $monto, $metodo) {
@@ -736,14 +656,10 @@ class ModelFacturacion {
             $this->db->query("SELECT id, orden_id, observaciones, total, pago_efectivo, pago_transferencia, saldo_pendiente FROM table_facturas WHERE id = :id");
             $this->db->bind(':id', $ventaId);
             $venta = $this->db->single();
-
             if (!$venta) throw new AppException("Venta no encontrada para registrar el abono.");
-
             $monto = (float)$monto;
             $nuevoPendiente = $venta->saldo_pendiente - $monto;
-            
-            // FIX CRÍTICO (v2.3): Incluir usuario_id en el INSERT
-            // Requiere migración previa: sql/migration_abonos_usuario_id.sql
+
             $this->db->query("INSERT INTO table_abonos_clientes (factura_id, monto, metodo_pago, usuario_id) 
                               VALUES (:vid, :monto, :metodo, :uid)");
             $this->db->bind(':vid', $ventaId);
@@ -751,7 +667,6 @@ class ModelFacturacion {
             $this->db->bind(':metodo', mb_strtoupper($metodo, 'UTF-8'));
             $this->db->bind(':uid', $_SESSION['user_id'] ?? null);
             $this->db->execute();
-
             $abonoId = $this->db->lastInsertId();
 
             $columnaPago = ($metodo === 'TRANSFERENCIA') ? 'pago_transferencia' : 'pago_efectivo';
@@ -809,59 +724,32 @@ class ModelFacturacion {
         return $this->db->resultSet();
     }
 
-    /**
-     * Obtiene TODAS las facturas a crédito con saldo pendiente de un cliente.
-     * Incluye estado_gestion y datos del último abono.
-     */
     public function obtenerFacturasCreditoPorCliente($clienteId) {
         $this->db->query("SELECT 
-                            v.id,
-                            v.fecha,
-                            v.total,
-                            v.subtotal,
-                            v.iva_monto,
-                            v.pago_efectivo,
-                            v.pago_transferencia,
-                            v.saldo_pendiente,
-                            v.status,
-                            v.estado_gestion,
-                            v.origen,
-                            v.observaciones,
+                            v.id, v.fecha, v.total, v.subtotal, v.iva_monto,
+                            v.pago_efectivo, v.pago_transferencia, v.saldo_pendiente,
+                            v.status, v.estado_gestion, v.origen, v.observaciones,
                             CONCAT('FAC-', LPAD(v.id, 3, '0')) as id_formateado,
                             COALESCE(vh.placa, v.placa, '---') as placa,
                             COALESCE(vh.modelo, v.modelo_vehiculo, 'N/A') as modelo_vehiculo,
                             vh.marca as marca_vehiculo,
                             DATEDIFF(CURDATE(), DATE(v.fecha)) as dias_atraso,
                             COALESCE(c.nombre, 'SIN CLIENTE') as cliente_nombre,
-                            c.telefono as cliente_telefono,
-                            c.email as cliente_email,
+                            c.telefono as cliente_telefono, c.email as cliente_email,
                             (SELECT MAX(a.fecha) FROM table_abonos_clientes a WHERE a.factura_id = v.id) as ultimo_abono_fecha,
                             (SELECT a.monto FROM table_abonos_clientes a WHERE a.factura_id = v.id ORDER BY a.fecha DESC LIMIT 1) as ultimo_abono_monto,
                             (SELECT a.metodo_pago FROM table_abonos_clientes a WHERE a.factura_id = v.id ORDER BY a.fecha DESC LIMIT 1) as ultimo_abono_metodo
                           FROM table_facturas v
                           LEFT JOIN table_vehiculos vh ON v.placa = vh.placa
                           LEFT JOIN table_clientes c ON v.cliente_id = c.id
-                          WHERE v.cliente_id = :cid
-                            AND v.status = 'CREDITO'
-                            AND v.saldo_pendiente > 0.05
+                          WHERE v.cliente_id = :cid AND v.status = 'CREDITO' AND v.saldo_pendiente > 0.05
                           ORDER BY v.fecha DESC");
         $this->db->bind(':cid', $clienteId);
         return $this->db->resultSet() ?: [];
     }
 
-    /**
-     * NUEVO (mejora 3): Obtiene el historial completo de abonos de una factura.
-     * 
-     * @param int $facturaId
-     * @return array
-     */
     public function obtenerAbonosPorFactura($facturaId) {
-        $this->db->query("SELECT 
-                            a.id,
-                            a.factura_id,
-                            a.monto,
-                            a.metodo_pago,
-                            a.fecha,
+        $this->db->query("SELECT a.id, a.factura_id, a.monto, a.metodo_pago, a.fecha,
                             COALESCE(s.nombre, u.username, 'SISTEMA') as usuario_nombre
                           FROM table_abonos_clientes a
                           LEFT JOIN table_usuarios u ON a.usuario_id = u.id
@@ -872,33 +760,17 @@ class ModelFacturacion {
         return $this->db->resultSet() ?: [];
     }
 
-    /**
-     * NUEVO (mejora 2): Datos completos de un abono para generar el PDF del recibo.
-     * 
-     * @param int $abonoId
-     * @return object|null
-     */
     public function obtenerReciboAbono($abonoId) {
         $this->db->query("SELECT 
-                            a.id as abono_id,
-                            a.monto as abono_monto,
-                            a.metodo_pago as abono_metodo,
-                            a.fecha as abono_fecha,
-                            v.id as factura_id,
-                            v.fecha as factura_fecha,
-                            v.total as factura_total,
-                            v.subtotal as factura_subtotal,
-                            v.iva_monto as factura_iva,
-                            v.pago_efectivo,
-                            v.pago_transferencia,
-                            v.saldo_pendiente,
+                            a.id as abono_id, a.monto as abono_monto, a.metodo_pago as abono_metodo, a.fecha as abono_fecha,
+                            v.id as factura_id, v.fecha as factura_fecha, v.total as factura_total,
+                            v.subtotal as factura_subtotal, v.iva_monto as factura_iva,
+                            v.pago_efectivo, v.pago_transferencia, v.saldo_pendiente,
                             CONCAT('FAC-', LPAD(v.id, 3, '0')) as factura_formateada,
                             COALESCE(vh.placa, v.placa, '---') as placa,
                             COALESCE(vh.modelo, v.modelo_vehiculo, 'N/A') as modelo_vehiculo,
                             COALESCE(c.nombre, 'CONSUMIDOR FINAL') as cliente_nombre,
-                            c.telefono as cliente_telefono,
-                            c.email as cliente_email,
-                            c.direccion as cliente_direccion,
+                            c.telefono as cliente_telefono, c.email as cliente_email, c.direccion as cliente_direccion,
                             COALESCE(s.nombre, u.username, 'SISTEMA') as usuario_nombre
                           FROM table_abonos_clientes a
                           JOIN table_facturas v ON a.factura_id = v.id
@@ -911,20 +783,12 @@ class ModelFacturacion {
         return $this->db->single();
     }
 
-    /**
-     * NUEVO (mejora 8): Actualiza el estado de gestión de una factura.
-     * 
-     * @param int $facturaId
-     * @param string $estado NUEVO|GESTIONADO|PROMETIDO|ACUERDO_PAGO|JUDICIAL
-     * @return bool
-     */
     public function actualizarEstadoGestion($facturaId, $estado) {
         $estadosValidos = ['NUEVO','GESTIONADO','PROMETIDO','ACUERDO_PAGO','JUDICIAL'];
         $estado = mb_strtoupper($estado, 'UTF-8');
         if (!in_array($estado, $estadosValidos, true)) {
             throw new Exception("Estado de gestión no válido: $estado");
         }
-
         $this->db->query("UPDATE table_facturas SET estado_gestion = :est WHERE id = :id");
         $this->db->bind(':est', $estado);
         $this->db->bind(':id', (int)$facturaId);
@@ -940,17 +804,11 @@ class ModelFacturacion {
             $this->db->query("SELECT dias_garantia FROM table_inventario WHERE id = :pid");
             $this->db->bind(':pid', $productoId);
             $row = $this->db->single();
-            if ($row && !empty($row->dias_garantia) && $row->dias_garantia > 0) {
-                return (int)$row->dias_garantia;
-            }
+            if ($row && !empty($row->dias_garantia) && $row->dias_garantia > 0) return (int)$row->dias_garantia;
         }
-
         $this->db->query("SELECT dias_garantia_devolucion FROM table_company_settings WHERE id = 1");
         $row = $this->db->single();
-        if ($row && !empty($row->dias_garantia_devolucion) && $row->dias_garantia_devolucion > 0) {
-            return (int)$row->dias_garantia_devolucion;
-        }
-
+        if ($row && !empty($row->dias_garantia_devolucion) && $row->dias_garantia_devolucion > 0) return (int)$row->dias_garantia_devolucion;
         return 5;
     }
 
@@ -965,10 +823,7 @@ class ModelFacturacion {
             $this->db->bind(':id', $detalleId);
             $this->db->bind(':vid', $ventaId);
             $item = $this->db->single();
-
-            if (!$item) {
-                throw new Exception("El ítem de la factura no existe.");
-            }
+            if (!$item) throw new Exception("El ítem de la factura no existe.");
 
             $diasTranscurridos = $this->calcularDiferenciaDias(date('Y-m-d'), $item->fecha);
             $diasGarantia = $this->obtenerDiasGarantia($item->producto_id);
@@ -987,22 +842,10 @@ class ModelFacturacion {
                     $this->db->bind(':cant', $item->cantidad);
                     $this->db->bind(':pid', $item->producto_id);
                     $this->db->execute();
-                    
                     require_once APPROOT . '/Models/ModelInventario.php';
                     $invModel = new ModelInventario($this->db);
-                    $invModel->incrementarStockProveedor(
-                        $item->producto_id,
-                        $item->proveedor_id ?: 'LOCAL',
-                        $item->cantidad
-                    );
-                    $invModel->registrarMovimiento(
-                        $item->producto_id,
-                        'DEVOLUCION',
-                        $item->cantidad,
-                        $ventaId,
-                        "DEVOLUCIÓN FACTURA #$ventaId",
-                        $item->proveedor_id ?: 'LOCAL'
-                    );
+                    $invModel->incrementarStockProveedor($item->producto_id, $item->proveedor_id ?: 'LOCAL', $item->cantidad);
+                    $invModel->registrarMovimiento($item->producto_id, 'DEVOLUCION', $item->cantidad, $ventaId, "DEVOLUCIÓN FACTURA #$ventaId", $item->proveedor_id ?: 'LOCAL');
                 }
             }
 
@@ -1023,14 +866,11 @@ class ModelFacturacion {
             $nuevoSubtotal = max(0, (float)$item->subtotal - $montoBase);
             $nuevoIva = max(0, (float)$item->iva_monto - $ivaDevolver);
             $nuevoTotal = max(0, (float)$item->total - $totalARestar);
-
             $saldoAReducir = min((float)$item->saldo_pendiente, $totalARestar);
             $restoParaPagos = $totalARestar - $saldoAReducir;
-            
             $nuevoSaldo = (float)$item->saldo_pendiente - $saldoAReducir;
             $nuevoPagoEfe = (float)$item->pago_efectivo;
             $nuevoPagoTra = (float)$item->pago_transferencia;
-
             if ($restoParaPagos > 0) {
                 if ($nuevoPagoEfe >= $restoParaPagos) {
                     $nuevoPagoEfe -= $restoParaPagos;
@@ -1040,14 +880,9 @@ class ModelFacturacion {
                     $nuevoPagoTra = max(0, $nuevoPagoTra - $sobrante);
                 }
             }
-
             $this->db->query("UPDATE table_facturas SET 
-                              subtotal = :sub,
-                              iva_monto = :iva,
-                              total = :total, 
-                              pago_efectivo = :pefe,
-                              pago_transferencia = :ptra,
-                              saldo_pendiente = :saldo 
+                              subtotal = :sub, iva_monto = :iva, total = :total, 
+                              pago_efectivo = :pefe, pago_transferencia = :ptra, saldo_pendiente = :saldo 
                               WHERE id = :vid");
             $this->db->bind(':sub', $nuevoSubtotal);
             $this->db->bind(':iva', $nuevoIva);
@@ -1069,7 +904,6 @@ class ModelFacturacion {
             $this->db->query("DELETE FROM table_facturas_detalle WHERE id = :id");
             $this->db->bind(':id', $detalleId);
             $this->db->execute();
-
             return true;
         } catch (Exception $e) {
             error_log("Error Devolución: " . $e->getMessage());
@@ -1088,10 +922,8 @@ class ModelFacturacion {
                           JOIN table_facturas v ON vd.factura_id = v.id
                           WHERE v.status IN ('COMPLETADO', 'CREDITO')
                           AND DATE(v.fecha) BETWEEN :desde AND :hasta");
-        
         $this->db->bind(':desde', $desde);
         $this->db->bind(':hasta', $hasta);
-        
         return $this->db->single();
     }
 }

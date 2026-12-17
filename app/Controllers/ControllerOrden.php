@@ -1,16 +1,21 @@
 <?php
 /**
- * Controlador de Órdenes de Servicio v4.1
- * Maneja: creación, repuestos, mano de obra, aprobación cliente, adjuntos, cotizaciones adicionales
+ * Controlador de Órdenes de Servicio v4.2
+ * Maneja: creación, repuestos, mano de obra, aprobación cliente, adjuntos, cotizaciones adicionales, EDICIÓN COMPLETA
  * 
- * v4.1 (2026-12-15):
- *   • $this->db inicializado en constructor
- *   • Métodos faltantes agregados: actualizarEstado, imprimir, imprimirSinCostos, editar
- *   • aprobarOrdenCliente y aprobarCotizacionCliente excluidos de AuthGuard (endpoints públicos)
- *   • Envío real de emails vía EmailService (no solo registro)
- *   • Token de aprobación firmado con HMAC
- *   • Facturar solo si estado_aprobacion = APROBADA o NO_REQUERIDA
+ * v4.2 (2026-12-16):
+ *   • Validación estricta: facturar SOLO si estado_aprobacion = APROBADA o NO_REQUERIDA
+ *   • Editar orden completa: resetea a PENDIENTE, requiere nueva aprobación
+ *   • Reenviar cotización: marca como NUEVA_COTIZACION en email
+ *   • Cambio de estado RECIBIDO→DIAGNOSTICANDO valida aprobación previa
+ *   • Email con desglose completo: repuestos + mano de obra + totales
  */
+if (!class_exists('IvaHelper')) {
+    $__ivaHelper = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'Helpers' . DIRECTORY_SEPARATOR . 'IvaHelper.php';
+    if (is_file($__ivaHelper)) {
+        require_once $__ivaHelper;
+    }
+}
 class ControllerOrden extends Controller {
     private $ordenModel;
     private $emailModel;
@@ -18,25 +23,50 @@ class ControllerOrden extends Controller {
     private $facturacionModel;
     protected $db;
 
+    private $empresaIva;
+    
     public function __construct() {
-        // Endpoints públicos (aprobación desde email) NO requieren sesión
         $publicActions = ['aprobarOrdenCliente', 'aprobarCotizacionCliente'];
         $currentAction = $_GET['url'] ?? '';
         $isPublic = false;
         foreach ($publicActions as $action) {
-            if (stripos($currentAction, $action) !== false) {
-                $isPublic = true;
-                break;
-            }
+            if (stripos($currentAction, $action) !== false) { $isPublic = true; break; }
         }
-        if (!$isPublic) {
-            AuthGuard::handle();
-        }
+        if (!$isPublic) { AuthGuard::handle(); }
         $this->db = new Database();
         $this->ordenModel = $this->model('Orden');
         $this->emailModel = $this->model('Email');
         $this->empresaModel = $this->model('Empresa');
         $this->facturacionModel = $this->model('Facturacion');
+        // El IvaHelper ya se cargó al inicio del archivo con dirname(__DIR__).
+        // No usar require_once APP_ROOT aquí (APP_ROOT no existe en config.php).
+        $this->empresaIva = IvaHelper::getRate();
+    }
+
+    /**
+     * Verifica el token CSRF desde header X-CSRF-TOKEN, body JSON, o POST.
+     * v4.2-fix2: logging detallado de comparación para diagnóstico.
+     */
+    private function verifyCsrfToken(array $input = []): bool {
+        $sessionToken = trim((string)($_SESSION['csrf_token'] ?? ''));
+        if ($sessionToken === '') return false;
+        $headerToken = trim((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $bodyToken   = trim((string)($input['csrf_token'] ?? ($_POST['csrf_token'] ?? '')));
+        $provided    = $headerToken !== '' ? $headerToken : $bodyToken;
+        $provided = preg_replace('/^["\']+|["\']+$/', '', $provided);
+        return $provided !== '' && hash_equals($sessionToken, $provided);
+    }
+
+    /**
+     * Obtiene el input del request (JSON o POST)
+     */
+    private function getRequestInput(): array {
+        $raw = file_get_contents('php://input');
+        $json = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+        if (is_array($json) && !empty($json)) {
+            return $json;
+        }
+        return is_array($_POST) ? $_POST : [];
     }
 
     // =========================================================================
@@ -115,90 +145,114 @@ class ControllerOrden extends Controller {
     // =========================================================================
 
     public function guardarOrden() {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+    }
+
+    // Leer input UNA sola vez (php://input no se puede leer dos veces)
+    $input = $this->getRequestInput();
+
+    // Verificar CSRF pasando el input ya leído
+    if (!$this->verifyCsrfToken($input)) {
+        $sessionToken = $_SESSION['csrf_token'] ?? '';
+        $headerToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        return $this->jsonResponse([
+            'success' => false,
+            'error' => 'CSRF inválido.',
+            'debug' => [
+                'session_token_present' => !empty($sessionToken),
+                'header_present' => !empty($headerToken),
+                'session_len' => strlen($sessionToken),
+                'header_len' => strlen($headerToken),
+                'session_hash12' => substr(hash('sha256', $sessionToken), 0, 12),
+                'header_hash12' => substr(hash('sha256', $headerToken), 0, 12),
+                'session_preview' => substr($sessionToken, 0, 6) . '...' . substr($sessionToken, -6),
+                'header_preview' => substr($headerToken, 0, 6) . '...' . substr($headerToken, -6),
+            ]
+        ], 403);
+    }
+
+    try {
+        if (!$input) {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos inválidos'], 400);
         }
 
-        try {
-            $input = json_decode(file_get_contents('php://input'), true);
-            if (!$input) {
-                return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos inválidos'], 400);
+        $required = ['placa', 'cliente_id', 'marca', 'modelo', 'kilometraje', 'nivel_combustible'];
+        foreach ($required as $field) {
+            if (empty($input[$field])) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => "Campo requerido: $field"], 400);
             }
+        }
 
-            $required = ['placa', 'cliente_id', 'marca', 'modelo', 'kilometraje', 'nivel_combustible'];
-            foreach ($required as $field) {
-                if (empty($input[$field])) {
-                    return $this->jsonResponse(['success' => false, 'mensaje' => "Campo requerido: $field"], 400);
-                }
+        $this->verificarOCrearVehiculo($input);
+
+        $ordenData = [
+            'cliente_id' => $input['cliente_id'],
+            'placa' => $input['placa'],
+            'mecanico_id' => !empty($input['mecanico_id']) ? $input['mecanico_id'] : null,
+            'kilometraje' => $input['kilometraje'],
+            'nivel_combustible' => $input['nivel_combustible'],
+            'observaciones_entrada' => $input['observaciones_entrada'] ?? '',
+            'fecha_entrega' => $input['fecha_entrega'] ?? null,
+            'marca' => $input['marca'],
+            'modelo' => $input['modelo'],
+            'anio' => $input['anio'] ?? null,
+            'color' => $input['color'] ?? null,
+            'es_ajustable' => isset($input['es_ajustable']) ? (int)$input['es_ajustable'] : 1,
+            'estado_aprobacion' => 'NO_REQUERIDA',
+            'total_repuestos' => 0,
+            'total_mano_obra' => 0,
+            'total_general' => 0,
+            'iva_activo' => isset($input['iva_activo']) ? (int)$input['iva_activo'] : 0,
+            'tasa_iva'   => $this->empresaIva,
+        ];
+
+        if (!empty($input['items']) && is_array($input['items'])) {
+            $totales = $this->calcularTotalesItems($input['items']);
+            $ordenData['total_repuestos'] = $totales['total_repuestos'];
+            $ordenData['total_mano_obra'] = $totales['total_mano_obra'];
+            $ordenData['total_general'] = $totales['total_general'];
+            if ($totales['total_repuestos'] > 0 || $totales['total_mano_obra'] > 0) {
+                $ordenData['estado_aprobacion'] = 'PENDIENTE';
             }
+        }
 
-            $this->verificarOCrearVehiculo($input);
+        $this->db->beginTransaction();
 
-            $ordenData = [
-                'cliente_id' => $input['cliente_id'],
-                'placa' => $input['placa'],
-                'mecanico_id' => !empty($input['mecanico_id']) ? $input['mecanico_id'] : null,
-                'kilometraje' => $input['kilometraje'],
-                'nivel_combustible' => $input['nivel_combustible'],
-                'observaciones_entrada' => $input['observaciones_entrada'] ?? '',
-                'fecha_entrega' => $input['fecha_entrega'] ?? null,
-                'marca' => $input['marca'],
-                'modelo' => $input['modelo'],
-                'anio' => $input['anio'] ?? null,
-                'color' => $input['color'] ?? null,
-                'es_ajustable' => isset($input['es_ajustable']) ? (int)$input['es_ajustable'] : 1,
-                'estado_aprobacion' => 'NO_REQUERIDA',
-                'total_repuestos' => 0,
-                'total_mano_obra' => 0,
-                'total_general' => 0
-            ];
+        $ordenId = $this->ordenModel->crear($ordenData);
+        if (!$ordenId) {
+            throw new Exception('Error al crear la orden de servicio');
+        }
 
-            if (!empty($input['items']) && is_array($input['items'])) {
-                $totales = $this->calcularTotalesItems($input['items']);
-                $ordenData['total_repuestos'] = $totales['total_repuestos'];
-                $ordenData['total_mano_obra'] = $totales['total_mano_obra'];
-                $ordenData['total_general'] = $totales['total_general'];
-                if ($totales['total_repuestos'] > 0 || $totales['total_mano_obra'] > 0) {
-                    $ordenData['estado_aprobacion'] = 'PENDIENTE';
-                }
-            }
+        if (!empty($input['checklist']) && is_array($input['checklist'])) {
+            $this->ordenModel->guardarChecklist($ordenId, $input['checklist']);
+        }
+        if (!empty($input['servicios']) && is_array($input['servicios'])) {
+            $this->ordenModel->guardarServicios($ordenId, $input['servicios']);
+        }
+        if (!empty($input['items']) && is_array($input['items'])) {
+            $this->ordenModel->guardarRepuestos($ordenId, $input['items'], true, (int)($ordenData['iva_activo'] ?? 0));
+        }
+        if (!empty($input['presupuesto_activo_id'])) {
+            $this->manejarPresupuestoAnexado($ordenId, $input['presupuesto_activo_id'], $input['items'] ?? []);
+        }
 
-            $this->db->beginTransaction();
+        $this->db->commit();
 
-            $ordenId = $this->ordenModel->crear($ordenData);
-            if (!$ordenId) {
-                throw new Exception('Error al crear la orden de servicio');
-            }
+        if ($ordenData['estado_aprobacion'] === 'PENDIENTE') {
+            $this->enviarSolicitudAprobacion($ordenId);
+        } else {
+            $this->enviarEmailOrdenCreada($ordenId);
+        }
 
-            if (!empty($input['checklist']) && is_array($input['checklist'])) {
-                $this->ordenModel->guardarChecklist($ordenId, $input['checklist']);
-            }
-            if (!empty($input['servicios']) && is_array($input['servicios'])) {
-                $this->ordenModel->guardarServicios($ordenId, $input['servicios']);
-            }
-            if (!empty($input['items']) && is_array($input['items'])) {
-                $this->ordenModel->guardarRepuestos($ordenId, $input['items']);
-            }
-            if (!empty($input['presupuesto_activo_id'])) {
-                $this->manejarPresupuestoAnexado($ordenId, $input['presupuesto_activo_id'], $input['items'] ?? []);
-            }
+        logAction('TALLER', 'CREATE_OS', "Orden #{$ordenId} creada para placa {$input['placa']}");
 
-            $this->db->commit();
-
-            if ($ordenData['estado_aprobacion'] === 'PENDIENTE') {
-                $this->enviarSolicitudAprobacion($ordenId);
-            } else {
-                $this->enviarEmailOrdenCreada($ordenId);
-            }
-
-            logAction('TALLER', 'CREATE_OS', "Orden #{$ordenId} creada para placa {$input['placa']}");
-
-            return $this->jsonResponse([
-                'success' => true,
-                'mensaje' => 'Orden de servicio creada correctamente',
-                'orden_id' => $ordenId,
-                'requiere_aprobacion' => $ordenData['estado_aprobacion'] === 'PENDIENTE'
-            ]);
+        return $this->jsonResponse([
+            'success' => true,
+            'mensaje' => 'Orden de servicio creada correctamente',
+            'orden_id' => $ordenId,
+            'requiere_aprobacion' => $ordenData['estado_aprobacion'] === 'PENDIENTE'
+        ]);
 
         } catch (Exception $e) {
             $this->db->rollBack();
@@ -244,6 +298,8 @@ class ControllerOrden extends Controller {
             $item['orden_visual'] = ($result->max_orden ?? 0) + 1;
             $this->ordenModel->guardarRepuestos($ordenId, [$item], false);
             $totales = $this->ordenModel->obtenerTotales($ordenId);
+            // Sincronizar facturación si existe borrador
+            $this->ordenModel->sincronizarBorradorFacturaDesdeOrden($ordenId, $_SESSION['user_id'] ?? null);
             return $this->jsonResponse(['success' => true, 'mensaje' => 'Repuesto agregado', 'totales' => $totales]);
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
@@ -254,8 +310,11 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
         try {
-            $input = json_decode(file_get_contents('php://input'), true);
             $itemId = (int)($input['item_id'] ?? 0);
             if (!$itemId) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de item requerido'], 400);
@@ -269,6 +328,8 @@ class ControllerOrden extends Controller {
             $ordenId = $item->orden_id;
             $this->ordenModel->eliminarRepuesto($itemId);
             $totales = $this->ordenModel->obtenerTotales($ordenId);
+            // Sincronizar facturación si existe borrador
+            $this->ordenModel->sincronizarBorradorFacturaDesdeOrden($ordenId, $_SESSION['user_id'] ?? null);
             return $this->jsonResponse(['success' => true, 'mensaje' => 'Repuesto eliminado', 'totales' => $totales]);
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
@@ -285,6 +346,75 @@ class ControllerOrden extends Controller {
         }
     }
 
+    public function obtenerTotales($ordenId = null) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        try {
+            if (!$ordenId) { $ordenId = $_GET['orden_id'] ?? null; }
+            if (!$ordenId) { return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de orden requerido'], 400); }
+            $totales = $this->ordenModel->obtenerTotales($ordenId);
+            $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
+            $totalAdicionales = 0;
+            if (!empty($orden->cotizaciones_adicionales)) {
+                foreach ($orden->cotizaciones_adicionales as $ca) {
+                    if ($ca->estado === 'APROBADA') $totalAdicionales += (float)$ca->total_adicional;
+                }
+            }
+            $resp = [
+                'total_repuestos'       => (float)($totales->total_repuestos ?? 0),
+                'total_mano_obra'       => (float)($totales->total_mano_obra ?? 0),
+                'total_general'         => (float)($totales->total_general ?? 0), // ya incluye IVA
+                'total_iva'             => (float)($totales->total_iva ?? 0),
+                'total_adicionales'     => $totalAdicionales,
+                'total_con_adicionales' => (float)($totales->total_general ?? 0) + $totalAdicionales,
+                'iva_activo'            => (int)($orden->iva_activo ?? 0),
+                'tasa_iva'              => (float)($orden->tasa_iva ?? $this->empresaIva),
+            ];
+            return $this->jsonResponse(['success' => true, 'data' => $resp]);
+        } catch (Exception $e) {
+            return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
+        }
+    }
+
+    // =========================================================================
+    // ACTUALIZAR IVA DE ITEM INDIVIDUAL
+    // =========================================================================
+
+    public function actualizarIvaItem() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
+        try {
+            $itemId = (int)($input['item_id'] ?? 0);
+            $ivaPorcentaje = (float)($input['iva_porcentaje'] ?? 0);
+            if (!$itemId) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de item requerido'], 400);
+            }
+            if ($ivaPorcentaje < 0 || $ivaPorcentaje > 100) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Porcentaje de IVA inválido (0-100)'], 400);
+            }
+            $result = $this->ordenModel->actualizarIvaItem($itemId, $ivaPorcentaje);
+            if ($result) {
+                $totales = $this->ordenModel->obtenerTotales($result['orden_id']);
+                $item = $this->ordenModel->obtenerRepuestoPorId($itemId);
+                return $this->jsonResponse([
+                    'success' => true,
+                    'mensaje' => 'IVA actualizado',
+                    'totales' => $totales,
+                    'item_total' => $item ? $item->total : null
+                ]);
+            }
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al actualizar IVA'], 500);
+        } catch (Exception $e) {
+            return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
+        }
+    }
+
     // =========================================================================
     // APROBACIÓN DE CLIENTE
     // =========================================================================
@@ -293,9 +423,12 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
         try {
             if (!$ordenId) {
-                $input = json_decode(file_get_contents('php://input'), true);
                 $ordenId = $input['orden_id'] ?? null;
             }
             if (!$ordenId) {
@@ -319,8 +452,11 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
         try {
-            $input = json_decode(file_get_contents('php://input'), true);
             $ordenId = (int)($input['orden_id'] ?? 0);
             if (!$ordenId) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de orden requerido'], 400);
@@ -443,7 +579,12 @@ class ControllerOrden extends Controller {
 
         if ($aprobado) {
             $this->anexarCotizacionAOrden($cotizacionId);
+            // Actualizar borrador de factura con los nuevos items
+            $this->ordenModel->sincronizarBorradorFacturaDesdeOrden($cotizacion->orden_id, $_SESSION['user_id'] ?? null);
         }
+
+        // Enviar email de confirmación al cliente
+        $this->enviarConfirmacionCotizacionAdicional($cotizacionId, $aprobado);
 
         return $this->view('taller/aprobacion_exitosa', [
             'orden' => $this->ordenModel->obtenerDetalleParaFacturacion($cotizacion->orden_id),
@@ -458,6 +599,10 @@ class ControllerOrden extends Controller {
     public function subirAdjunto() {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
         }
         try {
             $ordenId = (int)($_POST['orden_id'] ?? 0);
@@ -518,8 +663,11 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
         try {
-            $input = json_decode(file_get_contents('php://input'), true);
             $adjuntoId = (int)($input['adjunto_id'] ?? 0);
             if (!$adjuntoId) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de adjunto requerido'], 400);
@@ -539,8 +687,11 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
         try {
-            $input = json_decode(file_get_contents('php://input'), true);
             $ordenId = (int)($input['orden_id'] ?? 0);
             $motivo = $input['motivo'] ?? '';
             $items = $input['items'] ?? [];
@@ -572,10 +723,12 @@ class ControllerOrden extends Controller {
             }
             $this->ordenModel->guardarCotizacionAdicionalItems($cotizacionId, $items);
             $this->db->commit();
+            $cotizacion = $this->ordenModel->obtenerCotizacionAdicional($cotizacionId);
             return $this->jsonResponse([
                 'success' => true,
                 'mensaje' => 'Cotización adicional creada',
-                'cotizacion_id' => $cotizacionId
+                'cotizacion_id' => $cotizacionId,
+                'cotizacion' => $cotizacion
             ]);
         } catch (Exception $e) {
             $this->db->rollBack();
@@ -587,11 +740,15 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
         try {
             if (!$cotizacionId) {
-                $input = json_decode(file_get_contents('php://input'), true);
                 $cotizacionId = $input['cotizacion_id'] ?? null;
             }
+            $cotizacionId = $cotizacionId ? (int)$cotizacionId : null;
             if (!$cotizacionId) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de cotización requerido'], 400);
             }
@@ -615,22 +772,119 @@ class ControllerOrden extends Controller {
         }
     }
 
+    // =========================================================================
+    // ELIMINAR COTIZACIÓN ADICIONAL
+    // =========================================================================
+
+    public function eliminarCotizacionAdicional() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
+        try {
+            $cotizacionId = $input['cotizacion_id'] ?? null;
+            $cotizacionId = $cotizacionId ? (int)$cotizacionId : null;
+            if (!$cotizacionId) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de cotización requerido'], 400);
+            }
+            $cotizacion = $this->ordenModel->obtenerCotizacionAdicional($cotizacionId);
+            if (!$cotizacion) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Cotización no encontrada'], 404);
+            }
+            if (!in_array($cotizacion->estado, ['BORRADOR', 'ENVIADA', 'RECHAZADA', 'EXPIRADA'])) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'No se puede eliminar una cotización aprobada'], 400);
+            }
+            // Eliminar adjuntos primero
+            $this->db->query("DELETE FROM table_orden_cotizaciones_adjuntos WHERE cotizacion_adicional_id = :id");
+            $this->db->bind(':id', $cotizacionId);
+            $this->db->execute();
+            // Eliminar items
+            $this->db->query("DELETE FROM table_orden_cotizaciones_adicionales_detalle WHERE cotizacion_adicional_id = :id");
+            $this->db->bind(':id', $cotizacionId);
+            $this->db->execute();
+            // Eliminar cotización
+            $this->db->query("DELETE FROM table_orden_cotizaciones_adicionales WHERE id = :id");
+            $this->db->bind(':id', $cotizacionId);
+            $this->db->execute();
+            
+            $this->ordenModel->registrarLogAprobacion($cotizacion->orden_id, 'COTIZACION_ELIMINADA',
+                $cotizacion->estado, 'ELIMINADA', 'MECANICO', $_SESSION['user_id'],
+                "Cotización adicional eliminada: {$cotizacion->numero_cotizacion}");
+            
+            return $this->jsonResponse(['success' => true, 'mensaje' => 'Cotización eliminada']);
+        } catch (Exception $e) {
+            return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
+        }
+    }
+
+    // =========================================================================
+    // REENVIAR COTIZACIÓN (botón en detalle_orden)
+    // =========================================================================
+
+    public function reenviarCotizacion($ordenId = null) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
+        try {
+            if (!$ordenId) {
+                $ordenId = $input['orden_id'] ?? null;
+            }
+            if (!$ordenId) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de orden requerido'], 400);
+            }
+            $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
+            if (!$orden) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no encontrada'], 404);
+            }
+            if ($orden->estado === 'ENTREGADO') {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'No se puede reenviar cotización de orden entregada'], 400);
+            }
+            
+            // Resetear a PENDIENTE y reenviar
+            $this->ordenModel->actualizarEstadoAprobacion($ordenId, 'PENDIENTE', [
+                'aprobado_por_cliente' => null,
+                'fecha_aprobacion_cliente' => null,
+                'comentario_aprobacion' => null
+            ]);
+            
+            $this->ordenModel->registrarLogAprobacion($ordenId, 'REENVIO_COTIZACION', $orden->estado_aprobacion, 'PENDIENTE', 'MECANICO', $_SESSION['user_id'] ?? null, 'Cotización reenviada al cliente por el taller');
+            
+            $this->enviarSolicitudAprobacion($ordenId, true); // true = reenvío
+            
+            return $this->jsonResponse(['success' => true, 'mensaje' => 'Cotización reenviada al cliente']);
+        } catch (Exception $e) {
+            return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
+        }
+    }
+
     public function aprobarCotizacionAdicional($cotizacionId = null) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
         try {
-            $input = json_decode(file_get_contents('php://input'), true);
             $accion = $input['accion'] ?? '';
             $comentario = $input['comentario'] ?? '';
-            if (!$cotizacionId) {
-                $cotizacionId = $input['cotizacion_id'] ?? null;
-            }
+            // Obtener cotizacion_id del body (el route no tiene parámetro)
+            $cotizacionId = $input['cotizacion_id'] ?? $cotizacionId;
+            $cotizacionId = $cotizacionId ? (int)$cotizacionId : null;
+            
             if (!$cotizacionId || !in_array($accion, ['aprobar', 'rechazar'])) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos inválidos'], 400);
             }
             $cotizacion = $this->ordenModel->obtenerCotizacionAdicional($cotizacionId);
             if (!$cotizacion) {
+                error_log("Cotización no encontrada ID: $cotizacionId");
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Cotización no encontrada'], 404);
             }
             $aprobado = ($accion === 'aprobar') ? 1 : 0;
@@ -650,6 +904,8 @@ class ControllerOrden extends Controller {
             $this->enviarConfirmacionCotizacionAdicional($cotizacionId, $aprobado);
             if ($aprobado) {
                 $this->anexarCotizacionAOrden($cotizacionId);
+                // Actualizar borrador de factura con los nuevos items
+                $this->ordenModel->sincronizarBorradorFacturaDesdeOrden($cotizacion->orden_id, $_SESSION['user_id'] ?? null);
             }
             return $this->jsonResponse([
                 'success' => true,
@@ -672,6 +928,10 @@ class ControllerOrden extends Controller {
     public function subirAdjuntoCotizacion() {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
         }
         try {
             $cotizacionId = (int)($_POST['cotizacion_id'] ?? 0);
@@ -731,8 +991,9 @@ class ControllerOrden extends Controller {
             if (!$orden) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no encontrada'], 404);
             }
+            // VALIDACIÓN ESTRICTA: Solo facturar si APROBADA o NO_REQUERIDA
             if ($orden->estado_aprobacion !== 'APROBADA' && $orden->estado_aprobacion !== 'NO_REQUERIDA') {
-                return $this->jsonResponse(['success' => false, 'mensaje' => 'La orden debe estar aprobada para facturar'], 400);
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'La orden debe estar aprobada por el cliente para poder facturar. Estado actual: ' . $orden->estado_aprobacion], 400);
             }
             $this->db->query("SELECT id FROM table_facturas WHERE orden_id = :oid AND status != 'ANULADO' LIMIT 1");
             $this->db->bind(':oid', $ordenId);
@@ -825,19 +1086,112 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
         try {
-            $input = json_decode(file_get_contents('php://input'), true);
             $ordenId = (int)($input['orden_id'] ?? 0);
             $estado = $input['estado'] ?? '';
             $comentario = $input['comentario'] ?? '';
             if (!$ordenId || !$estado) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos incompletos'], 400);
             }
+
+            // Validar que la orden esté aprobada antes de pasar de RECIBIDO a DIAGNOSTICANDO/EN_REPARACION
+            $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
+            if (!$orden) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no encontrada'], 404);
+            }
+
+            // Si se intenta cambiar de RECIBIDO a DIAGNOSTICANDO, EN_REPARACION o LISTO, verificar aprobación
+            $estadoActual = $orden->estado;
+            $estadosQueRequierenAprobacion = ['DIAGNOSTICANDO', 'EN_REPARACION', 'LISTO'];
+            if ($estadoActual === 'RECIBIDO' && in_array($estado, $estadosQueRequierenAprobacion, true)) {
+                if ($orden->estado_aprobacion !== 'APROBADA' && $orden->estado_aprobacion !== 'NO_REQUERIDA') {
+                    return $this->jsonResponse([
+                        'success' => false, 
+                        'mensaje' => 'No se puede cambiar el estado a ' . $estado . ': la orden debe estar aprobada por el cliente primero. Estado actual de aprobación: ' . $orden->estado_aprobacion
+                    ], 400);
+                }
+            }
+
             if ($this->ordenModel->actualizarEstado($ordenId, $estado, $comentario)) {
                 logAction('TALLER', 'CAMBIO_ESTADO_OS', "Orden #{$ordenId} → {$estado}");
+                // Sincronizar facturación si existe borrador
+                $this->ordenModel->sincronizarBorradorFacturaDesdeOrden($ordenId, $_SESSION['user_id'] ?? null);
                 return $this->jsonResponse(['success' => true, 'mensaje' => 'Estado actualizado']);
             }
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al actualizar'], 500);
+        } catch (Exception $e) {
+            return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
+        }
+    }
+
+    // =========================================================================
+    // SINCRONIZAR FACTURACIÓN CON ORDEN
+    // =========================================================================
+
+    public function sincronizarFacturacion($ordenId = null) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
+        try {
+            if (!$ordenId) {
+                $ordenId = $input['orden_id'] ?? null;
+            }
+            if (!$ordenId) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de orden requerido'], 400);
+            }
+            $this->ordenModel->sincronizarBorradorFacturaDesdeOrden($ordenId, $_SESSION['user_id'] ?? null);
+            return $this->jsonResponse(['success' => true, 'mensaje' => 'Facturación sincronizada con la orden']);
+        } catch (Exception $e) {
+            return $this::jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
+        }
+    }
+
+    // =========================================================================
+    // TOGGLE IVA SISTEMA
+    // =========================================================================
+
+    public function toggleIvaSistema() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
+        }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
+        try {
+            $ordenId = (int)($input['orden_id'] ?? 0);
+            $ivaActivo = (int)($input['iva_activo'] ?? 0);
+            if (!$ordenId) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de orden requerido'], 400);
+            }
+            $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
+            if (!$orden) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no encontrada'], 404);
+            }
+            $tasa = $this->empresaIva;
+            $this->db->query("UPDATE table_ordenes_servicio SET iva_activo = :iva, tasa_iva = :tasa WHERE id = :id");
+            $this->db->bind(':iva', $ivaActivo);
+            $this->db->bind(':tasa', $tasa);
+            $this->db->bind(':id', $ordenId);
+            $this->db->execute();
+            // Recalcular IVA de cada ítem según toggle
+            $items = $this->ordenModel->obtenerRepuestos($ordenId);
+            foreach ($items as $it) {
+                $aplicar = $ivaActivo && (strtoupper($it->tipo_item) === 'REPUESTO' || (int)$it->aplicar_iva === 1);
+                $nuevoIvaPct = $aplicar ? $tasa : 0;
+                $this->ordenModel->actualizarIvaItem((int)$it->id, $nuevoIvaPct);
+            }
+            $this->ordenModel->sincronizarBorradorFacturaDesdeOrden($ordenId, $_SESSION['user_id'] ?? null);
+            logAction('TALLER', 'TOGGLE_IVA', "Orden #{$ordenId} IVA " . ($ivaActivo ? 'activado' : 'desactivado'));
+            return $this->jsonResponse(['success' => true, 'mensaje' => $ivaActivo ? 'IVA activado' : 'IVA desactivado']);
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
@@ -919,8 +1273,11 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
         try {
-            $input = json_decode(file_get_contents('php://input'), true);
             if (!$input) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos inválidos'], 400);
             }
@@ -990,15 +1347,30 @@ class ControllerOrden extends Controller {
                 $this->ordenModel->guardarServicios($ordenId, $input['servicios']);
             }
             if (isset($input['items']) && is_array($input['items'])) {
-                $this->ordenModel->guardarRepuestos($ordenId, $input['items']);
+                $ivaActivoOrden = (int)($orden->iva_activo ?? 0);
+                $this->ordenModel->guardarRepuestos($ordenId, $input['items'], true, $ivaActivoOrden);
             }
+            // Sincronizar facturación si existe borrador
+            $this->ordenModel->sincronizarBorradorFacturaDesdeOrden($ordenId, $_SESSION['user_id'] ?? null);
             $this->ordenModel->quitarBorradorPendienteDeOrden($ordenId);
+            
             $this->db->commit();
-            $this->enviarSolicitudAprobacion($ordenId);
+            
+            // LOG: Orden editada - requiere nueva aprobación
+            $this->ordenModel->registrarLogAprobacion($ordenId, 'MODIFICADA_MECANICO', $estadoAnterior, 'PENDIENTE', 'MECANICO', $_SESSION['user_id'] ?? null, 'Orden editada completamente - requiere nueva aprobación del cliente', [
+                'total_repuestos' => $orden->total_repuestos ?? 0,
+                'total_mano_obra' => $orden->total_mano_obra ?? 0,
+                'total_general' => $orden->total_general ?? 0
+            ]);
+            
+            // REENVIAR SOLICITUD DE APROBACIÓN (marcada como NUEVA COTIZACIÓN)
+            $this->enviarSolicitudAprobacion($ordenId, true); // true = es reenvío tras edición
+            
             logAction('TALLER', 'EDIT_OS', "Orden #{$ordenId} editada y enviada a reaprobación");
+            
             return $this->jsonResponse([
                 'success' => true,
-                'mensaje' => 'Orden actualizada y enviada a reaprobación',
+                'mensaje' => 'Orden actualizada y enviada a reaprobación del cliente',
                 'orden_id' => $ordenId,
                 'requiere_aprobacion' => true
             ]);
@@ -1036,29 +1408,35 @@ class ControllerOrden extends Controller {
     }
 
     private function calcularTotalesItems($items) {
-        $totalRepuestos = 0;
-        $totalManoObra = 0;
-        $ivaGeneral = 0;
+        // El IvaHelper ya se cargó al inicio del archivo con dirname(__DIR__).
+        // No usar require_once APP_ROOT aquí (APP_ROOT no existe en config.php).
+        $tasaNegocio = IvaHelper::getRate();
+        $totalRepuestos = 0.0;
+        $totalManoObra = 0.0;
+        $ivaGeneral = 0.0;
         foreach ($items as $item) {
-            $cantidad = (int)($item['cantidad'] ?? 1);
+            $cantidad = max(1, (int)($item['cantidad'] ?? 1));
             $precio = (float)($item['precio_unitario'] ?? 0);
-            $ivaPct = (float)($item['iva_porcentaje'] ?? 0);
-            $tipo = $item['tipo_item'] ?? 'REPUESTO';
-            $subtotal = $precio * $cantidad;
-            $iva = $subtotal * ($ivaPct / 100);
-            $total = $subtotal + $iva;
-            $ivaGeneral += $iva;
+            $tipo = strtoupper($item['tipo_item'] ?? 'REPUESTO');
+            $aplicarIva = array_key_exists('aplicar_iva', $item)
+                ? (bool)$item['aplicar_iva']
+                : ($tipo === 'REPUESTO');
+            $tasaItem = (isset($item['iva_porcentaje']) && $item['iva_porcentaje'] !== null && $item['iva_porcentaje'] !== '')
+                ? (float)$item['iva_porcentaje']
+                : $tasaNegocio;
+            $calc = IvaHelper::calcItem($precio, $cantidad, $tipo, $aplicarIva, $tasaItem);
+            $ivaGeneral += $calc['iva_monto'];
             if ($tipo === 'REPUESTO') {
-                $totalRepuestos += $total;
+                $totalRepuestos += $calc['total'];
             } else {
-                $totalManoObra += $total;
+                $totalManoObra += $calc['total'];
             }
         }
         return [
-            'total_repuestos' => $totalRepuestos,
-            'total_mano_obra' => $totalManoObra,
-            'total_general' => $totalRepuestos + $totalManoObra,
-            'total_iva' => $ivaGeneral
+            'total_repuestos' => round($totalRepuestos, 2),
+            'total_mano_obra' => round($totalManoObra, 2),
+            'total_general'   => round($totalRepuestos + $totalManoObra, 2),
+            'total_iva'       => round($ivaGeneral, 2),
         ];
     }
 
@@ -1102,7 +1480,7 @@ class ControllerOrden extends Controller {
     // EMAILS (con EmailService real)
     // =========================================================================
 
-    private function enviarSolicitudAprobacion($ordenId) {
+    private function enviarSolicitudAprobacion($ordenId, $esReenvio = false) {
         $orden = $this->ordenModel->obtenerDetalleParaFacturacion($ordenId);
         if (!$orden || !$orden->cliente_email) return;
 
@@ -1126,6 +1504,9 @@ class ControllerOrden extends Controller {
 
         $idFormateado = 'OS-' . str_pad($ordenId, 6, '0', STR_PAD_LEFT);
         $esAjustableTexto = $orden->es_ajustable ? 'AJUSTABLE (puede modificarse si surgen imprevistos)' : 'FIJA (no se modificará el presupuesto)';
+        
+        $asuntoPrefix = $esReenvio ? 'REENVÍO: ' : '';
+        $esNuevaCotizacionTexto = $esReenvio ? '<p style="background:#fff3cd;border:1px solid #ffc107;padding:10px;border-radius:4px;color:#856404;"><strong>⚠ NUEVA COTIZACIÓN:</strong> Esta orden ha sido modificada. Por favor revise los nuevos detalles y apruebe o rechace.</p>' : '';
 
         $variables = [
             'orden_id' => $ordenId,
@@ -1145,13 +1526,15 @@ class ControllerOrden extends Controller {
             'es_ajustable_texto' => $esAjustableTexto,
             'empresa_nombre' => $empresa->name ?? 'MultiServicio',
             'empresa_telefono' => $empresa->telefono ?? '',
-            'empresa_direccion' => $empresa->direccion ?? ''
+            'empresa_direccion' => $empresa->direccion ?? '',
+            'asunto_prefix' => $asuntoPrefix,
+            'es_nueva_cotizacion_texto' => $esNuevaCotizacionTexto
         ];
 
         $this->enviarEmailConPlantilla('ORDEN_SERVICIO_APROBACION', $orden->cliente_email, $orden->cliente_nombre, $variables, $ordenId);
 
         $this->ordenModel->actualizarEstadoAprobacion($ordenId, 'ENVIADA');
-        $this->ordenModel->registrarLogAprobacion($ordenId, 'SOLICITUD_ENVIADA', 'PENDIENTE', 'ENVIADA', 'SISTEMA', null, 'Solicitud de aprobación enviada por email al cliente');
+        $this->ordenModel->registrarLogAprobacion($ordenId, $esReenvio ? 'REENVIO_COTIZACION' : 'SOLICITUD_ENVIADA', 'PENDIENTE', 'ENVIADA', 'SISTEMA', null, $esReenvio ? 'Cotización reenviada por edición de orden' : 'Solicitud de aprobación enviada por email al cliente');
     }
 
     private function enviarConfirmacionAprobacion($ordenId, $aprobado) {
@@ -1167,9 +1550,10 @@ class ControllerOrden extends Controller {
             'total_general' => number_format($orden->total_general, 2),
             'fecha_aprobacion' => date('d/m/Y H:i'),
             'empresa_nombre' => $empresa->name ?? 'MultiServicio',
-            'empresa_telefono' => $empresa->telefono ?? ''
+            'empresa_telefono' => $empresa->telefono ?? '',
+            'empresa_direccion' => $empresa->direccion ?? ''
         ];
-        $this->enviarEmailConPlantilla('ORDEN_SERVICIO_APROBACION', $orden->cliente_email, $orden->cliente_nombre, $variables, $ordenId);
+        $this->enviarEmailConPlantilla('ORDEN_SERVICIO_APROBADA', $orden->cliente_email, $orden->cliente_nombre, $variables, $ordenId);
     }
 
     private function enviarEmailCotizacionAdicional($cotizacionId) {
@@ -1202,6 +1586,7 @@ class ControllerOrden extends Controller {
             'placa' => $cotizacion->placa,
             'vehiculo' => $orden->marca . ' ' . $orden->modelo,
             'motivo' => $cotizacion->motivo,
+            'descripcion_trabajos_nuevos' => $cotizacion->descripcion_trabajos_nuevos ?? '',
             'items_nuevos_html' => $itemsHtml,
             'total_repuestos_nuevos' => number_format($cotizacion->total_repuestos_nuevos, 2),
             'total_mano_obra_nueva' => number_format($cotizacion->total_mano_obra_nueva, 2),
@@ -1232,9 +1617,10 @@ class ControllerOrden extends Controller {
             'total_acumulado' => number_format($cotizacion->total_acumulado, 2),
             'fecha_aprobacion' => date('d/m/Y H:i'),
             'empresa_nombre' => $empresa->name ?? 'MultiServicio',
-            'empresa_telefono' => $empresa->telefono ?? ''
+            'empresa_telefono' => $empresa->telefono ?? '',
+            'empresa_direccion' => $empresa->direccion ?? ''
         ];
-        $this->enviarEmailConPlantilla('COTIZACION_ADICIONAL', $cotizacion->cliente_email, $cotizacion->cliente_nombre, $variables, $cotizacion->orden_id);
+        $this->enviarEmailConPlantilla('COTIZACION_ADICIONAL_APROBADA', $cotizacion->cliente_email, $cotizacion->cliente_nombre, $variables, $cotizacion->orden_id);
     }
 
     private function enviarEmailOrdenCreada($ordenId) {

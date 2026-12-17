@@ -1,7 +1,14 @@
+-- ============================================================================
+-- MULTISERVICIO — SCHEMA COMPLETO v4.2 (2026-12-17)
+-- Incluye IVA configurable, órdenes de servicio completas, sincronización OS↔Factura
+-- ============================================================================
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';
 
+-- ============================================================================
+-- 1. ROLES Y SEGURIDAD
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_roles` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `nombre_rol` varchar(50) NOT NULL,
@@ -93,6 +100,9 @@ CREATE TABLE IF NOT EXISTS `table_audit_logs` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ============================================================================
+-- 2. CLIENTES Y VEHÍCULOS
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_clientes` (
   `id` varchar(50) NOT NULL,
   `nombre` varchar(100) NOT NULL,
@@ -117,6 +127,9 @@ CREATE TABLE IF NOT EXISTS `table_vehiculos` (
   CONSTRAINT `table_vehiculos_ibfk_1` FOREIGN KEY (`cliente_id`) REFERENCES `table_clientes` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ============================================================================
+-- 3. PROVEEDORES E INVENTARIO
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_proveedores` (
   `id` varchar(50) NOT NULL,
   `nombre` varchar(100) NOT NULL,
@@ -127,9 +140,6 @@ CREATE TABLE IF NOT EXISTS `table_proveedores` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-ALTER TABLE `table_proveedores` ADD COLUMN IF NOT EXISTS `es_propio` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Proveedor local/propio del negocio (stock propio)';
-
--- Insertar proveedor local/propio por defecto
 INSERT INTO `table_proveedores` (`id`, `nombre`, `es_propio`) VALUES
 ('LOCAL', 'STOCK PROPIO (Negocio)', 1)
 ON DUPLICATE KEY UPDATE `es_propio` = 1;
@@ -179,7 +189,6 @@ CREATE TABLE IF NOT EXISTS `table_stock_proveedor` (
   CONSTRAINT `table_stock_proveedor_ibfk_2` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- Existencias anteriores a este esquema no tienen proveedor trazable: se conservan como stock propio.
 INSERT IGNORE INTO `table_stock_proveedor` (`producto_id`, `proveedor_id`, `cantidad`)
 SELECT i.`id`, 'LOCAL', i.`stock`
 FROM `table_inventario` i
@@ -208,10 +217,10 @@ CREATE TABLE IF NOT EXISTS `table_kardex` (
   CONSTRAINT `table_kardex_ibfk_3` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-ALTER TABLE `table_kardex` ADD COLUMN IF NOT EXISTS `proveedor_id` varchar(50) DEFAULT NULL AFTER `producto_id`;
-ALTER TABLE `table_kardex` ADD KEY IF NOT EXISTS `proveedor_id` (`proveedor_id`);
-
-CREATE TABLE `table_licencias` (
+-- ============================================================================
+-- 4. LICENCIAS
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS `table_licencias` (
   `id` int AUTO_INCREMENT PRIMARY KEY,
   `install_id` char(36) NOT NULL,
   `tipo` enum('TRIAL','ACTIVACION','RENOVACION') NOT NULL,
@@ -228,6 +237,9 @@ CREATE TABLE `table_licencias` (
   INDEX `idx_vencimiento` (`fecha_vencimiento`)
 );
 
+-- ============================================================================
+-- 5. COMPRAS Y ABONOS A PROVEEDORES
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_compras` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `proveedor_id` varchar(50) DEFAULT NULL,
@@ -273,6 +285,9 @@ CREATE TABLE IF NOT EXISTS `table_abonos_proveedores` (
   CONSTRAINT `table_abonos_proveedores_ibfk_2` FOREIGN KEY (`usuario_id`) REFERENCES `table_usuarios` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ============================================================================
+-- 6. ÓRDENES DE SERVICIO (v4.2 con IVA configurable)
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_ordenes_servicio` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `cliente_id` varchar(50) DEFAULT NULL,
@@ -287,17 +302,20 @@ CREATE TABLE IF NOT EXISTS `table_ordenes_servicio` (
   `fecha_ingreso` timestamp NOT NULL DEFAULT current_timestamp(),
   `fecha_entrega_estimada` datetime DEFAULT NULL,
   `fecha_entrega_real` datetime DEFAULT NULL,
-  -- v4.0: Nuevos campos para repuestos, mano de obra, aprobación y trazabilidad
   `es_ajustable` tinyint(1) NOT NULL DEFAULT 1 COMMENT '1 = Ajustable a cambios, 0 = Fija',
-  `estado_aprobacion` enum('NO_REQUERIDA','PENDIENTE','ENVIADA','APROBADA','RECHAZADA','MODIFICADA') DEFAULT 'NO_REQUERIDA' COMMENT 'Estado de aprobación del cliente',
-  `total_repuestos` decimal(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Total de repuestos',
-  `total_mano_obra` decimal(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Total de mano de obra',
-  `total_general` decimal(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Total general (repuestos + mano de obra)',
-  `fecha_aprobacion_cliente` datetime DEFAULT NULL COMMENT 'Fecha en que el cliente aprobó/rechazó',
-  `aprobado_por_cliente` tinyint(1) DEFAULT NULL COMMENT '1 = Aprobado, 0 = Rechazado',
-  `comentario_aprobacion` text DEFAULT NULL COMMENT 'Comentario del cliente al aprobar/rechazar',
-  `cotizacion_adicional_activa_id` int(11) DEFAULT NULL COMMENT 'ID de cotización adicional activa',
-  `ultima_cotizacion_enviada` datetime DEFAULT NULL COMMENT 'Fecha de última cotización enviada al cliente',
+  `estado_aprobacion` enum('NO_REQUERIDA','PENDIENTE','ENVIADA','APROBADA','RECHAZADA','MODIFICADA') DEFAULT 'NO_REQUERIDA',
+  `total_repuestos` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `total_mano_obra` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `total_general` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `iva_activo` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = IVA activo en la orden',
+  `tasa_iva` decimal(5,2) NOT NULL DEFAULT 0.00 COMMENT 'Tasa de IVA configurada al momento de crear la orden',
+  `fecha_aprobacion_cliente` datetime DEFAULT NULL,
+  `aprobado_por_cliente` tinyint(1) DEFAULT NULL,
+  `comentario_aprobacion` text DEFAULT NULL,
+  `cotizacion_adicional_activa_id` int(11) DEFAULT NULL,
+  `ultima_cotizacion_enviada` datetime DEFAULT NULL,
+  `factura_id` int(11) DEFAULT NULL COMMENT 'Factura generada al aprobar y facturar',
+  `fecha_facturacion` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `cliente_id` (`cliente_id`),
   KEY `mecanico_id` (`mecanico_id`),
@@ -305,6 +323,7 @@ CREATE TABLE IF NOT EXISTS `table_ordenes_servicio` (
   KEY `estado` (`estado`),
   KEY `idx_estado_aprobacion` (`estado_aprobacion`),
   KEY `idx_cotizacion_adicional` (`cotizacion_adicional_activa_id`),
+  KEY `idx_orden_factura` (`factura_id`),
   CONSTRAINT `table_ordenes_servicio_ibfk_1` FOREIGN KEY (`cliente_id`) REFERENCES `table_clientes` (`id`),
   CONSTRAINT `table_ordenes_servicio_ibfk_2` FOREIGN KEY (`placa`) REFERENCES `table_vehiculos` (`placa`),
   CONSTRAINT `table_ordenes_servicio_ibfk_3` FOREIGN KEY (`mecanico_id`) REFERENCES `table_staff` (`id`)
@@ -350,155 +369,149 @@ CREATE TABLE IF NOT EXISTS `table_orden_servicios` (
   CONSTRAINT `table_orden_servicios_ibfk_1` FOREIGN KEY (`orden_id`) REFERENCES `table_ordenes_servicio` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-  -- ============================================================================
-  -- v4.0: NUEVAS TABLAS PARA ÓRDENES DE SERVICIO COMPLETAS
-  -- ============================================================================
+CREATE TABLE IF NOT EXISTS `table_orden_repuestos` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `orden_id` int(11) NOT NULL,
+  `producto_id` int(11) DEFAULT NULL,
+  `proveedor_id` varchar(50) DEFAULT NULL,
+  `descripcion` varchar(255) NOT NULL,
+  `cantidad` int(11) NOT NULL DEFAULT 1,
+  `precio_unitario` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `costo_unitario` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `condicion_item` enum('NUEVO','USADO','SERVICIO') DEFAULT 'NUEVO',
+  `tipo_item` enum('REPUESTO','MANO_OBRA') NOT NULL DEFAULT 'REPUESTO',
+  `subtotal` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `iva_porcentaje` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `iva_monto` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `total` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `orden_visual` int(11) DEFAULT 0,
+  `notas` text DEFAULT NULL,
+  `aplicar_iva` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Aplicar IVA, 0 = No aplicar IVA',
+  `fecha_creacion` timestamp NOT NULL DEFAULT current_timestamp(),
+  `fecha_actualizacion` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `orden_id` (`orden_id`),
+  KEY `producto_id` (`producto_id`),
+  KEY `proveedor_id` (`proveedor_id`),
+  KEY `tipo_item` (`tipo_item`),
+  CONSTRAINT `table_orden_repuestos_ibfk_1` FOREIGN KEY (`orden_id`) REFERENCES `table_ordenes_servicio` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `table_orden_repuestos_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `table_orden_repuestos_ibfk_3` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-  -- Repuestos/Items de la Orden de Servicio
-  CREATE TABLE IF NOT EXISTS `table_orden_repuestos` (
-    `id` int(11) NOT NULL AUTO_INCREMENT,
-    `orden_id` int(11) NOT NULL,
-    `producto_id` int(11) DEFAULT NULL COMMENT 'Referencia a table_inventario (NULL = repuesto manual)',
-    `proveedor_id` varchar(50) DEFAULT NULL COMMENT 'Proveedor del repuesto',
-    `descripcion` varchar(255) NOT NULL COMMENT 'Descripción del repuesto/servicio',
-    `cantidad` int(11) NOT NULL DEFAULT 1,
-    `precio_unitario` decimal(15,2) NOT NULL DEFAULT 0.00,
-    `costo_unitario` decimal(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Costo para cálculo de margen',
-    `condicion_item` enum('NUEVO','USADO','SERVICIO') DEFAULT 'NUEVO',
-    `tipo_item` enum('REPUESTO','MANO_OBRA') NOT NULL DEFAULT 'REPUESTO' COMMENT 'Diferencia repuestos de mano de obra',
-    `subtotal` decimal(15,2) NOT NULL DEFAULT 0.00,
-    `iva_porcentaje` decimal(5,2) DEFAULT 0.00,
-    `iva_monto` decimal(15,2) DEFAULT 0.00,
-    `total` decimal(15,2) NOT NULL DEFAULT 0.00,
-    `orden_visual` int(11) DEFAULT 0,
-    `notas` text DEFAULT NULL,
-    `fecha_creacion` timestamp NOT NULL DEFAULT current_timestamp(),
-    `fecha_actualizacion` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-    PRIMARY KEY (`id`),
-    KEY `orden_id` (`orden_id`),
-    KEY `producto_id` (`producto_id`),
-    KEY `proveedor_id` (`proveedor_id`),
-    KEY `tipo_item` (`tipo_item`),
-    CONSTRAINT `table_orden_repuestos_ibfk_1` FOREIGN KEY (`orden_id`) REFERENCES `table_ordenes_servicio` (`id`) ON DELETE CASCADE,
-    CONSTRAINT `table_orden_repuestos_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`) ON DELETE SET NULL,
-    CONSTRAINT `table_orden_repuestos_ibfk_3` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`) ON DELETE SET NULL
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE IF NOT EXISTS `table_orden_adjuntos` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `orden_id` int(11) NOT NULL,
+  `tipo` enum('FOTO_DANADO','FOTO_REPUESTO','FOTO_TRABAJO','DOCUMENTO','OTRO') NOT NULL DEFAULT 'FOTO_DANADO',
+  `nombre_archivo` varchar(255) NOT NULL,
+  `ruta_archivo` varchar(500) NOT NULL,
+  `mime_type` varchar(100) DEFAULT NULL,
+  `tamano_bytes` int(11) DEFAULT NULL,
+  `descripcion` text DEFAULT NULL,
+  `subido_por_tipo` enum('CLIENTE','MECANICO','SISTEMA') NOT NULL DEFAULT 'MECANICO',
+  `subido_por_id` int(11) DEFAULT NULL,
+  `fecha_subida` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `orden_id` (`orden_id`),
+  KEY `tipo` (`tipo`),
+  KEY `subido_por_tipo` (`subido_por_tipo`),
+  CONSTRAINT `table_orden_adjuntos_ibfk_1` FOREIGN KEY (`orden_id`) REFERENCES `table_ordenes_servicio` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-  -- Adjuntos/Fotos de la Orden de Servicio
-  CREATE TABLE IF NOT EXISTS `table_orden_adjuntos` (
-    `id` int(11) NOT NULL AUTO_INCREMENT,
-    `orden_id` int(11) NOT NULL,
-    `tipo` enum('FOTO_DANADO','FOTO_REPUESTO','FOTO_TRABAJO','DOCUMENTO','OTRO') NOT NULL DEFAULT 'FOTO_DANADO',
-    `nombre_archivo` varchar(255) NOT NULL,
-    `ruta_archivo` varchar(500) NOT NULL,
-    `mime_type` varchar(100) DEFAULT NULL,
-    `tamano_bytes` int(11) DEFAULT NULL,
-    `descripcion` text DEFAULT NULL,
-    `subido_por_tipo` enum('CLIENTE','MECANICO','SISTEMA') NOT NULL DEFAULT 'MECANICO',
-    `subido_por_id` int(11) DEFAULT NULL COMMENT 'ID de usuario o cliente',
-    `fecha_subida` timestamp NOT NULL DEFAULT current_timestamp(),
-    PRIMARY KEY (`id`),
-    KEY `orden_id` (`orden_id`),
-    KEY `tipo` (`tipo`),
-    KEY `subido_por_tipo` (`subido_por_tipo`),
-    CONSTRAINT `table_orden_adjuntos_ibfk_1` FOREIGN KEY (`orden_id`) REFERENCES `table_ordenes_servicio` (`id`) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE IF NOT EXISTS `table_orden_cotizaciones_adicionales` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `orden_id` int(11) NOT NULL,
+  `numero_cotizacion` varchar(30) NOT NULL,
+  `motivo` text NOT NULL,
+  `descripcion_trabajos_nuevos` text NOT NULL,
+  `total_repuestos_nuevos` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `total_mano_obra_nueva` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `total_adicional` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `total_acumulado` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `estado` enum('BORRADOR','ENVIADA','APROBADA','RECHAZADA','EXPIRADA') DEFAULT 'BORRADOR',
+  `fecha_creacion` timestamp NOT NULL DEFAULT current_timestamp(),
+  `fecha_envio_cliente` datetime DEFAULT NULL,
+  `fecha_respuesta_cliente` datetime DEFAULT NULL,
+  `aprobado_por_cliente` tinyint(1) DEFAULT NULL,
+  `comentario_cliente` text DEFAULT NULL,
+  `usuario_creador_id` int(11) NOT NULL,
+  `usuario_aprobador_id` int(11) DEFAULT NULL,
+  `fecha_aprobacion_sistema` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_numero_cotizacion` (`numero_cotizacion`),
+  KEY `orden_id` (`orden_id`),
+  KEY `estado` (`estado`),
+  KEY `usuario_creador_id` (`usuario_creador_id`),
+  CONSTRAINT `table_orden_cotizaciones_adicionales_ibfk_1` FOREIGN KEY (`orden_id`) REFERENCES `table_ordenes_servicio` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `table_orden_cotizaciones_adicionales_ibfk_2` FOREIGN KEY (`usuario_creador_id`) REFERENCES `table_usuarios` (`id`),
+  CONSTRAINT `table_orden_cotizaciones_adicionales_ibfk_3` FOREIGN KEY (`usuario_aprobador_id`) REFERENCES `table_usuarios` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-  -- Cotizaciones Adicionales (Reajustes de presupuesto)
-  CREATE TABLE IF NOT EXISTS `table_orden_cotizaciones_adicionales` (
-    `id` int(11) NOT NULL AUTO_INCREMENT,
-    `orden_id` int(11) NOT NULL,
-    `numero_cotizacion` varchar(30) NOT NULL COMMENT 'Formato: OS-{orden_id}-CA-{secuencial}',
-    `motivo` text NOT NULL COMMENT 'Motivo del reajuste (hallazgo nuevo, daño adicional, etc.)',
-    `descripcion_trabajos_nuevos` text NOT NULL COMMENT 'Detalle de lo que se montará/realizará',
-    `total_repuestos_nuevos` decimal(15,2) NOT NULL DEFAULT 0.00,
-    `total_mano_obra_nueva` decimal(15,2) NOT NULL DEFAULT 0.00,
-    `total_adicional` decimal(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Total de esta cotización adicional',
-    `total_acumulado` decimal(15,2) NOT NULL DEFAULT 0.00 COMMENT 'Total orden + cotizaciones anteriores + esta',
-    `estado` enum('BORRADOR','ENVIADA','APROBADA','RECHAZADA','EXPIRADA') DEFAULT 'BORRADOR',
-    `fecha_creacion` timestamp NOT NULL DEFAULT current_timestamp(),
-    `fecha_envio_cliente` datetime DEFAULT NULL,
-    `fecha_respuesta_cliente` datetime DEFAULT NULL,
-    `aprobado_por_cliente` tinyint(1) DEFAULT NULL,
-    `comentario_cliente` text DEFAULT NULL,
-    `usuario_creador_id` int(11) NOT NULL,
-    `usuario_aprobador_id` int(11) DEFAULT NULL COMMENT 'Usuario que marca como aprobada en sistema',
-    `fecha_aprobacion_sistema` datetime DEFAULT NULL,
-    PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_numero_cotizacion` (`numero_cotizacion`),
-    KEY `orden_id` (`orden_id`),
-    KEY `estado` (`estado`),
-    KEY `usuario_creador_id` (`usuario_creador_id`),
-    CONSTRAINT `table_orden_cotizaciones_adicionales_ibfk_1` FOREIGN KEY (`orden_id`) REFERENCES `table_ordenes_servicio` (`id`) ON DELETE CASCADE,
-    CONSTRAINT `table_orden_cotizaciones_adicionales_ibfk_2` FOREIGN KEY (`usuario_creador_id`) REFERENCES `table_usuarios` (`id`),
-    CONSTRAINT `table_orden_cotizaciones_adicionales_ibfk_3` FOREIGN KEY (`usuario_aprobador_id`) REFERENCES `table_usuarios` (`id`)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE IF NOT EXISTS `table_orden_cotizaciones_adicionales_detalle` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `cotizacion_adicional_id` int(11) NOT NULL,
+  `producto_id` int(11) DEFAULT NULL,
+  `proveedor_id` varchar(50) DEFAULT NULL,
+  `descripcion` varchar(255) NOT NULL,
+  `cantidad` int(11) NOT NULL DEFAULT 1,
+  `precio_unitario` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `costo_unitario` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `condicion_item` enum('NUEVO','USADO','SERVICIO') DEFAULT 'NUEVO',
+  `tipo_item` enum('REPUESTO','MANO_OBRA') NOT NULL DEFAULT 'REPUESTO',
+  `subtotal` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `iva_porcentaje` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `iva_monto` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `total` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `orden_visual` int(11) DEFAULT 0,
+  `notas` text DEFAULT NULL,
+  `es_nuevo_hallazgo` tinyint(1) NOT NULL DEFAULT 1,
+  PRIMARY KEY (`id`),
+  KEY `cotizacion_adicional_id` (`cotizacion_adicional_id`),
+  KEY `producto_id` (`producto_id`),
+  KEY `proveedor_id` (`proveedor_id`),
+  CONSTRAINT `table_orden_cotizaciones_adicionales_detalle_ibfk_1` FOREIGN KEY (`cotizacion_adicional_id`) REFERENCES `table_orden_cotizaciones_adicionales` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `table_orden_cotizaciones_adicionales_detalle_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `table_orden_cotizaciones_adicionales_detalle_ibfk_3` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-  -- Detalle de Cotizaciones Adicionales (Items)
-  CREATE TABLE IF NOT EXISTS `table_orden_cotizaciones_adicionales_detalle` (
-    `id` int(11) NOT NULL AUTO_INCREMENT,
-    `cotizacion_adicional_id` int(11) NOT NULL,
-    `producto_id` int(11) DEFAULT NULL,
-    `proveedor_id` varchar(50) DEFAULT NULL,
-    `descripcion` varchar(255) NOT NULL,
-    `cantidad` int(11) NOT NULL DEFAULT 1,
-    `precio_unitario` decimal(15,2) NOT NULL DEFAULT 0.00,
-    `costo_unitario` decimal(15,2) NOT NULL DEFAULT 0.00,
-    `condicion_item` enum('NUEVO','USADO','SERVICIO') DEFAULT 'NUEVO',
-    `tipo_item` enum('REPUESTO','MANO_OBRA') NOT NULL DEFAULT 'REPUESTO',
-    `subtotal` decimal(15,2) NOT NULL DEFAULT 0.00,
-    `iva_porcentaje` decimal(5,2) DEFAULT 0.00,
-    `iva_monto` decimal(15,2) DEFAULT 0.00,
-    `total` decimal(15,2) NOT NULL DEFAULT 0.00,
-    `orden_visual` int(11) DEFAULT 0,
-    `notas` text DEFAULT NULL,
-    `es_nuevo_hallazgo` tinyint(1) NOT NULL DEFAULT 1 COMMENT '1 = Item por hallazgo nuevo, 0 = Item original modificado',
-    PRIMARY KEY (`id`),
-    KEY `cotizacion_adicional_id` (`cotizacion_adicional_id`),
-    KEY `producto_id` (`producto_id`),
-    KEY `proveedor_id` (`proveedor_id`),
-    CONSTRAINT `table_orden_cotizaciones_adicionales_detalle_ibfk_1` FOREIGN KEY (`cotizacion_adicional_id`) REFERENCES `table_orden_cotizaciones_adicionales` (`id`) ON DELETE CASCADE,
-    CONSTRAINT `table_orden_cotizaciones_adicionales_detalle_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`) ON DELETE SET NULL,
-    CONSTRAINT `table_orden_cotizaciones_adicionales_detalle_ibfk_3` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`) ON DELETE SET NULL
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE IF NOT EXISTS `table_orden_cotizaciones_adjuntos` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `cotizacion_adicional_id` int(11) NOT NULL,
+  `nombre_archivo` varchar(255) NOT NULL,
+  `ruta_archivo` varchar(500) NOT NULL,
+  `mime_type` varchar(100) DEFAULT NULL,
+  `tamano_bytes` int(11) DEFAULT NULL,
+  `descripcion` text DEFAULT NULL,
+  `fecha_subida` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `cotizacion_adicional_id` (`cotizacion_adicional_id`),
+  CONSTRAINT `table_orden_cotizaciones_adjuntos_ibfk_1` FOREIGN KEY (`cotizacion_adicional_id`) REFERENCES `table_orden_cotizaciones_adicionales` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-  -- Adjuntos de Cotizaciones Adicionales (Fotos de daños nuevos)
-  CREATE TABLE IF NOT EXISTS `table_orden_cotizaciones_adjuntos` (
-    `id` int(11) NOT NULL AUTO_INCREMENT,
-    `cotizacion_adicional_id` int(11) NOT NULL,
-    `nombre_archivo` varchar(255) NOT NULL,
-    `ruta_archivo` varchar(500) NOT NULL,
-    `mime_type` varchar(100) DEFAULT NULL,
-    `tamano_bytes` int(11) DEFAULT NULL,
-    `descripcion` text DEFAULT NULL,
-    `fecha_subida` timestamp NOT NULL DEFAULT current_timestamp(),
-    PRIMARY KEY (`id`),
-    KEY `cotizacion_adicional_id` (`cotizacion_adicional_id`),
-    CONSTRAINT `table_orden_cotizaciones_adjuntos_ibfk_1` FOREIGN KEY (`cotizacion_adicional_id`) REFERENCES `table_orden_cotizaciones_adicionales` (`id`) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+CREATE TABLE IF NOT EXISTS `table_orden_aprobaciones_log` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `orden_id` int(11) NOT NULL,
+  `tipo_evento` enum('SOLICITUD_ENVIADA','APROBADA_CLIENTE','RECHAZADA_CLIENTE','MODIFICADA_MECANICO','COTIZACION_ENVIADA','COTIZACION_APROBADA','COTIZACION_RECHAZADA','APROBADA_SISTEMA','FACTURADA') NOT NULL,
+  `estado_anterior` varchar(50) DEFAULT NULL,
+  `estado_nuevo` varchar(50) NOT NULL,
+  `usuario_tipo` enum('CLIENTE','MECANICO','SISTEMA') NOT NULL,
+  `usuario_id` int(11) DEFAULT NULL,
+  `detalle` text DEFAULT NULL,
+  `montos_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
+  `ip_address` varchar(45) DEFAULT NULL,
+  `user_agent` text DEFAULT NULL,
+  `fecha` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `orden_id` (`orden_id`),
+  KEY `tipo_evento` (`tipo_evento`),
+  KEY `usuario_tipo` (`usuario_tipo`),
+  KEY `fecha` (`fecha`),
+  CONSTRAINT `table_orden_aprobaciones_log_ibfk_1` FOREIGN KEY (`orden_id`) REFERENCES `table_ordenes_servicio` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-  -- Historial de Aprobaciones (Trazabilidad completa)
-  CREATE TABLE IF NOT EXISTS `table_orden_aprobaciones_log` (
-    `id` int(11) NOT NULL AUTO_INCREMENT,
-    `orden_id` int(11) NOT NULL,
-    `tipo_evento` enum('SOLICITUD_ENVIADA','APROBADA_CLIENTE','RECHAZADA_CLIENTE','MODIFICADA_MECANICO','COTIZACION_ENVIADA','COTIZACION_APROBADA','COTIZACION_RECHAZADA','APROBADA_SISTEMA','FACTURADA') NOT NULL,
-    `estado_anterior` varchar(50) DEFAULT NULL,
-    `estado_nuevo` varchar(50) NOT NULL,
-    `usuario_tipo` enum('CLIENTE','MECANICO','SISTEMA') NOT NULL,
-    `usuario_id` int(11) DEFAULT NULL COMMENT 'ID de usuario (mecánico) o cliente',
-    `detalle` text DEFAULT NULL COMMENT 'Detalle del cambio: montos, items, comentarios',
-    `montos_json` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT 'JSON con totales: repuestos, mano_obra, total',
-    `ip_address` varchar(45) DEFAULT NULL,
-    `user_agent` text DEFAULT NULL,
-    `fecha` timestamp NOT NULL DEFAULT current_timestamp(),
-    PRIMARY KEY (`id`),
-    KEY `orden_id` (`orden_id`),
-    KEY `tipo_evento` (`tipo_evento`),
-    KEY `usuario_tipo` (`usuario_tipo`),
-    KEY `fecha` (`fecha`),
-    CONSTRAINT `table_orden_aprobaciones_log_ibfk_1` FOREIGN KEY (`orden_id`) REFERENCES `table_ordenes_servicio` (`id`) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
+-- ============================================================================
+-- 7. PRESUPUESTOS
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_presupuestos` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `numero` varchar(20) NOT NULL,
@@ -516,7 +529,7 @@ CREATE TABLE IF NOT EXISTS `table_presupuestos` (
   `subtotal` decimal(15,2) NOT NULL DEFAULT 0.00,
   `iva_monto` decimal(15,2) NOT NULL DEFAULT 0.00,
   `total` decimal(15,2) NOT NULL DEFAULT 0.00,
-  `iva_activo` tinyint(1) DEFAULT 1,
+  `iva_activo` tinyint(1) DEFAULT 0,
   `tasa_iva` decimal(5,2) DEFAULT 19.00,
   `estado` enum('BORRADOR','ENVIADO','ACTIVO','EN_PROCESO','ANEXADO','ACEPTADO','RECHAZADO','EXPIRADO','CONVERTIDO') DEFAULT 'BORRADOR',
   `validez_dias` int(11) DEFAULT 30,
@@ -601,6 +614,9 @@ CREATE TABLE IF NOT EXISTS `table_presupuesto_stock_origen` (
   CONSTRAINT `table_presupuesto_stock_origen_ibfk_3` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ============================================================================
+-- 8. FACTURAS
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_facturas` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `orden_id` int(11) DEFAULT NULL,
@@ -609,9 +625,9 @@ CREATE TABLE IF NOT EXISTS `table_facturas` (
   `placa` varchar(20) DEFAULT NULL,
   `modelo_vehiculo` varchar(100) DEFAULT NULL,
   `usuario_id` int(11) DEFAULT NULL,
-  `subtotal` decimal(15,2) NOT NULL,
+  `subtotal` decimal(15,2) NOT NULL DEFAULT 0.00,
   `iva_monto` decimal(15,2) DEFAULT 0.00,
-  `total` decimal(15,2) NOT NULL,
+  `total` decimal(15,2) NOT NULL DEFAULT 0.00,
   `pago_efectivo` decimal(15,2) DEFAULT 0.00,
   `pago_transferencia` decimal(15,2) DEFAULT 0.00,
   `saldo_pendiente` decimal(15,2) DEFAULT 0.00,
@@ -620,6 +636,8 @@ CREATE TABLE IF NOT EXISTS `table_facturas` (
   `origen` enum('MOSTRADOR','CATALOGO','TALLER','GARANTIA','PRESUPUESTO') DEFAULT 'MOSTRADOR',
   `observaciones` text DEFAULT NULL,
   `fecha` timestamp NOT NULL DEFAULT current_timestamp(),
+  `iva_activo` tinyint(1) DEFAULT 0,
+  `tasa_iva` decimal(5,2) DEFAULT 19.00,
   PRIMARY KEY (`id`),
   KEY `orden_id` (`orden_id`),
   KEY `presupuesto_activo_id` (`presupuesto_activo_id`),
@@ -642,8 +660,13 @@ CREATE TABLE IF NOT EXISTS `table_facturas_detalle` (
   `descripcion` varchar(255) NOT NULL,
   `cantidad` int(11) NOT NULL,
   `precio_unitario` decimal(15,2) NOT NULL,
-  `costo_unitario` decimal(15,2) NOT NULL,
+  `costo_unitario` decimal(15,2) NOT NULL DEFAULT 0.00,
   `condicion_item` enum('NUEVO','USADO','SERVICIO') DEFAULT NULL,
+  `iva_porcentaje` decimal(5,2) DEFAULT 0.00,
+  `iva_monto` decimal(15,2) DEFAULT 0.00,
+  `en_oferta` tinyint(1) DEFAULT 0,
+  `oferta_porcentaje` decimal(5,2) DEFAULT 0.00,
+  `precio_original` decimal(15,2) DEFAULT 0.00,
   `pago_nomina_id` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `factura_id` (`factura_id`),
@@ -654,15 +677,6 @@ CREATE TABLE IF NOT EXISTS `table_facturas_detalle` (
   CONSTRAINT `table_facturas_detalle_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`),
   CONSTRAINT `table_facturas_detalle_ibfk_3` FOREIGN KEY (`mecanico_id`) REFERENCES `table_staff` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- Compatibilidad con instalaciones que ya tenían la tabla de detalles creada.
-ALTER TABLE `table_facturas_detalle` ADD COLUMN IF NOT EXISTS `proveedor_id` varchar(50) DEFAULT NULL AFTER `producto_id`;
-ALTER TABLE `table_facturas_detalle` ADD KEY IF NOT EXISTS `proveedor_id` (`proveedor_id`);
-
-UPDATE `table_facturas_detalle` d
-INNER JOIN `table_facturas` f ON f.`id` = d.`factura_id`
-SET d.`proveedor_id` = 'LOCAL'
-WHERE f.`status` = 'PENDIENTE' AND d.`producto_id` IS NOT NULL AND d.`proveedor_id` IS NULL;
 
 CREATE TABLE IF NOT EXISTS `table_abonos_clientes` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -679,6 +693,9 @@ CREATE TABLE IF NOT EXISTS `table_abonos_clientes` (
   CONSTRAINT `table_abonos_clientes_ibfk_2` FOREIGN KEY (`usuario_id`) REFERENCES `table_usuarios` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ============================================================================
+-- 9. DEVOLUCIONES Y GARANTÍAS
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_devoluciones` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `factura_id` int(11) DEFAULT NULL,
@@ -756,6 +773,9 @@ CREATE TABLE IF NOT EXISTS `table_garantias_detalle` (
   CONSTRAINT `table_garantias_detalle_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ============================================================================
+-- 10. CAJA, GASTOS, NÓMINA, TRANSACCIONES
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_gastos` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `categoria` varchar(50) DEFAULT NULL,
@@ -816,6 +836,9 @@ CREATE TABLE IF NOT EXISTS `table_pagos_empleados` (
   CONSTRAINT `table_pagos_empleados_ibfk_2` FOREIGN KEY (`usuario_id`) REFERENCES `table_usuarios` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ============================================================================
+-- 11. EMAILS
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_emails` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `tipo` enum('FACTURA','PRESUPUESTO','NOTIFICACION','RECUPERACION','ORDEN_SERVICIO','ORDEN_SERVICIO_APROBACION','COTIZACION_ADICIONAL','PEDIDO_CATALOGO','RESUMEN_MENSUAL','ALERTA_PROVEEDOR','GARANTIA','OTRO') NOT NULL DEFAULT 'OTRO',
@@ -844,7 +867,7 @@ CREATE TABLE IF NOT EXISTS `table_emails` (
 CREATE TABLE IF NOT EXISTS `table_email_templates` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `nombre` varchar(100) NOT NULL,
-  `tipo` enum('FACTURA','PRESUPUESTO','NOTIFICACION','RECUPERACION','ORDEN_SERVICIO','ORDEN_SERVICIO_APROBACION','COTIZACION_ADICIONAL','PEDIDO_CATALOGO','RESUMEN_MENSUAL','ALERTA_PROVEEDOR','GARANTIA','OTRO') NOT NULL DEFAULT 'OTRO',
+  `tipo` enum('FACTURA','PRESUPUESTO','NOTIFICACION','RECUPERACION','ORDEN_SERVICIO','ORDEN_SERVICIO_APROBACION','ORDEN_SERVICIO_APROBADA','COTIZACION_ADICIONAL','COTIZACION_ADICIONAL_APROBADA','PEDIDO_CATALOGO','RESUMEN_MENSUAL','ALERTA_PROVEEDOR','GARANTIA','OTRO') NOT NULL DEFAULT 'OTRO',
   `asunto` varchar(255) NOT NULL,
   `cuerpo_html` longtext NOT NULL,
   `variables_disponibles` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL,
@@ -855,6 +878,14 @@ CREATE TABLE IF NOT EXISTS `table_email_templates` (
   KEY `tipo` (`tipo`),
   KEY `activo` (`activo`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Plantillas de email (idénticas a las que ya tienes)
+INSERT IGNORE INTO `table_email_templates` (`nombre`, `tipo`, `asunto`, `cuerpo_html`, `variables_disponibles`, `activo`) VALUES
+('Aprobación Orden de Servicio', 'ORDEN_SERVICIO_APROBACION', '{asunto_prefix}Solicitud de Aprobación - Orden {id_formateado}', '<div style="font-family: Arial, sans-serif; max-width: 700px; margin: 0 auto; padding: 20px; background: #f8f9fa;"><div style="background: white; border-radius: 8px; padding: 30px;"><h1>{empresa_nombre}</h1>{es_nueva_cotizacion_texto}<p>Estimado/a <strong>{cliente_nombre}</strong>,</p><p>Orden para <strong>{placa}</strong> ({vehiculo}).</p><div><h3>Orden #{id_formateado}</h3><p>Mecánico: {mecanico_nombre}</p><p>Entrega: {fecha_entrega_estimada}</p></div><table><tbody>{items_html}</tbody><tfoot><tr><td>Total Repuestos:</td><td>${total_repuestos}</td></tr><tr><td>Total Mano de Obra:</td><td>${total_mano_obra}</td></tr><tr><td>TOTAL GENERAL:</td><td>${total_general}</td></tr></tfoot></table><a href="{url_aprobar}">APROBAR</a> <a href="{url_rechazar}">RECHAZAR</a></div></div>', 'orden_id,id_formateado,cliente_nombre,placa,vehiculo,items_html,total_repuestos,total_mano_obra,total_general,observaciones,fecha_entrega_estimada,mecanico_nombre,url_aprobar,url_rechazar,es_ajustable_texto,empresa_nombre,empresa_telefono,empresa_direccion,asunto_prefix,es_nueva_cotizacion_texto', 1),
+('Confirmación Aprobación Orden de Servicio', 'ORDEN_SERVICIO_APROBADA', '✅ Orden de Servicio #{id_formateado} APROBADA', '<html><body><h1>{empresa_nombre}</h1><p>Orden <strong>#{id_formateado}</strong> para <strong>{placa}</strong> APROBADA.</p><p>Total: ${total_general}</p><p>Fecha: {fecha_aprobacion}</p></body></html>', 'orden_id,id_formateado,cliente_nombre,placa,total_general,fecha_aprobacion,empresa_nombre,empresa_telefono,empresa_direccion', 1),
+('Orden de Servicio Creada', 'ORDEN_SERVICIO', 'Orden de Servicio #{id_formateado} - {empresa_nombre}', '<html><body><h1>{empresa_nombre}</h1><p>Orden para <strong>{placa}</strong> ({vehiculo}).</p><table><tbody>{items_html}</tbody></table><p>Total: ${total}</p></body></html>', 'orden_id,id_formateado,cliente_nombre,placa,vehiculo,kilometraje,nivel_combustible,mecanico_nombre,fecha_ingreso,fecha_entrega_estimada,observaciones,items_html,total,empresa_nombre,empresa_telefono,empresa_direccion', 1),
+('Cotización Adicional', 'COTIZACION_ADICIONAL', 'Nueva Cotización Adicional - {cotizacion_numero} - Orden {id_formateado}', '<html><body><h1>{empresa_nombre}</h1><p>Motivo: {motivo}</p><table><tbody>{items_nuevos_html}</tbody><tfoot><tr><td>Total Adicional:</td><td>${total_adicional}</td></tr><tr><td>Total Acumulado:</td><td>${total_acumulado}</td></tr></tfoot></table><a href="{url_aprobar}">APROBAR</a> <a href="{url_rechazar}">RECHAZAR</a></body></html>', 'orden_id,id_formateado,cotizacion_numero,cliente_nombre,placa,vehiculo,motivo,descripcion_trabajos_nuevos,items_nuevos_html,total_repuestos_nuevos,total_mano_obra_nueva,total_adicional,total_acumulado,url_aprobar,url_rechazar,empresa_nombre,empresa_telefono,empresa_direccion', 1),
+('Confirmación Cotización Adicional Aprobada', 'COTIZACION_ADICIONAL_APROBADA', '✅ Cotización Adicional APROBADA - Orden #{id_formateado}', '<html><body><h1>{empresa_nombre}</h1><p>Cotización {cotizacion_numero} APROBADA.</p><p>Total Adicional: ${total_adicional}</p><p>Total Acumulado: ${total_acumulado}</p></body></html>', 'orden_id,id_formateado,cotizacion_numero,cliente_nombre,placa,total_adicional,total_acumulado,fecha_aprobacion,empresa_nombre,empresa_telefono,empresa_direccion', 1);
 
 CREATE TABLE IF NOT EXISTS `table_config_email` (
   `id` tinyint unsigned NOT NULL DEFAULT 1,
@@ -871,6 +902,9 @@ CREATE TABLE IF NOT EXISTS `table_config_email` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ============================================================================
+-- 12. PEDIDOS DE CLIENTES (CATÁLOGO)
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `pedidos_clientes` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `nombre_cliente` varchar(150) NOT NULL,
@@ -907,6 +941,9 @@ CREATE TABLE IF NOT EXISTS `pedido_detalles` (
   CONSTRAINT `pedido_detalles_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- ============================================================================
+-- 13. FLAGS DEL SISTEMA Y CONFIG MANTENIMIENTO
+-- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_system_flags` (
   `clave` varchar(120) NOT NULL,
   `valor` varchar(255) DEFAULT NULL,
@@ -915,12 +952,9 @@ CREATE TABLE IF NOT EXISTS `table_system_flags` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 INSERT IGNORE INTO `table_system_flags` (`clave`, `valor`) VALUES
-('schema_version', '3.2'),
+('schema_version', '4.2'),
 ('setup_completado', '0');
 
--- ============================================================================
--- CONFIGURACIÓN DEL SISTEMA - Mantenimiento / Suspendido por pago
--- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_config_sistema` (
   `id` int(11) NOT NULL DEFAULT 1,
   `modo_mantenimiento` tinyint(1) NOT NULL DEFAULT 0,
@@ -942,9 +976,6 @@ CREATE TABLE IF NOT EXISTS `table_config_sistema` (
 INSERT IGNORE INTO `table_config_sistema` (`id`, `modo_mantenimiento`, `mensaje_mantenimiento`, `modo_suspendido_pago`, `mensaje_suspendido`) VALUES
 (1, 0, 'El sistema está en mantenimiento. Por favor intente más tarde.', 0, 'El servicio ha sido suspendido por falta de pago. Contacte al administrador.');
 
--- ============================================================================
--- HISTORIAL DE MÉTRICAS Y PLANTILLAS DE MANTENIMIENTO (v2)
--- ============================================================================
 CREATE TABLE IF NOT EXISTS `table_mantenimiento_metricas` (
   `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
   `ram_percent` decimal(5,2) NOT NULL DEFAULT 0.00,
@@ -969,108 +1000,82 @@ INSERT IGNORE INTO `table_mantenimiento_plantillas` (`id`, `tipo`, `titulo`, `me
 (2, 'mantenimiento', 'Actualización de módulos', 'Actualizando módulos y catálogos. Por favor aguarde unos minutos antes de reintentar.'),
 (3, 'suspendido', 'Vencimiento de cuota', 'El servicio se encuentra temporalmente suspendido por vencimiento de cuota. Comuníquese con administración para regularizar.');
 
-UPDATE `table_kardex` k
-INNER JOIN `table_compras` c ON c.`id` = k.`referencia_id`
-SET k.`proveedor_id` = c.`proveedor_id`
-WHERE k.`proveedor_id` IS NULL
-  AND k.`tipo_movimiento` = 'ENTRADA_COMPRA'
-  AND c.`proveedor_id` IS NOT NULL;
-
-UPDATE `table_kardex` k
-INNER JOIN (
-  SELECT `factura_id`, `producto_id`, MIN(`proveedor_id`) AS `proveedor_id`
-  FROM `table_facturas_detalle`
-  GROUP BY `factura_id`, `producto_id`
-  HAVING COUNT(DISTINCT `proveedor_id`) = 1
-     AND SUM(`proveedor_id` IS NULL) = 0
-) fd ON fd.`factura_id` = k.`referencia_id` AND fd.`producto_id` = k.`producto_id`
-SET k.`proveedor_id` = fd.`proveedor_id`
-WHERE k.`proveedor_id` IS NULL
-  AND k.`tipo_movimiento` IN ('SALIDA_VENTA', 'DEVOLUCION', 'GARANTIA');
-
 -- ============================================================================
--- v3.2 (2026-12-11) — FIX COSTO HISTÓRICO
+-- 14. MIGRACIONES DE COMPATIBILIDAD (para BDs existentes)
 -- ============================================================================
--- Blindaje de compatibilidad para instalaciones nuevas y existentes.
--- No se crea tabla nueva: el costo histórico vive en
--- table_facturas_detalle.costo_unitario (ya existe).
---
--- Contexto del bug:
---   BillingService::obtenerUltimoCostoProveedor() consultaba v.proveedor_id
---   en table_facturas (columna inexistente), por lo que SIEMPRE devolvía 0
---   y todos los repuestos se guardaban con costo_unitario = 0.00. Eso
---   inflaba la "ganancia del taller" en el reporte de Ganancias por Producto.
-
--- 1) Garantizar que costo_unitario tenga default 0 y no sea NULL
-ALTER TABLE `table_facturas_detalle`
-    MODIFY COLUMN `costo_unitario` decimal(15,2) NOT NULL DEFAULT 0.00;
-
--- 2) Saneo histórico: recalcular costo_unitario en 0 con el último costo real.
---    2.1 Primero: último costo del MISMO proveedor en table_compras_detalle.
-UPDATE `table_facturas_detalle` vd
-INNER JOIN (
-    SELECT cd.producto_id, c.proveedor_id, cd.costo_unitario
-    FROM `table_compras_detalle` cd
-    INNER JOIN `table_compras` c ON c.id = cd.compra_id
-    INNER JOIN (
-        SELECT cd2.producto_id, c2.proveedor_id, MAX(c2.fecha) AS max_fecha
-        FROM `table_compras_detalle` cd2
-        INNER JOIN `table_compras` c2 ON c2.id = cd2.compra_id
-        WHERE c2.status IN ('PENDIENTE','PAGADO') AND cd2.costo_unitario > 0
-        GROUP BY cd2.producto_id, c2.proveedor_id
-    ) ult ON ult.producto_id = cd.producto_id
-         AND ult.proveedor_id = c.proveedor_id
-         AND ult.max_fecha = c.fecha
-    WHERE c.status IN ('PENDIENTE','PAGADO') AND cd.costo_unitario > 0
-) prov ON prov.producto_id = vd.producto_id AND prov.proveedor_id = vd.proveedor_id
-SET vd.costo_unitario = prov.costo_unitario
-WHERE vd.producto_id IS NOT NULL
-  AND (vd.costo_unitario IS NULL OR vd.costo_unitario <= 0)
-  AND vd.proveedor_id IS NOT NULL;
-
---    2.2 Segundo: último costo de CUALQUIER proveedor.
-UPDATE `table_facturas_detalle` vd
-INNER JOIN (
-    SELECT cd.producto_id, cd.costo_unitario
-    FROM `table_compras_detalle` cd
-    INNER JOIN `table_compras` c ON c.id = cd.compra_id
-    INNER JOIN (
-        SELECT cd2.producto_id, MAX(c2.fecha) AS max_fecha
-        FROM `table_compras_detalle` cd2
-        INNER JOIN `table_compras` c2 ON c2.id = cd2.compra_id
-        WHERE c2.status IN ('PENDIENTE','PAGADO') AND cd2.costo_unitario > 0
-        GROUP BY cd2.producto_id
-    ) ult ON ult.producto_id = cd.producto_id AND ult.max_fecha = c.fecha
-    WHERE c.status IN ('PENDIENTE','PAGADO') AND cd.costo_unitario > 0
-) gen ON gen.producto_id = vd.producto_id
-SET vd.costo_unitario = gen.costo_unitario
-WHERE vd.producto_id IS NOT NULL
-  AND (vd.costo_unitario IS NULL OR vd.costo_unitario <= 0);
-
---    2.3 Tercero: fallback a costo_promedio del inventario.
-UPDATE `table_facturas_detalle` vd
-INNER JOIN `table_inventario` i ON i.id = vd.producto_id
-SET vd.costo_unitario = i.costo_promedio
-WHERE vd.producto_id IS NOT NULL
-  AND (vd.costo_unitario IS NULL OR vd.costo_unitario <= 0)
-  AND i.costo_promedio > 0;
-
---    2.4 Cuarto: fallback a ultimo_costo del inventario.
-UPDATE `table_facturas_detalle` vd
-INNER JOIN `table_inventario` i ON i.id = vd.producto_id
-SET vd.costo_unitario = i.ultimo_costo
-WHERE vd.producto_id IS NOT NULL
-  AND (vd.costo_unitario IS NULL OR vd.costo_unitario <= 0)
-  AND i.ultimo_costo > 0;
-
--- ============================================================================
--- v4.0 (2026-12-15) — ÓRDENES DE SERVICIO COMPLETAS
--- ============================================================================
--- Actualizar version del esquema
-UPDATE `table_system_flags` SET `valor` = '4.0' WHERE `clave` = 'schema_version';
--- v4.1: asegurar columnas de trazabilidad
-ALTER TABLE `table_ordenes_servicio` ADD COLUMN IF NOT EXISTS `factura_id` int(11) DEFAULT NULL COMMENT 'Factura generada al aprobar y facturar';
+-- Asegurar columnas nuevas en órdenes
+ALTER TABLE `table_ordenes_servicio` ADD COLUMN IF NOT EXISTS `iva_activo` tinyint(1) NOT NULL DEFAULT 0 AFTER `total_general`;
+ALTER TABLE `table_ordenes_servicio` ADD COLUMN IF NOT EXISTS `tasa_iva` decimal(5,2) NOT NULL DEFAULT 0.00 AFTER `iva_activo`;
+ALTER TABLE `table_ordenes_servicio` ADD COLUMN IF NOT EXISTS `factura_id` int(11) DEFAULT NULL;
 ALTER TABLE `table_ordenes_servicio` ADD COLUMN IF NOT EXISTS `fecha_facturacion` datetime DEFAULT NULL;
 ALTER TABLE `table_ordenes_servicio` ADD KEY IF NOT EXISTS `idx_orden_factura` (`factura_id`);
+
+-- Asegurar columnas nuevas en detalle de orden
+ALTER TABLE `table_orden_repuestos` ADD COLUMN IF NOT EXISTS `aplicar_iva` tinyint(1) NOT NULL DEFAULT 0 AFTER `notas`;
+ALTER TABLE `table_orden_repuestos` ADD COLUMN IF NOT EXISTS `iva_porcentaje` decimal(5,2) NOT NULL DEFAULT 0.00;
+ALTER TABLE `table_orden_repuestos` ADD COLUMN IF NOT EXISTS `iva_monto` decimal(15,2) NOT NULL DEFAULT 0.00;
+
+-- Asegurar columnas nuevas en facturas
+ALTER TABLE `table_facturas` ADD COLUMN IF NOT EXISTS `iva_activo` tinyint(1) DEFAULT 0;
+ALTER TABLE `table_facturas` ADD COLUMN IF NOT EXISTS `tasa_iva` decimal(5,2) DEFAULT 19.00;
+ALTER TABLE `table_facturas_detalle` ADD COLUMN IF NOT EXISTS `iva_porcentaje` decimal(5,2) DEFAULT 0.00;
+ALTER TABLE `table_facturas_detalle` ADD COLUMN IF NOT EXISTS `iva_monto` decimal(15,2) DEFAULT 0.00;
+
+-- ============================================================================
+-- 15. SANEAMIENTO Y RECÁLCULO (para BDs existentes)
+-- ============================================================================
+-- Sincronizar tasa_iva de órdenes existentes con la config del negocio
+UPDATE `table_ordenes_servicio` os
+SET os.`tasa_iva` = COALESCE((SELECT cs.`iva` FROM `table_company_settings` cs WHERE cs.`id` = 1), 0)
+WHERE os.`tasa_iva` = 0;
+
+-- Recalcular subtotal / iva_monto / total por ítem de orden
+UPDATE `table_orden_repuestos`
+SET `subtotal` = ROUND(`precio_unitario` * `cantidad`, 2),
+    `iva_monto` = CASE WHEN `aplicar_iva` = 1
+                       THEN ROUND((`precio_unitario` * `cantidad`) * (`iva_porcentaje` / 100), 2)
+                       ELSE 0 END,
+    `total` = ROUND(`precio_unitario` * `cantidad`, 2)
+            + CASE WHEN `aplicar_iva` = 1
+                   THEN ROUND((`precio_unitario` * `cantidad`) * (`iva_porcentaje` / 100), 2)
+                   ELSE 0 END;
+
+-- Recalcular totales de la cabecera de cada orden
+UPDATE `table_ordenes_servicio` os
+SET os.`total_repuestos` = COALESCE((
+        SELECT SUM(r.`total`) FROM `table_orden_repuestos` r
+        WHERE r.`orden_id` = os.`id` AND r.`tipo_item` = 'REPUESTO'
+    ), 0),
+    os.`total_mano_obra` = COALESCE((
+        SELECT SUM(r.`total`) FROM `table_orden_repuestos` r
+        WHERE r.`orden_id` = os.`id` AND r.`tipo_item` = 'MANO_OBRA'
+    ), 0)
+WHERE os.`id` > 0;
+
+UPDATE `table_ordenes_servicio`
+SET `total_general` = `total_repuestos` + `total_mano_obra`
+WHERE `id` > 0;
+
+-- Recalcular facturas pendientes
+UPDATE `table_facturas_detalle` d
+INNER JOIN `table_facturas` f ON f.`id` = d.`factura_id`
+SET d.`iva_monto` = ROUND((d.`precio_unitario` * d.`cantidad`) * (d.`iva_porcentaje` / 100), 2)
+WHERE f.`status` = 'PENDIENTE';
+
+UPDATE `table_facturas` f
+SET f.`subtotal` = COALESCE((
+        SELECT SUM(d.`precio_unitario` * d.`cantidad`) FROM `table_facturas_detalle` d
+        WHERE d.`factura_id` = f.`id`
+    ), 0),
+    f.`iva_monto` = COALESCE((
+        SELECT SUM(d.`iva_monto`) FROM `table_facturas_detalle` d
+        WHERE d.`factura_id` = f.`id`
+    ), 0)
+WHERE f.`status` = 'PENDIENTE';
+
+UPDATE `table_facturas`
+SET `total` = `subtotal` + `iva_monto`,
+    `saldo_pendiente` = (`subtotal` + `iva_monto`) - (`pago_efectivo` + `pago_transferencia`)
+WHERE `status` = 'PENDIENTE';
 
 SET FOREIGN_KEY_CHECKS = 1;

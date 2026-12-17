@@ -782,7 +782,7 @@ async function subirAdjunto(file) {
     try {
         const resp = await fetch(`${URLROOT}/orden/subirAdjunto`, {
             method: 'POST',
-            headers: { 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' },
+            headers: { 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
             body: formData
         });
         const res = await resp.json();
@@ -802,7 +802,7 @@ function eliminarAdjunto(adjuntoId) {
     
     fetch(`${URLROOT}/orden/eliminarAdjunto`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>' },
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
         body: JSON.stringify({ adjunto_id: adjuntoId })
     })
     .then(r => r.json())
@@ -880,7 +880,7 @@ document.getElementById('formEditarOrden').addEventListener('submit', async func
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>'
+                'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>'
             },
             body: JSON.stringify(data)
         });

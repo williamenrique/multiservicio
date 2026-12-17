@@ -12,6 +12,32 @@
  *   • Si no se encuentra historial de compra, usa el costo_promedio o
  *     ultimo_costo del inventario, pero NUNCA el precio de venta.
  */
+// Cargar IvaHelper de forma robusta
+if (!class_exists('IvaHelper')) {
+    $__ivaHelper = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'Helpers' . DIRECTORY_SEPARATOR . 'IvaHelper.php';
+    if (is_file($__ivaHelper)) {
+        require_once $__ivaHelper;
+    }
+}
+
+/**
+ * Obtiene la tasa de IVA de forma segura con fallback
+ */
+function getIvaRateSafe(): float {
+    if (class_exists('IvaHelper')) {
+        return IvaHelper::getRate();
+    }
+    // Fallback: leer directamente de BD
+    try {
+        $db = Database::getInstance();
+        $stmt = $db->query("SELECT iva FROM table_company_settings WHERE id = 1 LIMIT 1");
+        $row = $stmt ? $stmt->single() : null;
+        return ($row && isset($row->iva) && $row->iva !== null) ? (float)$row->iva : 19.0;
+    } catch (Throwable $e) {
+        return 19.0;
+    }
+}
+
 class BillingService {
     private $db;
     private $facturaModel;
@@ -37,7 +63,7 @@ class BillingService {
             $subtotal = 0;
             foreach($datos['items'] as $it) $subtotal += ($it['precio'] * $it['cantidad']);
             
-            $tasaIva = (float)($datos['tasa_iva'] ?? 19);
+            $tasaIva = (float)($datos['tasa_iva'] ?? getIvaRateSafe());
             $iva = ($datos['aplicar_iva'] ?? false || !empty($datos['iva_activo'])) ? ($subtotal * ($tasaIva / 100)) : 0;
             $totalVenta = $subtotal + $iva;
             

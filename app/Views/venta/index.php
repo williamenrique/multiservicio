@@ -1132,6 +1132,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             }
 
+            // Validar que haya items en el carrito
+            if (!carrito || carrito.length === 0) {
+                AppUtils.showToast('No hay items en la venta. Agregue al menos un producto o servicio.', 'warning');
+                return;
+            }
+
         const payload = {
             items: carrito,
             cliente_id: document.getElementById('clienteId').value,
@@ -1153,17 +1159,25 @@ document.addEventListener('DOMContentLoaded', function() {
                 method: 'POST',
                 headers: { 
                     'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token'] ?? ''; ?>'
+                                                'X-CSRF-TOKEN': CSRF_TOKEN
                 },
                 body: JSON.stringify(payload)
             });
             
+                let errorData = null;
+                try {
+                    errorData = await res.json();
+                } catch (e) {
+                    // Si no es JSON válido, leer como texto
+                    const text = await res.text();
+                    throw new Error(text || 'Error interno del servidor (respuesta no JSON)');
+                }
+            
             if (!res.ok) {
-                const errorData = await res.json();
-                throw new Error(errorData.mensaje || 'Error interno del servidor');
+                    throw new Error(errorData?.mensaje || 'Error interno del servidor');
             }
 
-            const data = await res.json();
+                const data = errorData;
             
             if (!data.success) throw new Error(data.mensaje);
 

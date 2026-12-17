@@ -600,6 +600,21 @@ class ControllerTaller extends Controller {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos incompletos'], 400);
             }
 
+            $orden = $this->ordenModel->obtenerDetalleOrden($input['id']);
+            if (!$orden) {
+                return $this->jsonResponse(['success' => false, 'mensaje' => 'Orden no encontrada'], 404);
+            }
+
+            // VALIDACIÓN CRÍTICA: No permitir DIAGNOSTICANDO/EN_REPARACION/LISTO sin aprobación
+            if (in_array($input['estado'], ['DIAGNOSTICANDO', 'EN_REPARACION', 'LISTO'], true)) {
+                if ($orden->estado_aprobacion !== 'APROBADA' && $orden->estado_aprobacion !== 'NO_REQUERIDA') {
+                    return $this->jsonResponse([
+                        'success' => false, 
+                        'mensaje' => 'No se puede cambiar a "' . $input['estado'] . '" sin aprobación del cliente. Estado actual: ' . $orden->estado_aprobacion
+                    ], 400);
+                }
+            }
+
             if ($this->ordenModel->actualizarEstado($input['id'], $input['estado'], 'Cambio de estado desde el panel de taller')) {
                 if (in_array($input['estado'], ['DIAGNOSTICANDO', 'EN_REPARACION', 'LISTO'])) {
                     $this->prepararBorradorDesdeOrden($input['id']);

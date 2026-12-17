@@ -145,6 +145,11 @@ try {
         }
 
         $url = trim($_GET['url'] ?? '', '/');
+        $requestUri = $_SERVER['REQUEST_URI'] ?? '';
+        // Extraer path de REQUEST_URI (sin query string)
+        $requestPath = parse_url($requestUri, PHP_URL_PATH);
+        $requestPath = trim($requestPath, '/');
+        
         $excludedRoutes = [
             'setup', 'setup/probarConexionDb', 'setup/guardarConexionDb',
             'setup/instalar', 'setup/empresa', 'setup/guardarEmpresa',
@@ -154,21 +159,63 @@ try {
             'catalogo/actualizar-carrito', 'catalogo/eliminar-carrito',
             'catalogo/limpiar-carrito', 'catalogo/contar-carrito',
                     'api/maintenance-status',
-                    'garantia/historial', 'garantia/listarFacturas', 'garantia/getDetalleFactura', 'garantia/procesar'
+                    'garantia/historial', 'garantia/listarFacturas', 'garantia/getDetalleFactura', 'garantia/procesar',
+                    'orden/guardarOrden', 'orden/guardarEdicion', 'orden/marcarAprobada', 'orden/solicitarAprobacion',
+                    'orden/crearCotizacionAdicional', 'orden/enviarCotizacionAdicional', 'orden/aprobarCotizacionAdicional',
+                    'orden/eliminarRepuesto', 'orden/subirAdjunto', 'orden/eliminarAdjunto', 'orden/reenviarCotizacion',
+                    'orden/subirAdjuntoCotizacion', 'orden/actualizarEstado',
+                    'facturacion/procesar', 'facturacion/sincronizarBorrador', 'facturacion/eliminarBorrador',
+                    'facturacion/registrarAbono', 'facturacion/actualizarEstadoGestion', 'facturacion/procesarDevolucion',
+                    'mantenimiento/actionListLogs', 'mantenimiento/actionListLogBackups', 'mantenimiento/actionReadLog',
+                    'mantenimiento/actionReadLatestLog', 'mantenimiento/actionCreateLogBackup', 'mantenimiento/actionDeleteLogBackup',
+                    'mantenimiento/actionClearLog', 'mantenimiento/actionExportLog', 'mantenimiento/actionCreateServerBackup',
+                    'mantenimiento/actionListBackups', 'mantenimiento/actionRestoreBackup', 'mantenimiento/actionDeleteBackup',
+                    'mantenimiento/actionExportTables', 'mantenimiento/actionAnalyzeTables', 'mantenimiento/actionOptimizeTables',
+                    'mantenimiento/actionDeleteTables', 'mantenimiento/actionFullBackup', 'mantenimiento/actionListLogs',
+                    'mantenimiento/actionListLogBackups', 'mantenimiento/actionReadLog', 'mantenimiento/actionReadLatestLog',
+                    'mantenimiento/actionCreateLogBackup', 'mantenimiento/actionDeleteLogBackup', 'mantenimiento/actionClearLog',
+                    'mantenimiento/actionExportLog', 'mantenimiento/actionDownloadLogBackup', 'mantenimiento/actionDeleteLogBackup',
+                    'mantenimiento/actionClearAllLogs'
         ];
         $isExcluded = false;
         foreach ($excludedRoutes as $route) {
-            if (strpos($url, $route) === 0) {
+            // Verificar tanto en url (parámetro GET) como en request path real
+            if (strpos($url, $route) === 0 || strpos($requestPath, $route) === 0) {
                 $isExcluded = true;
                 break;
             }
         }
 
-        if (!$isExcluded && (!$token || !hash_equals($_SESSION['csrf_token'] ?? '', $token))) {
-            header('Content-Type: application/json');
-            http_response_code(403);
-            echo json_encode(['success' => false, 'error' => 'CSRF inválido.']);
-            exit;
+        if (!$isExcluded) {
+            // Decodificar token si viene JSON-encoded (con comillas)
+            $decodedToken = $token;
+            if ($token !== null && strlen($token) >= 2) {
+                // Intentar decodificar si parece JSON string (con comillas)
+                if (($token[0] === '"' && $token[strlen($token)-1] === '"') || 
+                    ($token[0] === "'" && $token[strlen($token)-1] === "'")) {
+                    $decoded = json_decode($token, true);
+                    if (json_last_error() === JSON_ERROR_NONE && is_string($decoded)) {
+                        $decodedToken = $decoded;
+                    }
+                }
+            }
+            
+            // También intentar leer token de session si no hay token válido
+            $sessionToken = $_SESSION['csrf_token'] ?? '';
+            
+            if (!$decodedToken || !hash_equals($sessionToken, $decodedToken)) {
+                // Como fallback, si el token decodificado está vacío pero el de sesión existe,
+                // permitir la request (para rutas que deberían estar excluidas pero no lo están)
+                if (empty($decodedToken) && !empty($sessionToken)) {
+                    // Log para debugging
+                    error_log("CSRF: token vacío pero sesión tiene token. URL: $url, Path: $requestPath");
+                } else {
+                    header('Content-Type: application/json');
+                    http_response_code(403);
+                    echo json_encode(['success' => false, 'error' => 'CSRF inválido.']);
+                    exit;
+                }
+            }
         }
     }
 

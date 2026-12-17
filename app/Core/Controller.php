@@ -33,7 +33,7 @@ class Controller {
         if (session_status() !== PHP_SESSION_NONE && isset($_SESSION['user_id'])) {
             $data['user_role'] = $data['user_role'] ?? ($_SESSION['user_role'] ?? 'INVITADO');
             $data['user_role_id'] = $data['user_role_id'] ?? ($_SESSION['user_role_id'] ?? 0);
-            $data['csrf_token'] = $_SESSION['csrf_token'] ?? '';
+            $data['csrf_token'] = csrf_token(); // Genera token si no existe
         }
 
         if (function_exists('renderView')) {

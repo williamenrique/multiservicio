@@ -1141,6 +1141,240 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         });
     }
 
+    // ===================== LOGS FUNCTIONS (CORREGIDO) =====================
+    let currentLogPath = null;
+    let currentLogLevel = 'ALL';
+    let currentLogLines = 500;
+    let logAutoRefreshInterval = null;
+
+    function loadLogsList() {
+        const select = document.getElementById('logFileSelect');
+        if (!select) return;
+            fetch(`${PANEL_URL}/actionListLogs?_t=${Date.now()}`, { 
+                cache: 'no-store',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            })
+                .then(res => {
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    return res.json();
+                })
+            .then(data => {
+                const files = Array.isArray(data) ? data : (data.data || data.logs || []);
+                if (Array.isArray(files) && files.length > 0) {
+                    select.innerHTML = '<option value="">Archivo más reciente</option>';
+                    files.forEach(log => {
+                        const opt = document.createElement('option');
+                        opt.value = log.path || log.name;
+                        opt.textContent = `${log.name} (${log.size_human || log.size || ''})`;
+                        select.appendChild(opt);
+                    });
+                    select.dispatchEvent(new Event('change'));
+                } else {
+                    select.innerHTML = '<option value="">No hay logs disponibles</option>';
+                }
+            })
+            .catch(err => console.error('loadLogsList:', err));
+    }
+
+    function loadLogBackups() {
+        const container = document.getElementById('logBackupList');
+        if (!container) return;
+        container.innerHTML = '<p class="text-mut text-center py-6 text-sm">Cargando respaldos...</p>';
+        fetch(`${PANEL_URL}/actionListLogBackups?_t=${Date.now()}`, { cache: 'no-store' })
+            .then(res => res.json())
+            .then(data => {
+                const backups = Array.isArray(data) ? data : (data.data || data.backups || []);
+                if (!Array.isArray(backups) || backups.length === 0) {
+                    container.innerHTML = '<p class="text-mut text-center py-6 text-sm">No hay respaldos de logs disponibles.</p>';
+                    return;
+                }
+                container.innerHTML = backups.map(b => `
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 border-b hover:bg-mut/5 transition" style="border-color: var(--border-color);">
+                        <div class="flex flex-col gap-1 min-w-0">
+                            <span class="font-mono text-xs truncate">${escapeHtml(b.name)}</span>
+                            <span class="text-xs text-mut">${escapeHtml(b.modified || b.date || '')} · ${escapeHtml(b.size_human || b.size || '')}</span>
+                        </div>
+                        <div class="flex gap-2 flex-shrink-0">
+                            <a href="${PANEL_URL}/actionDownloadLogBackup/${encodeURIComponent(b.name)}" 
+                               class="btn-surface font-bold px-3 py-1.5 rounded-lg text-xs inline-flex items-center gap-1.5 transition cursor-pointer">
+                                <i data-lucide="download" class="w-3 h-3"></i> Descargar
+                            </a>
+                            <button type="button" onclick="deleteLogBackup('${escapeAttribute(b.name)}')"
+                                    class="bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer">
+                                <i data-lucide="trash-2" class="w-3 h-3"></i> Eliminar
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+                if (window.lucide) lucide.createIcons();
+            })
+            .catch(err => {
+                console.error('loadLogBackups:', err);
+                container.innerHTML = '<p class="text-red-500 text-center py-6 text-sm">Error de conexión al cargar respaldos</p>';
+            });
+    }
+
+    function loadLog() {
+        const viewer = document.getElementById('logViewer');
+        const select = document.getElementById('logFileSelect');
+        const levelFilter = document.getElementById('logLevelFilter');
+        const linesLimit = document.getElementById('logLinesLimit');
+        const searchFilter = document.getElementById('logSearchFilter');
+        const countLabel = document.getElementById('logEntriesCount');
+        const label = document.getElementById('logFileLabel');
+
+        if (!viewer) { console.warn('loadLog: falta #logViewer'); return; }
+
+        const file = select ? select.value : '';
+        const level = levelFilter ? levelFilter.value : 'ALL';
+        const lines = linesLimit ? linesLimit.value : '500';
+        const search = searchFilter ? searchFilter.value : '';
+
+        currentLogPath = file || null;
+        currentLogLevel = level;
+        currentLogLines = parseInt(lines, 10) || 500;
+
+        viewer.innerHTML = '<div class="flex items-center justify-center h-64 text-mut"><i data-lucide="loader-2" class="w-8 h-8 animate-spin"></i></div>';
+        if (window.lucide) lucide.createIcons();
+
+        const params = new URLSearchParams();
+        if (file) params.set('file', file);
+        params.set('level', level);
+        params.set('lines', currentLogLines);
+        if (search) params.set('search', search);
+        params.set('_t', Date.now());
+
+        fetch(`${PANEL_URL}/actionReadLog?${params.toString()}`, { cache: 'no-store' })
+            .then(res => res.json())
+            .then(data => {
+                // El backend puede devolver { success, data: [...] } o { success, lines: [...] }
+                const lines = data.lines || data.data || (Array.isArray(data) ? data : []);
+                if (!data.success && !Array.isArray(lines)) {
+                    viewer.innerHTML = `<div class="text-red-400 text-center py-10 text-sm">${escapeHtml(data.message || 'Error al leer el log')}</div>`;
+                    return;
+                }
+                if (!Array.isArray(lines) || lines.length === 0) {
+                    viewer.innerHTML = '<div class="text-mut text-center py-10 text-sm">Sin entradas para los filtros actuales.</div>';
+                    if (countLabel) countLabel.textContent = '0 líneas';
+                    return;
+                }
+                viewer.innerHTML = lines.map(line => {
+                    // Si el backend devuelve objetos { level, timestamp, message }
+                    if (typeof line === 'object' && line !== null) {
+                        const lvl = (line.level || 'INFO').toUpperCase();
+                        const cls = lvl.includes('ERROR') || lvl.includes('CRITICAL') ? 'log-level-error'
+                                  : lvl.includes('WARN') ? 'log-level-warning'
+                                  : lvl.includes('DEBUG') ? 'log-level-debug' : 'log-level-info';
+                        return `
+                            <details class="log-entry px-4 py-2">
+                                <summary class="flex items-start gap-2 text-xs">
+                                    <span class="log-level-badge ${cls}">${escapeHtml(lvl)}</span>
+                                    <span class="font-mono text-slate-400 shrink-0">${escapeHtml(line.timestamp || line.time || '')}</span>
+                                    <span class="text-slate-200 flex-1 break-words">${escapeHtml(line.message || '')}</span>
+                                </summary>
+                                ${line.context ? `<pre class="text-[10px] text-slate-400 mt-2 pl-2 border-l-2 border-slate-600">${escapeHtml(typeof line.context === 'string' ? line.context : JSON.stringify(line.context, null, 2))}</pre>` : ''}
+                            </details>`;
+                    }
+                    // Si es string plano, lo pintamos con detección de nivel
+                    const cls = line.includes('[ERROR]') || line.includes('[CRITICAL]') || line.includes('[FATAL]') ? 'log-level-error'
+                              : line.includes('[WARNING]') || line.includes('[WARN]') ? 'log-level-warning'
+                              : line.includes('[DEBUG]') ? 'log-level-debug' : 'log-level-info';
+                    const m = line.match(/\[(ERROR|CRITICAL|WARNING|WARN|INFO|DEBUG|FATAL)\]/);
+                    const lvl = m ? m[1] : 'INFO';
+                    return `<div class="log-entry px-4 py-2 text-xs flex items-start gap-2">
+                                <span class="log-level-badge ${cls}">${escapeHtml(lvl)}</span>
+                                <span class="text-slate-200 flex-1 break-words font-mono">${escapeHtml(line)}</span>
+                            </div>`;
+                }).join('');
+                if (countLabel) countLabel.textContent = `${lines.length} líneas mostradas`;
+                if (label) label.textContent = file || 'Archivo más reciente';
+            })
+            .catch(err => {
+                console.error('loadLog:', err);
+                viewer.innerHTML = '<div class="text-red-400 text-center py-10 text-sm">Error de conexión al leer el log.</div>';
+            });
+    }
+
+    function startLogAutoRefresh() {
+        if (logAutoRefreshInterval) return;
+        logAutoRefreshInterval = setInterval(() => {
+            if (document.getElementById('logViewer') && !document.hidden) loadLog();
+        }, 5000);
+    }
+
+    function stopLogAutoRefresh() {
+        if (logAutoRefreshInterval) { clearInterval(logAutoRefreshInterval); logAutoRefreshInterval = null; }
+    }
+
+    window.deleteLogBackup = function(filename) {
+        openConfirmModal('Eliminar respaldo', `¿Eliminar el respaldo "${filename}"? Esta acción no se puede deshacer.`, 'Eliminar')
+            .then(confirmed => {
+                if (!confirmed) return;
+                setLoading(true, 'Eliminando...');
+                return fetch(`${PANEL_URL}/actionDeleteLogBackup`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+                    body: JSON.stringify({ filename, file: filename })
+                }).then(res => res.json());
+            })
+            .then(data => {
+                if (!data) return;
+                if (data.success) { notifyToast('Respaldo eliminado', 'success'); loadLogBackups(); }
+                else notifyToast(data.message || 'Error al eliminar', 'error');
+            })
+            .catch(() => notifyToast('Error de conexión', 'error'))
+            .finally(() => setLoading(false));
+    };
+
+    function createLogBackup() {
+        setLoading(true, 'Creando respaldo...');
+        fetch(`${PANEL_URL}/actionCreateLogBackup`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+            body: JSON.stringify({ file: currentLogPath || '' })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success) { notifyToast('Respaldo creado', 'success'); loadLogBackups(); }
+            else notifyToast(data.message || 'Error al crear respaldo', 'error');
+        })
+        .catch(() => notifyToast('Error de conexión', 'error'))
+        .finally(() => setLoading(false));
+    }
+
+    function clearLog() {
+        openConfirmModal('Limpiar log actual', '¿Eliminar todo el contenido del archivo de log actual? Esta acción no se puede deshacer.', 'Sí, limpiar')
+            .then(confirmed => {
+                if (!confirmed) return;
+                setLoading(true, 'Limpiando...');
+                return fetch(`${PANEL_URL}/actionClearLog`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+                    body: JSON.stringify({ file: currentLogPath || '' })
+                }).then(res => res.json());
+            })
+            .then(data => {
+                if (!data) return;
+                if (data.success) { notifyToast('Log limpiado', 'success'); loadLog(); }
+                else notifyToast(data.message || 'Error al limpiar', 'error');
+            })
+            .catch(() => notifyToast('Error de conexión', 'error'))
+            .finally(() => setLoading(false));
+    }
+
+    function exportLog() {
+        const params = new URLSearchParams();
+        if (currentLogPath) params.set('file', currentLogPath);
+        params.set('level', currentLogLevel);
+        params.set('lines', currentLogLines);
+        const search = document.getElementById('logSearchFilter')?.value || '';
+        if (search) params.set('search', search);
+        window.open(`${PANEL_URL}/actionExportLog?${params.toString()}`, '_blank');
+    }
+
     function initTabs() {
         const tabsNav = document.getElementById('tabsNav');
         if (!tabsNav) return;
@@ -1810,6 +2044,34 @@ $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         
 
         // Los demás listeners se pueden agregar según sea necesario...
+                // ─── Logs: listeners ───
+        document.getElementById('btnRefreshLogs')?.addEventListener('click', () => loadLog());
+        document.getElementById('logFileSelect')?.addEventListener('change', () => loadLog());
+        document.getElementById('logLevelFilter')?.addEventListener('change', () => loadLog());
+        document.getElementById('logLinesLimit')?.addEventListener('change', () => loadLog());
+        let logSearchTimer = null;
+        document.getElementById('logSearchFilter')?.addEventListener('input', () => {
+            clearTimeout(logSearchTimer);
+            logSearchTimer = setTimeout(() => loadLog(), 400);
+        });
+        document.getElementById('btnAutoRefreshLog')?.addEventListener('click', () => {
+            const btn = document.getElementById('btnAutoRefreshLog');
+            const activo = logAutoRefreshInterval !== null;
+            if (activo) {
+                stopLogAutoRefresh();
+                if (btn) { btn.innerHTML = '<i data-lucide="play" class="w-4 h-4"></i> Auto-Refresco'; }
+                notifyToast('Auto-refresco desactivado', 'info');
+            } else {
+                startLogAutoRefresh();
+                if (btn) { btn.innerHTML = '<i data-lucide="pause" class="w-4 h-4"></i> Detener'; }
+                notifyToast('Auto-refresco activado (5s)', 'success');
+            }
+            if (window.lucide) lucide.createIcons();
+        });
+        document.getElementById('btnExportLog')?.addEventListener('click', exportLog);
+        document.getElementById('btnCreateLogBackup')?.addEventListener('click', createLogBackup);
+        document.getElementById('btnClearLog')?.addEventListener('click', clearLog);
+        document.getElementById('btnRefreshLogBackups')?.addEventListener('click', () => loadLogBackups());
     });
     </script>
 </body>

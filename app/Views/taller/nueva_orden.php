@@ -12,13 +12,15 @@ try {
 ?>
 <script>
 if (typeof URLROOT === 'undefined') {
-    window.URLROOT = '<?php echo URLROOT; ?>';
+    window.URLROOT = <?php echo json_encode(URLROOT); ?>;
 }
 window.placaResults = null;
 window.clienteResults = null;
 window.itemsOrden = [];
 window.itemOrdenVisual = 0;
 window.lastRepuestoResults = [];
+window.presupuestoItems = [];
+window.presupuestoSeleccionadoId = null;
 </script>
 
 <div class="space-y-6">
@@ -347,6 +349,21 @@ window.lastRepuestoResults = [];
 <script src="<?php echo URL_JS; ?>taller_nueva_orden.js"></script>
 
 <script>
+/* ═══════════════════════════════════════════════════════════════════════
+   CSRF TOKEN — FIX DEFINITIVO
+   El debug confirmó: session_len=64 (ok) pero header_len=66.
+   El token se estaba enviando con 2 caracteres extra (comillas).
+   Aquí saneamos el token antes de enviarlo por header y body.
+   ═══════════════════════════════════════════════════════════════════════ */
+window.CSRF_TOKEN = (function() {
+    let t = <?php echo json_encode(csrf_token(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    t = String(t ?? '').trim().replace(/^["']+|["']+$/g, '');
+    if (t.length !== 64 || !/^[a-f0-9]{64}$/i.test(t)) {
+        console.warn('[CSRF] Token con formato inesperado:', { len: t.length, preview: t.slice(0, 6) + '...' + t.slice(-6) });
+    }
+    return t;
+})();
+
 const IVA_RATE_ORDEN = <?php echo json_encode($ivaEmpresa); ?>;
 
 async function fetchJsonSeguro(url, options = {}) {
@@ -754,7 +771,29 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('total-iva').textContent = '$' + totalIva.toFixed(2);
         document.getElementById('total-general').textContent = '$' + totalGeneral.toFixed(2);
     }
+
+    window.renderItemsOrden = renderItemsOrden;
+    window.actualizarTotalesOrden = actualizarTotalesOrden;
+    window.cerrarFormItemManual = cerrarFormItemManual;
+    window.eliminarItemOrden = eliminarItemOrden;
 });
+
+/* ═══════════════════════════════════════════════════════════════════════
+   PRESUPUESTO ACTIVO — STUBS
+   ═══════════════════════════════════════════════════════════════════════ */
+window.desanexarPresupuesto = window.desanexarPresupuesto || function(silent) {
+    window.presupuestoSeleccionadoId = null;
+    window.presupuestoItems = [];
+    const sel = document.getElementById('presupuesto-seleccionado');
+    if (sel) sel.classList.add('hidden');
+    const inp = document.getElementById('buscarPresupuestoActivo');
+    if (inp) inp.value = '';
+    const info = document.getElementById('presupuesto-info');
+    if (info) info.textContent = '';
+    const cli = document.getElementById('presupuesto-cliente');
+    if (cli) cli.textContent = '';
+    if (!silent) AppUtils.showToast('Presupuesto desanexado', 'info');
+};
 
 function agregarFilaChecklist() {
     const container = document.getElementById('checklist-container');
@@ -831,6 +870,10 @@ function eliminarFilaServicio(btn) {
     }
 }
 
+/* ═══════════════════════════════════════════════════════════════════════
+   SUBMIT HANDLER — FIX DEFINITIVO CSRF
+   Sanea el token (quita comillas) antes de enviarlo por header y body.
+   ═══════════════════════════════════════════════════════════════════════ */
 document.getElementById('formNuevaOrden').addEventListener('submit', async function(e) {
     e.preventDefault();
     const submitBtn = this.querySelector('button[type="submit"]');
@@ -879,7 +922,9 @@ document.getElementById('formNuevaOrden').addEventListener('submit', async funct
         ? [...window.itemsOrden]
         : presupuestoItemsNorm;
 
-    const data = {
+    const csrfSafe = String(window.CSRF_TOKEN || '').trim().replace(/^["']+|["']+$/g, '');
+
+    const payload = {
         placa: formData.get('placa'),
         cliente_id: formData.get('cliente_id'),
         mecanico_id: formData.get('mecanico_id'),
@@ -895,7 +940,8 @@ document.getElementById('formNuevaOrden').addEventListener('submit', async funct
         servicios: servicios,
         items: itemsParaEnviar,
         es_ajustable: document.getElementById('chk_es_ajustable')?.checked ? 1 : 0,
-        presupuesto_activo_id: window.presupuestoSeleccionadoId || null
+        presupuesto_activo_id: window.presupuestoSeleccionadoId || null,
+        csrf_token: csrfSafe
     };
 
     try {
@@ -903,28 +949,38 @@ document.getElementById('formNuevaOrden').addEventListener('submit', async funct
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': '<?php echo $_SESSION['csrf_token']; ?>'
+                'X-CSRF-TOKEN': csrfSafe,
+                'Accept': 'application/json'
             },
-            body: JSON.stringify(data)
+            body: JSON.stringify(payload)
         });
+
         const contentType = resp.headers.get('content-type') || '';
+        const rawText = await resp.text();
+
         if (!resp.ok) {
-            const text = await resp.text().catch(() => '');
-            throw new Error('HTTP ' + resp.status + ': ' + text.slice(0, 200));
+            let parsed = null;
+            try { parsed = JSON.parse(rawText); } catch (_) {}
+            if (parsed && (parsed.error || parsed.mensaje)) {
+                throw new Error(parsed.error || parsed.mensaje);
+            }
+            throw new Error('HTTP ' + resp.status + ': ' + rawText.slice(0, 300));
         }
+
         if (!contentType.includes('application/json')) {
-            const text = await resp.text().catch(() => '');
-            throw new Error('Respuesta no JSON: ' + text.slice(0, 200));
+            throw new Error('Respuesta no JSON: ' + rawText.slice(0, 200));
         }
-        const res = await resp.json();
+
+        const res = JSON.parse(rawText);
+
         if (res.success) {
-            AppUtils.showToast(res.mensaje, 'success');
+            AppUtils.showToast(res.mensaje || 'Orden creada correctamente', 'success');
             this.reset();
             window.itemsOrden = [];
             window.itemOrdenVisual = 0;
-            renderItemsOrden();
-            actualizarTotalesOrden();
-            cerrarFormItemManual();
+            window.renderItemsOrden();
+            window.actualizarTotalesOrden();
+            window.cerrarFormItemManual();
             const itemsContainer = document.getElementById('items-container');
             if (itemsContainer) itemsContainer.innerHTML = '<div class="text-center py-4 text-slate-400 text-xs italic" id="empty-items-msg">No hay repuestos/mano de obra agregados.</div>';
             const checklistContainer = document.getElementById('checklist-container');
@@ -938,18 +994,13 @@ document.getElementById('formNuevaOrden').addEventListener('submit', async funct
                 inputNombre.classList.remove('bg-green-50');
                 inputNombre.classList.add('bg-slate-100');
             }
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = originalContent;
-            if (window.lucide) lucide.createIcons();
         } else {
             AppUtils.showToast(res.error || res.mensaje || 'Error al guardar', 'error');
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = originalContent;
-            if (window.lucide) lucide.createIcons();
         }
     } catch (err) {
         console.error('Error al guardar orden:', err);
-        AppUtils.showToast('Error de conexión al guardar orden', 'error');
+        AppUtils.showToast(err.message || 'Error de conexión al guardar orden', 'error');
+    } finally {
         submitBtn.disabled = false;
         submitBtn.innerHTML = originalContent;
         if (window.lucide) lucide.createIcons();
