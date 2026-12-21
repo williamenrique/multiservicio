@@ -618,6 +618,74 @@ class ControllerMantenimiento extends Controller {
     }
 
     // =====================================================================
+    // INFORMACIÓN DE BASE DE DATOS
+    // =====================================================================
+
+    public function actionGetDatabaseInfo() {
+        $authError = $this->requireAdmin();
+        if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
+
+        try {
+            $pdo = $this->pdo();
+            
+            // Obtener información de la conexión actual
+            $dbHost = defined('DB_HOST') ? DB_HOST : 'No configurado';
+            $dbPort = defined('DB_PORT') ? DB_PORT : 'No configurado';
+            $dbName = defined('DB_NAME') ? DB_NAME : 'No configurado';
+            $dbUser = defined('DB_USER') ? DB_USER : 'No configurado';
+            
+            // Obtener versión de MySQL
+            $stmt = $pdo->query("SELECT VERSION() as version");
+            $version = $stmt ? $stmt->fetchColumn() : 'Desconocida';
+            
+            // Obtener charset y collation
+            $stmt = $pdo->query("SELECT @@character_set_database as charset, @@collation_database as collation");
+            $charsetInfo = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : ['charset' => 'N/A', 'collation' => 'N/A'];
+            
+            // Obtener zona horaria
+            $stmt = $pdo->query("SELECT @@time_zone as timezone");
+            $timezone = $stmt ? $stmt->fetchColumn() : 'SYSTEM';
+            
+            // Obtener tamaño de la base de datos
+            $sizeBytes = 0;
+            $tablesCount = 0;
+            if ($dbName !== 'No configurado' && $dbName !== '') {
+                $stmt = $pdo->prepare(
+                    "SELECT COUNT(*) AS tbl_count, COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) AS total_bytes
+                     FROM information_schema.TABLES WHERE TABLE_SCHEMA = :schema"
+                );
+                $stmt->execute([':schema' => $dbName]);
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                if ($row) {
+                    $tablesCount = (int)($row['tbl_count'] ?? 0);
+                    $sizeBytes = (int)($row['total_bytes'] ?? 0);
+                }
+            }
+
+            return $this->jsonResponse([
+                'success' => true,
+                'data' => [
+                    'host' => $dbHost,
+                    'port' => $dbPort,
+                    'name' => $dbName,
+                    'user' => $dbUser,
+                    'version' => $version,
+                    'charset' => $charsetInfo['charset'] ?? 'N/A',
+                    'collation' => $charsetInfo['collation'] ?? 'N/A',
+                    'timezone' => $timezone,
+                    'size_bytes' => $sizeBytes,
+                    'size_human' => $this->formatBytes((float)$sizeBytes),
+                    'tables_count' => $tablesCount,
+                    'driver' => 'PDO MySQL',
+                    'php_version' => PHP_VERSION,
+                ]
+            ]);
+        } catch (Throwable $e) {
+            return $this->jsonResponse(['success' => false, 'message' => 'Error al obtener información de la base de datos: ' . $e->getMessage()], 500);
+        }
+    }
+
+    // =====================================================================
     // MONITOREO, DIAGNÓSTICO Y LIMPIEZA
     // =====================================================================
 
@@ -692,6 +760,9 @@ class ControllerMantenimiento extends Controller {
                     'system' => $system,
                     'client_ip' => $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0',
                     'db_latency_ms' => $dbStats['latency_ms'],
+                    'db_name' => $dbStats['name'],
+                    'db_status' => $dbStats['status'],
+                    'db_detail' => $dbStats['detail'],
                     'db_size_human' => $dbStats['size_human'],
                     'db_tables_count' => $dbStats['tables_count'],
                     'uploads_folders' => $uploadsSummary['folders'],
@@ -754,75 +825,110 @@ class ControllerMantenimiento extends Controller {
             'uptime' => 'N/D',
         ];
 
-        if (PHP_OS_FAMILY !== 'Linux') {
-            return $overview;
-        }
-
-        if (is_readable('/proc/cpuinfo')) {
-            $cpuInfo = @file_get_contents('/proc/cpuinfo');
-            if (is_string($cpuInfo) && preg_match_all('/^processor\s*:/m', $cpuInfo, $matches)) {
-                $overview['cpu_cores'] = count($matches[0]);
+            if (PHP_OS_FAMILY === 'Linux') {
+                // Leer CPU desde /proc/cpuinfo
+                if (is_readable('/proc/cpuinfo')) {
+                    $cpuInfo = @file_get_contents('/proc/cpuinfo');
+                    if (is_string($cpuInfo) && preg_match_all('/^processor\s*:/m', $cpuInfo, $matches)) {
+                        $overview['cpu_cores'] = count($matches[0]);
+                    }
             }
-        }
 
-        if (is_readable('/proc/meminfo')) {
-            $memInfo = @file_get_contents('/proc/meminfo');
-            if (is_string($memInfo)
-                && preg_match('/^MemTotal:\s+(\d+)\s+kB$/m', $memInfo, $totalMatch)
-                && preg_match('/^MemAvailable:\s+(\d+)\s+kB$/m', $memInfo, $availableMatch)) {
-                $totalBytes = (int)$totalMatch[1] * 1024;
-                $availableBytes = (int)$availableMatch[1] * 1024;
-                $usedBytes = max(0, $totalBytes - $availableBytes);
-                $overview['ram_total_human'] = $this->formatBytes((float)$totalBytes);
-                $overview['ram_used_human'] = $this->formatBytes((float)$usedBytes);
-                $overview['ram_percent'] = $totalBytes > 0
-                    ? round(($usedBytes / $totalBytes) * 100, 1)
-                    : null;
+                // Leer RAM desde /proc/meminfo
+                if (is_readable('/proc/meminfo')) {
+                    $memInfo = @file_get_contents('/proc/meminfo');
+                    if (is_string($memInfo)
+                        && preg_match('/^MemTotal:\s+(\d+)\s+kB$/m', $memInfo, $totalMatch)
+                        && preg_match('/^MemAvailable:\s+(\d+)\s+kB$/m', $memInfo, $availableMatch)) {
+                        $totalBytes = (int)$totalMatch[1] * 1024;
+                        $availableBytes = (int)$availableMatch[1] * 1024;
+                        $usedBytes = max(0, $totalBytes - $availableBytes);
+                        $overview['ram_total_human'] = $this->formatBytes((float)$totalBytes);
+                        $overview['ram_used_human'] = $this->formatBytes((float)$usedBytes);
+                        $overview['ram_percent'] = $totalBytes > 0
+                            ? round(($usedBytes / $totalBytes) * 100, 1)
+                            : null;
+                    }
             }
-        }
 
-        if (function_exists('sys_getloadavg')) {
-            $load = @sys_getloadavg();
-            if (is_array($load)) {
-                $overview['load_average'] = array_map(
-                    static fn($value) => number_format((float)$value, 2),
-                    array_slice($load, 0, 3)
-                );
+                if (function_exists('sys_getloadavg')) {
+                    $load = @sys_getloadavg();
+                    if (is_array($load)) {
+                        $overview['load_average'] = array_map(
+                            static fn($value) => number_format((float)$value, 2),
+                            array_slice($load, 0, 3)
+                        );
+                    }
             }
-        }
 
-        if (is_readable('/proc/uptime')) {
-            $uptimeContent = @file_get_contents('/proc/uptime');
-            if (is_string($uptimeContent) && preg_match('/^(\d+(?:\.\d+)?)/', $uptimeContent, $match)) {
-                $upSecs = (int)$match[1];
-                $days = intdiv($upSecs, 86400);
-                $hours = intdiv($upSecs % 86400, 3600);
-                $minutes = intdiv($upSecs % 3600, 60);
-                $overview['uptime'] = ($days > 0 ? "{$days}d " : '') . "{$hours}h {$minutes}m";
+                if (is_readable('/proc/uptime')) {
+                    $uptimeContent = @file_get_contents('/proc/uptime');
+                    if (is_string($uptimeContent) && preg_match('/^(\d+(?:\.\d+)?)/', $uptimeContent, $match)) {
+                        $upSecs = (int)$match[1];
+                        $days = intdiv($upSecs, 86400);
+                        $hours = intdiv($upSecs % 86400, 3600);
+                        $minutes = intdiv($upSecs % 3600, 60);
+                        $overview['uptime'] = ($days > 0 ? "{$days}d " : '') . "{$hours}h {$minutes}m";
+                    }
             }
-        }
 
-        if (is_readable('/proc/stat')) {
-            $statContent = @file_get_contents('/proc/stat');
-            if (is_string($statContent) && preg_match('/^cpu\s+(.+)$/m', $statContent, $match)) {
-                $times = array_map('intval', preg_split('/\s+/', trim($match[1])));
-                if (count($times) >= 4) {
-                    $total = array_sum($times);
-                    $idle = $times[3] + ($times[4] ?? 0);
-                    $previous = $_SESSION['_maintenance_cpu_times'] ?? null;
-                    $_SESSION['_maintenance_cpu_times'] = ['total' => $total, 'idle' => $idle];
-                    if (is_array($previous)) {
-                        $totalDelta = $total - (int)($previous['total'] ?? $total);
-                        $idleDelta = $idle - (int)($previous['idle'] ?? $idle);
-                        if ($totalDelta > 0 && $idleDelta >= 0) {
-                            $overview['cpu_percent'] = max(
-                                0,
-                                min(100, round((($totalDelta - $idleDelta) / $totalDelta) * 100, 1))
-                            );
+                if (is_readable('/proc/stat')) {
+                    $statContent = @file_get_contents('/proc/stat');
+                    if (is_string($statContent) && preg_match('/^cpu\s+(.+)$/m', $statContent, $match)) {
+                        $times = array_map('intval', preg_split('/\s+/', trim($match[1])));
+                        if (count($times) >= 4) {
+                            $total = array_sum($times);
+                            $idle = $times[3] + ($times[4] ?? 0);
+                            $previous = $_SESSION['_maintenance_cpu_times'] ?? null;
+                            $_SESSION['_maintenance_cpu_times'] = ['total' => $total, 'idle' => $idle];
+                            if (is_array($previous)) {
+                                $totalDelta = $total - (int)($previous['total'] ?? $total);
+                                $idleDelta = $idle - (int)($previous['idle'] ?? $idle);
+                                if ($totalDelta > 0 && $idleDelta >= 0) {
+                                    $overview['cpu_percent'] = max(
+                                        0,
+                                        min(100, round((($totalDelta - $idleDelta) / $totalDelta) * 100, 1))
+                                    );
+                                }
                         }
                     }
                 }
             }
+            } elseif (PHP_OS_FAMILY === 'Windows') {
+                // Windows: leer CPU desde PowerShell
+                $cpu = shell_exec('powershell -Command "(Get-CimInstance Win32_Processor).Name"');
+                if ($cpu) {
+                    $overview['cpu_cores'] = 'No disponible';
+                    $overview['cpu_percent'] = trim((string) $cpu);
+                }
+
+                // Leer RAM desde PowerShell
+                $ramBytes = shell_exec('powershell -Command "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"');
+                if ($ramBytes) {
+                    $overview['ram_total_human'] = $this->formatBytes((float) trim($ramBytes));
+                }
+
+                // Discos en Windows (unidad C:)
+                $overview['disk_total_gb'] = round(disk_total_space('C:') / (1024 ** 3), 2);
+                $overview['disk_free_gb'] = round(disk_free_space('C:') / (1024 ** 3), 2);
+
+                // Cargar promedio en Windows (no típicamente disponible sin WSL)
+                $overview['load_average'] = ['0.00', '0.00', '0.00'];
+
+                // Tiempo de actividad en Windows
+                $uptime = shell_exec('powershell -Command "(Get-CimInstance Win32_OperatingSystem).LastBootUpTime"');
+                if ($uptime) {
+                    $bootTime = trim((string) $uptime);
+                    if (preg_match('/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/', $bootTime, $matches)) {
+                        $bootTimestamp = mktime((int)$matches[4], (int)$matches[5], (int)$matches[6],
+                            (int)$matches[2], (int)$matches[3], (int)$matches[1]);
+                        $uptimeSeconds = time() - $bootTimestamp;
+                        $days = intdiv($uptimeSeconds, 86400);
+                        $hours = intdiv($uptimeSeconds % 86400, 3600);
+                        $minutes = intdiv($uptimeSeconds % 3600, 60);
+                        $overview['uptime'] = ($days > 0 ? "{$days}d " : '') . "{$hours}h {$minutes}m";
+                    }
+                }
         }
 
         return $overview;
@@ -854,11 +960,13 @@ class ControllerMantenimiento extends Controller {
             }
         } catch (Throwable $e) {
             $status = 'error';
-            $detail = 'No se pudo consultar la base de datos';
+            $detail = 'No se pudo consultar la base de datos: ' . $e->getMessage();
+            error_log('Mantenimiento::getDatabaseSummary - ' . $e->getMessage());
         }
         $latencyMs = round((microtime(true) - $start) * 1000, 1);
         return [
             'latency_ms' => $latencyMs,
+            'name' => defined('DB_NAME') ? DB_NAME : '',
             'size_human' => $this->formatBytes((float)$sizeBytes),
             'tables_count' => $tablesCount,
             'status' => $status,
@@ -2322,7 +2430,7 @@ class ControllerMantenimiento extends Controller {
 
         $logDir = dirname(APPROOT) . '/assets/uploads/logs/';
         if (!is_dir($logDir)) {
-            return $this->jsonResponse(['success' => true, 'logs' => []]);
+            return $this->jsonResponse(['success' => true, 'data' => [], 'logs' => []]);
         }
 
         $files = [];
@@ -2343,7 +2451,7 @@ class ControllerMantenimiento extends Controller {
         }
         usort($files, fn($a, $b) => strtotime($b['modified']) - strtotime($a['modified']));
 
-        return $this->jsonResponse(['success' => true, 'logs' => $files]);
+        return $this->jsonResponse(['success' => true, 'data' => $files, 'logs' => $files]);
     }
 
     private function isLogBackupName($name) {
@@ -2466,7 +2574,7 @@ class ControllerMantenimiento extends Controller {
             return $this->jsonResponse(['success' => false, 'message' => 'No se puede acceder a la carpeta de respaldos.'], 500);
         }
         if (!is_dir($backupDir)) {
-            return $this->jsonResponse(['success' => true, 'backups' => []]);
+            return $this->jsonResponse(['success' => true, 'data' => [], 'backups' => []]);
         }
 
         $items = @scandir($backupDir);
@@ -2495,7 +2603,7 @@ class ControllerMantenimiento extends Controller {
         }
         usort($backups, fn($a, $b) => strtotime($b['modified']) - strtotime($a['modified']));
 
-        return $this->jsonResponse(['success' => true, 'backups' => $backups]);
+        return $this->jsonResponse(['success' => true, 'data' => $backups, 'backups' => $backups]);
     }
 
     public function actionCreateLogBackup() {
@@ -2583,10 +2691,14 @@ class ControllerMantenimiento extends Controller {
         $authError = $this->requireAdmin();
         if ($authError) return $this->jsonResponse($authError, $authError['code'] ?? 403);
 
-        $rel = trim((string)($_GET['path'] ?? ''));
-        $limit = max(50, min(2000, (int)($_GET['limit'] ?? 500)));
+        // Soporte para ambos parámetros: 'path' (legacy) y 'file' (frontend actual)
+        $rel = trim((string)($_GET['file'] ?? $_GET['path'] ?? ''));
+        $limit = max(50, min(2000, (int)($_GET['limit'] ?? $_GET['lines'] ?? 500)));
 
-        if ($rel === '' || strpos($rel, 'logs/') !== 0) {
+        if (strpos($rel, 'logs/') === 0) {
+            $rel = substr($rel, 5);
+        }
+        if ($rel === '' || $rel === '.' || $rel === '..' || basename(str_replace('\\', '/', $rel)) !== $rel) {
             return $this->jsonResponse(['success' => false, 'message' => 'Archivo no válido.']);
         }
 
@@ -2607,8 +2719,9 @@ class ControllerMantenimiento extends Controller {
 
         return $this->jsonResponse([
             'success' => true,
+            'data' => $lines,
             'lines' => $lines,
-            'path' => $rel,
+            'path' => 'logs/' . $rel,
             'file' => basename($abs),
             'size' => $size,
             'size_human' => $this->formatBytes((float)$size),

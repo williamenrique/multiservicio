@@ -281,8 +281,11 @@ class ControllerOrden extends Controller {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Método no permitido'], 405);
         }
+        $input = $this->getRequestInput();
+        if (!$this->verifyCsrfToken($input)) {
+            return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        }
         try {
-            $input = json_decode(file_get_contents('php://input'), true);
             $ordenId = (int)($input['orden_id'] ?? 0);
             $item = $input['item'] ?? null;
             if (!$ordenId || !$item) {
@@ -392,13 +395,14 @@ class ControllerOrden extends Controller {
         try {
             $itemId = (int)($input['item_id'] ?? 0);
             $ivaPorcentaje = (float)($input['iva_porcentaje'] ?? 0);
+            $aplicarIva = array_key_exists('aplicar_iva', $input) ? (bool)$input['aplicar_iva'] : null;
             if (!$itemId) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'ID de item requerido'], 400);
             }
             if ($ivaPorcentaje < 0 || $ivaPorcentaje > 100) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => 'Porcentaje de IVA inválido (0-100)'], 400);
             }
-            $result = $this->ordenModel->actualizarIvaItem($itemId, $ivaPorcentaje);
+            $result = $this->ordenModel->actualizarIvaItem($itemId, $ivaPorcentaje, $aplicarIva);
             if ($result) {
                 $totales = $this->ordenModel->obtenerTotales($result['orden_id']);
                 $item = $this->ordenModel->obtenerRepuestoPorId($itemId);
@@ -406,7 +410,9 @@ class ControllerOrden extends Controller {
                     'success' => true,
                     'mensaje' => 'IVA actualizado',
                     'totales' => $totales,
-                    'item_total' => $item ? $item->total : null
+                    'item_total' => $item ? $item->total : null,
+                    'item_iva_activo' => $item ? (int)$item->aplicar_iva : 0,
+                    'item_iva_porcentaje' => $item ? (float)$item->iva_porcentaje : 0
                 ]);
             }
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Error al actualizar IVA'], 500);
@@ -1420,7 +1426,9 @@ class ControllerOrden extends Controller {
             $tipo = strtoupper($item['tipo_item'] ?? 'REPUESTO');
             $aplicarIva = array_key_exists('aplicar_iva', $item)
                 ? (bool)$item['aplicar_iva']
-                : ($tipo === 'REPUESTO');
+                : (array_key_exists('iva_activo', $item)
+                    ? (bool)$item['iva_activo']
+                    : (isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0));
             $tasaItem = (isset($item['iva_porcentaje']) && $item['iva_porcentaje'] !== null && $item['iva_porcentaje'] !== '')
                 ? (float)$item['iva_porcentaje']
                 : $tasaNegocio;
@@ -1468,6 +1476,7 @@ class ControllerOrden extends Controller {
                 'condicion_item' => $item->condicion_item,
                 'tipo_item' => $item->tipo_item,
                 'iva_porcentaje' => $item->iva_porcentaje,
+                'aplicar_iva' => (float)$item->iva_porcentaje > 0,
                 'notas' => $item->notas . ' (Cotización: ' . $cotizacion->numero_cotizacion . ')'
             ];
         }

@@ -122,6 +122,7 @@ return [
     'mantenimiento/actionSendTestEmail' => 'Mantenimiento@actionSendTestEmail',
     'mantenimiento/actionMonitor'          => 'Mantenimiento@actionMonitor',
     'mantenimiento/actionDiagnostics'      => 'Mantenimiento@actionDiagnostics',
+    'mantenimiento/actionGetDatabaseInfo'  => 'Mantenimiento@actionGetDatabaseInfo',
     'mantenimiento/actionCleanTemp'        => 'Mantenimiento@actionCleanTemp',
     'mantenimiento/actionCleanOrphanUploads' => 'Mantenimiento@actionCleanOrphanUploads',
     'mantenimiento/actionList'            => 'Mantenimiento@actionList',

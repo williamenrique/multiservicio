@@ -175,7 +175,7 @@ try {
                     'mantenimiento/actionListLogBackups', 'mantenimiento/actionReadLog', 'mantenimiento/actionReadLatestLog',
                     'mantenimiento/actionCreateLogBackup', 'mantenimiento/actionDeleteLogBackup', 'mantenimiento/actionClearLog',
                     'mantenimiento/actionExportLog', 'mantenimiento/actionDownloadLogBackup', 'mantenimiento/actionDeleteLogBackup',
-                    'mantenimiento/actionClearAllLogs'
+                    'mantenimiento/actionClearAllLogs', 'mantenimiento/actionGetDatabaseInfo'
         ];
         $isExcluded = false;
         foreach ($excludedRoutes as $route) {

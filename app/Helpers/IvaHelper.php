@@ -18,7 +18,7 @@ if (!class_exists('IvaHelper')) {
 
         public static function calcItem(float $precioUnit, int $cantidad, string $tipoItem, $aplicarIva = null, ?float $tasaOverride = null): array {
             $subtotal = round($precioUnit * $cantidad, 2);
-            if ($aplicarIva === null) $aplicarIva = (strtoupper($tipoItem) === 'REPUESTO');
+            if ($aplicarIva === null) $aplicarIva = false;
             $tasa = $tasaOverride !== null ? (float)$tasaOverride : self::getRate();
             $ivaMonto = $aplicarIva ? round($subtotal * ($tasa / 100), 2) : 0.0;
             return [

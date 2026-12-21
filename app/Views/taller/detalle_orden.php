@@ -30,20 +30,20 @@ if (typeof URLROOT === 'undefined') {
                 
             <!-- BOTÓN REENVIAR COTIZACIÓN - VISIBLE SI HAY ITEMS Y NO ESTÁ APROBADA -->
             <?php if (($orden->estado_aprobacion === 'PENDIENTE' || $orden->estado_aprobacion === 'ENVIADA' || $orden->estado_aprobacion === 'RECHAZADA' || $orden->estado_aprobacion === 'MODIFICADA') && ($orden->total_general > 0)): ?>
-            <button onclick="reenviarCotizacion()" class="bg-orange-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-orange-700 transition flex items-center gap-2">
+            <button id="btnReenviarCotizacion" onclick="reenviarCotizacion()" class="bg-orange-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-orange-700 transition flex items-center gap-2">
                 <i data-lucide="send" class="w-4 h-4"></i> Reenviar Cotización
             </button>
             <?php endif; ?>
                 
             <?php if ($orden->estado_aprobacion === 'PENDIENTE' || $orden->estado_aprobacion === 'ENVIADA'): ?>
-            <button onclick="solicitarAprobacion()" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center gap-2">
+            <button id="btnSolicitarAprobacion" onclick="solicitarAprobacion()" class="bg-blue-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center gap-2">
                 <i data-lucide="send" class="w-4 h-4"></i> Enviar Aprobación
             </button>
-            <button onclick="marcarComoAprobada()" class="bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-emerald-700 transition flex items-center gap-2">
+            <button id="btnMarcarAprobada" onclick="marcarComoAprobada()" class="bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-emerald-700 transition flex items-center gap-2">
                 <i data-lucide="check-circle" class="w-4 h-4"></i> Aprobar (Cliente confirmó)
             </button>
             <?php elseif ($orden->estado_aprobacion === 'APROBADA' || $orden->estado_aprobacion === 'NO_REQUERIDA'): ?>
-            <a href="<?php echo URLROOT; ?>/facturacion?orden_id=<?php echo $orden->id; ?>" class="bg-neon-green text-navy-blue px-4 py-2 rounded-lg font-bold hover:brightness-110 transition flex items-center gap-2">
+            <a id="btnFacturarOrden" href="<?php echo URLROOT; ?>/facturacion?orden_id=<?php echo $orden->id; ?>" class="bg-neon-green text-navy-blue px-4 py-2 rounded-lg font-bold hover:brightness-110 transition flex items-center gap-2">
                 <i data-lucide="file-plus" class="w-4 h-4"></i> Facturar
             </a>
             <?php endif; ?>
@@ -68,7 +68,7 @@ if (typeof URLROOT === 'undefined') {
         <div class="glass-card p-4 rounded-xl border-l-4 <?php echo $orden->estado === 'ENTREGADO' ? 'border-green-500' : ($orden->estado === 'CANCELADO' ? 'border-red-500' : 'border-blue-500'); ?>">
             <p class="text-xs font-bold text-slate-400 uppercase">Estado Orden</p>
             <p class="text-2xl font-black text-slate-800 mt-1">
-                <span class="px-3 py-1 rounded-full text-xs font-bold uppercase 
+                <span id="estadoOrdenBadge" class="px-3 py-1 rounded-full text-xs font-bold uppercase 
                     <?php 
                         $estadoColors = [
                             'RECIBIDO' => 'bg-amber-100 text-amber-800',
@@ -88,7 +88,7 @@ if (typeof URLROOT === 'undefined') {
         <div class="glass-card p-4 rounded-xl border-l-4 <?php echo $orden->estado_aprobacion === 'APROBADA' ? 'border-green-500' : ($orden->estado_aprobacion === 'RECHAZADA' ? 'border-red-500' : 'border-amber-500'); ?>">
             <p class="text-xs font-bold text-slate-400 uppercase">Aprobación Cliente</p>
             <p class="text-2xl font-black text-slate-800 mt-1">
-                <span class="px-3 py-1 rounded-full text-xs font-bold uppercase
+                <span id="estadoAprobacionBadge" class="px-3 py-1 rounded-full text-xs font-bold uppercase
                     <?php 
                         $aprobColors = [
                             'NO_REQUERIDA' => 'bg-gray-100 text-gray-800',
@@ -179,7 +179,7 @@ if (typeof URLROOT === 'undefined') {
             <div class="glass-card p-6 rounded-xl">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                        <i data-lucide="package" class="text-purple-600"></i> Repuestos e Items (<?php echo count($orden->repuestos ?? []); ?>)
+                        <i data-lucide="package" class="text-purple-600"></i> Repuestos e Items (<span id="itemsCount"><?php echo count($orden->repuestos ?? []); ?></span>)
                     </h3>
                     <?php if ($orden->estado !== 'ENTREGADO' && $orden->estado !== 'CANCELADO'): ?>
                     <button onclick="mostrarFormItemManual('REPUESTO')" class="text-xs bg-purple-600 text-white px-2 py-1 rounded-lg font-black uppercase hover:scale-105 transition-all flex items-center gap-1">
@@ -188,8 +188,7 @@ if (typeof URLROOT === 'undefined') {
                     <?php endif; ?>
                 </div>
                 
-                <?php if (!empty($orden->repuestos)): ?>
-                <div class="overflow-x-auto">
+                <div id="itemsTableContainer" class="overflow-x-auto <?php echo empty($orden->repuestos) ? 'hidden' : ''; ?>">
                     <table class="w-full text-sm">
                         <thead>
                             <tr class="bg-slate-50 border-b border-slate-200">
@@ -203,7 +202,7 @@ if (typeof URLROOT === 'undefined') {
                                 <th class="p-3 text-center font-bold text-slate-600 uppercase text-xs">Acciones</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100">
+                        <tbody id="listaItems" class="divide-y divide-slate-100">
                             <?php foreach ($orden->repuestos as $index => $rep): ?>
                             <tr class="hover:bg-slate-50" data-id="<?php echo $rep->id; ?>">
                                 <td class="p-3 text-slate-600"><?php echo $index + 1; ?></td>
@@ -225,11 +224,11 @@ if (typeof URLROOT === 'undefined') {
                                         <label class="flex items-center gap-1 cursor-pointer">
                                             <input type="checkbox" class="item-iva-activo w-4 h-4 text-purple-600 border-purple-300 rounded focus:ring-purple-500" 
                                                    data-item-id="<?php echo $rep->id; ?>"
-                                                   <?php echo ($rep->iva_porcentaje ?? 0) > 0 ? 'checked' : ''; ?>
+                                                   <?php echo (int)($rep->aplicar_iva ?? 0) === 1 ? 'checked' : ''; ?>
                                                    onchange="toggleIvaItem(this)">
                                             <span class="text-xs font-medium text-slate-700">IVA</span>
                                         </label>
-                                        <div class="item-iva-container <?php echo ($rep->iva_porcentaje ?? 0) > 0 ? '' : 'hidden'; ?> flex items-center gap-1">
+                                        <div class="item-iva-container <?php echo (int)($rep->aplicar_iva ?? 0) === 1 ? '' : 'hidden'; ?> flex items-center gap-1">
                                             <span class="text-xs text-slate-500">%</span>
                                             <input type="number" class="item-iva w-full p-1 border border-slate-300 rounded text-xs text-center" 
                                                    value="<?php echo $rep->iva_porcentaje ?? 0; ?>" 
@@ -253,28 +252,26 @@ if (typeof URLROOT === 'undefined') {
                         <tfoot class="bg-slate-50">
                             <tr class="font-bold">
                                 <td colspan="6" class="p-3 text-right text-slate-600">Total Repuestos:</td>
-                                <td class="p-3 text-right text-navy-blue">$<?php echo number_format($orden->total_repuestos ?? 0, 2); ?></td>
+                                <td id="tablaTotalRepuestos" class="p-3 text-right text-navy-blue">$<?php echo number_format($orden->total_repuestos ?? 0, 2); ?></td>
                                 <td></td>
                             </tr>
                             <tr class="font-bold">
                                 <td colspan="6" class="p-3 text-right text-slate-600">Total Mano de Obra:</td>
-                                <td class="p-3 text-right text-navy-blue">$<?php echo number_format($orden->total_mano_obra ?? 0, 2); ?></td>
+                                <td id="tablaTotalManoObra" class="p-3 text-right text-navy-blue">$<?php echo number_format($orden->total_mano_obra ?? 0, 2); ?></td>
                                 <td></td>
                             </tr>
                             <tr class="font-black text-lg bg-neon-green/10">
                                 <td colspan="6" class="p-3 text-right text-neon-green">TOTAL GENERAL:</td>
-                                <td class="p-3 text-right text-neon-green font-black">$<?php echo number_format($orden->total_general ?? 0, 2); ?></td>
+                                <td id="tablaTotalGeneral" class="p-3 text-right text-neon-green font-black">$<?php echo number_format($orden->total_general ?? 0, 2); ?></td>
                                 <td></td>
                             </tr>
                         </tfoot>
                     </table>
                 </div>
-                <?php else: ?>
-                <div class="text-center py-8 text-slate-400">
+                <div id="vacioPlaceholder" class="text-center py-8 text-slate-400 <?php echo !empty($orden->repuestos) ? 'hidden' : ''; ?>">
                     <i data-lucide="package" class="w-12 h-12 mx-auto mb-2 opacity-50"></i>
                     <p>No hay repuestos ni items agregados</p>
                 </div>
-                <?php endif; ?>
             </div>
 
             <!-- Servicios / Revisiones -->
@@ -330,7 +327,7 @@ if (typeof URLROOT === 'undefined') {
             <div class="glass-card p-6 rounded-xl">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                        <i data-lucide="image" class="text-purple-600"></i> Adjuntos / Fotos (<?php echo count($orden->adjuntos ?? []); ?>)
+                        <i data-lucide="image" class="text-purple-600"></i> Adjuntos / Fotos (<span id="adjuntosCount"><?php echo count($orden->adjuntos ?? []); ?></span>)
                     </h3>
                     <?php if ($orden->estado !== 'ENTREGADO' && $orden->estado !== 'CANCELADO'): ?>
                     <label class="cursor-pointer bg-purple-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-purple-700 transition flex items-center gap-2">
@@ -343,7 +340,7 @@ if (typeof URLROOT === 'undefined') {
                 <div id="adjuntos-grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                     <?php if (!empty($orden->adjuntos)): ?>
                         <?php foreach ($orden->adjuntos as $adj): ?>
-                        <div class="relative group bg-white border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="relative group bg-white border border-slate-200 rounded-xl overflow-hidden" data-adj-id="<?php echo $adj->id; ?>">
                             <?php if (str_starts_with($adj->mime_type, 'image/')): ?>
                             <img src="<?php echo URLROOT . '/' . $adj->ruta_archivo; ?>" alt="<?php echo htmlspecialchars($adj->nombre_archivo); ?>" class="w-full h-32 object-cover">
                             <?php else: ?>
@@ -378,7 +375,7 @@ if (typeof URLROOT === 'undefined') {
             <div class="glass-card p-6 rounded-xl">
                 <div class="flex justify-between items-center mb-4">
                     <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                        <i data-lucide="calculator" class="text-orange-600"></i> Cotizaciones Adicionales (<?php echo count($orden->cotizaciones_adicionales ?? []); ?>)
+                        <i data-lucide="calculator" class="text-orange-600"></i> Cotizaciones Adicionales (<span id="cotizacionesCount"><?php echo count($orden->cotizaciones_adicionales ?? []); ?></span>)
                     </h3>
                     <?php if ($orden->estado !== 'ENTREGADO' && $orden->estado !== 'CANCELADO'): ?>
                     <button onclick="crearCotizacionAdicional()" class="text-xs bg-orange-600 text-white px-2 py-1 rounded-lg font-black uppercase hover:scale-105 transition-all flex items-center gap-1">
@@ -387,7 +384,6 @@ if (typeof URLROOT === 'undefined') {
                     <?php endif; ?>
                 </div>
                 
-                <?php if (!empty($orden->cotizaciones_adicionales)): ?>
                 <div class="space-y-4" id="cotizaciones-adicionales-list">
                     <?php foreach ($orden->cotizaciones_adicionales as $ca): ?>
                     <div class="border border-slate-200 rounded-xl overflow-hidden <?php echo $ca->estado === 'APROBADA' ? 'border-green-300 bg-green-50' : ($ca->estado === 'RECHAZADA' ? 'border-red-300 bg-red-50' : 'bg-amber-50 border-amber-200'); ?>" data-ca-id="<?php echo $ca->id; ?>">
@@ -476,12 +472,10 @@ if (typeof URLROOT === 'undefined') {
                     </div>
                     <?php endforeach; ?>
                 </div>
-                <?php else: ?>
-                <div class="text-center py-8 text-slate-400">
+                <div id="cotizacionesVacioPlaceholder" class="text-center py-8 text-slate-400 <?php echo !empty($orden->cotizaciones_adicionales) ? 'hidden' : ''; ?>">
                     <i data-lucide="calculator" class="w-12 h-12 mx-auto mb-2 opacity-50"></i>
                     <p>No hay cotizaciones adicionales</p>
                 </div>
-                <?php endif; ?>
             </div>
 
             <!-- Historial de Aprobaciones (Trazabilidad) -->
@@ -709,25 +703,104 @@ if (typeof URLROOT === 'undefined') {
     </div>
 </div>
 
-<!-- Side Panel para Historial de Aprobaciones -->
-<div id="sidepanelAprobaciones" class="fixed inset-y-0 right-0 z-50 hidden flex flex-col bg-white shadow-2xl w-full max-w-2xl" role="dialog" aria-modal="true" aria-labelledby="sidepanelAprobacionesTitle">
-    <div class="fixed inset-0 bg-black/50" onclick="cerrarSidepanelAprobaciones()" aria-hidden="true"></div>
-    <div class="relative flex flex-col h-full">
-        <div class="p-4 border-b flex justify-between items-center bg-slate-50">
-            <h3 id="sidepanelAprobacionesTitle" class="text-lg font-bold text-slate-800 flex items-center gap-2">
-                <i data-lucide="history" class="text-purple-600"></i> Historial de Aprobaciones
-            </h3>
-            <button onclick="cerrarSidepanelAprobaciones()" class="text-slate-400 hover:text-slate-600 p-2 rounded-lg hover:bg-slate-200 transition" aria-label="Cerrar">
-                <i data-lucide="x" class="w-6 h-6"></i>
+<!-- Modal para agregar un ítem directamente a la orden -->
+<div id="modalItemManual" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm" onclick="if (event.target === this) cerrarFormItemManual()">
+    <div class="w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+            <div>
+                <h3 id="manualItemTitle" class="text-lg font-bold text-slate-800">Agregar repuesto</h3>
+                <p class="text-xs text-slate-500">El ítem se guardará directamente en la orden de servicio</p>
+            </div>
+            <button type="button" onclick="cerrarFormItemManual()" class="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar">
+                <i data-lucide="x" class="h-5 w-5"></i>
             </button>
         </div>
-        <div class="flex-1 overflow-y-auto p-4" id="sidepanelAprobacionesContent">
-            <div class="text-center text-slate-400 py-8">
-                <i data-lucide="loader-2" class="w-8 h-8 mx-auto mb-2 animate-spin"></i>
-                <p>Cargando historial...</p>
+        <div class="space-y-4 p-6">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                    <label for="manual_item_tipo" class="mb-1 block text-xs font-bold uppercase text-slate-500">Tipo de ítem</label>
+                    <select id="manual_item_tipo" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm" onchange="configurarTipoItemManual(this.value)">
+                        <option value="REPUESTO">Repuesto</option>
+                        <option value="MANO_OBRA">Mano de obra / Servicio</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="manual_item_condicion" class="mb-1 block text-xs font-bold uppercase text-slate-500">Condición</label>
+                    <select id="manual_item_condicion" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm">
+                        <option value="NUEVO">Nuevo</option>
+                        <option value="USADO">Usado</option>
+                        <option value="SERVICIO">Servicio</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label for="manual_item_descripcion" class="mb-1 block text-xs font-bold uppercase text-slate-500">Descripción</label>
+                <input id="manual_item_descripcion" type="text" maxlength="255" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm uppercase" placeholder="Descripción del repuesto o trabajo">
+            </div>
+            <div class="grid grid-cols-2 gap-4 md:grid-cols-3">
+                <div>
+                    <label for="manual_item_cantidad" class="mb-1 block text-xs font-bold uppercase text-slate-500">Cantidad</label>
+                    <input id="manual_item_cantidad" type="number" value="1" min="1" step="1" class="w-full rounded-lg border border-slate-300 p-2.5 text-center text-sm">
+                </div>
+                <div>
+                    <label for="manual_item_precio" class="mb-1 block text-xs font-bold uppercase text-slate-500">Precio unitario</label>
+                    <input id="manual_item_precio" type="number" value="0" min="0" step="0.01" class="w-full rounded-lg border border-slate-300 p-2.5 text-right text-sm">
+                </div>
+                <div class="col-span-2 md:col-span-1">
+                    <label for="manual_item_costo" class="mb-1 block text-xs font-bold uppercase text-slate-500">Costo</label>
+                    <input id="manual_item_costo" type="number" value="0" min="0" step="0.01" class="w-full rounded-lg border border-slate-300 p-2.5 text-right text-sm">
+                </div>
+            </div>
+            <div class="rounded-xl bg-purple-50 p-3">
+                <label class="flex cursor-pointer items-center gap-2 text-sm font-medium text-purple-800">
+                    <input id="manual_item_iva_activo" type="checkbox" class="h-4 w-4 rounded border-purple-300 text-purple-600" onchange="toggleIvaItemManual(this)">
+                    Aplicar IVA a este ítem
+                </label>
+                <div id="manual_item_iva_container" class="mt-2 hidden items-center gap-2">
+                    <span class="text-xs text-purple-700">Porcentaje configurado:</span>
+                    <input id="manual_item_iva" type="number" min="0" max="100" step="0.01" class="w-24 rounded-lg border border-purple-200 p-1.5 text-center text-xs">
+                    <span class="text-xs font-bold text-purple-700">%</span>
+                </div>
+            </div>
+            <div>
+                <label for="manual_item_notas" class="mb-1 block text-xs font-bold uppercase text-slate-500">Notas</label>
+                <input id="manual_item_notas" type="text" class="w-full rounded-lg border border-slate-300 p-2.5 text-sm uppercase" placeholder="Observaciones opcionales">
             </div>
         </div>
+        <div class="flex justify-end gap-3 border-t border-slate-200 px-6 py-4">
+            <button type="button" onclick="cerrarFormItemManual()" class="rounded-lg bg-slate-200 px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-300">Cancelar</button>
+            <button id="manualItemSubmit" type="button" onclick="agregarItemManual()" class="rounded-lg bg-purple-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-purple-700">
+                <i data-lucide="plus" class="mr-1 inline h-4 w-4"></i> Agregar a la orden
+            </button>
+        </div>
     </div>
+</div>
+
+<!-- Side Panel para Historial de Aprobaciones -->
+<div id="sidepanelAprobaciones" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="sidepanelAprobacionesTitle">
+    <div id="sidepanelAprobacionesBackdrop" class="absolute inset-0 bg-slate-950/50 backdrop-blur-sm opacity-0 transition-opacity duration-300" onclick="cerrarSidepanelAprobaciones()" aria-hidden="true"></div>
+    <aside id="sidepanelAprobacionesDrawer" class="absolute inset-y-0 right-0 flex w-full max-w-2xl translate-x-full flex-col bg-white shadow-2xl transition-transform duration-300 ease-out">
+        <div class="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-5">
+            <div class="flex items-center gap-3">
+                <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-100 text-purple-600">
+                    <i data-lucide="history" class="h-5 w-5"></i>
+                </div>
+                <div>
+                    <h3 id="sidepanelAprobacionesTitle" class="text-lg font-bold text-slate-800">Historial de aprobaciones</h3>
+                    <p class="text-xs text-slate-500">Trazabilidad de cambios y decisiones de la orden</p>
+                </div>
+            </div>
+            <button type="button" onclick="cerrarSidepanelAprobaciones()" class="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="Cerrar historial">
+                <i data-lucide="x" class="h-6 w-6"></i>
+            </button>
+        </div>
+        <div class="flex-1 overflow-y-auto bg-slate-50 p-6" id="sidepanelAprobacionesContent">
+            <div class="py-16 text-center text-slate-400">
+                <i data-lucide="loader-2" class="mx-auto mb-3 h-8 w-8 animate-spin"></i>
+                <p class="text-sm">Cargando historial...</p>
+            </div>
+        </div>
+    </aside>
 </div>
 
 <script src="<?php echo URL_JS; ?>taller_detalle_orden.js"></script>
@@ -737,6 +810,7 @@ if (typeof URLROOT === 'undefined') {
 window.ordenId = <?php echo $orden->id; ?>;
 window.ordenEstado = '<?php echo $orden->estado; ?>';
 window.ordenEstadoAprobacion = '<?php echo $orden->estado_aprobacion; ?>';
+window.tasaIvaEmpresa = Number(<?php echo json_encode((float)($empresa->iva ?? 0)); ?>) || 0;
 window.caItems = [];
 window.caItemVisual = 0;
 
@@ -758,6 +832,99 @@ async function fetchJsonSeguro(url, options = {}) {
 // Funciones para modales
 function abrirModalEditar() {
     window.location.href = `${URLROOT}/orden/editar/${window.ordenId}`;
+}
+
+function mostrarFormItemManual(tipo = 'REPUESTO') {
+    const modal = document.getElementById('modalItemManual');
+    document.getElementById('manual_item_tipo').value = tipo;
+    document.getElementById('manual_item_descripcion').value = '';
+    document.getElementById('manual_item_precio').value = 0;
+    document.getElementById('manual_item_costo').value = 0;
+    document.getElementById('manual_item_notas').value = '';
+    document.getElementById('manual_item_iva_activo').checked = false;
+    document.getElementById('manual_item_iva').value = window.tasaIvaEmpresa;
+    document.getElementById('manual_item_iva_container').classList.add('hidden');
+    configurarTipoItemManual(tipo);
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => document.getElementById('manual_item_descripcion').focus(), 100);
+}
+
+function configurarTipoItemManual(tipo) {
+    const esManoObra = tipo === 'MANO_OBRA';
+    const cantidad = document.getElementById('manual_item_cantidad');
+    const costo = document.getElementById('manual_item_costo');
+    document.getElementById('manualItemTitle').textContent = esManoObra ? 'Agregar mano de obra' : 'Agregar repuesto';
+    document.getElementById('manual_item_condicion').value = esManoObra ? 'SERVICIO' : 'NUEVO';
+    document.getElementById('manual_item_condicion').disabled = esManoObra;
+    cantidad.value = 1;
+    cantidad.disabled = esManoObra;
+    costo.disabled = esManoObra;
+    if (esManoObra) costo.value = 0;
+}
+
+function toggleIvaItemManual(checkbox) {
+    const container = document.getElementById('manual_item_iva_container');
+    container.classList.toggle('hidden', !checkbox.checked);
+    container.classList.toggle('flex', checkbox.checked);
+    if (checkbox.checked && !(parseFloat(document.getElementById('manual_item_iva').value) > 0)) {
+        document.getElementById('manual_item_iva').value = window.tasaIvaEmpresa;
+    }
+}
+
+function cerrarFormItemManual() {
+    const modal = document.getElementById('modalItemManual');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    document.body.style.overflow = '';
+}
+
+async function agregarItemManual() {
+    const tipo = document.getElementById('manual_item_tipo').value;
+    const descripcion = document.getElementById('manual_item_descripcion').value.trim().toUpperCase();
+    const cantidad = tipo === 'MANO_OBRA' ? 1 : Math.max(1, parseInt(document.getElementById('manual_item_cantidad').value, 10) || 1);
+    const precio = Math.max(0, parseFloat(document.getElementById('manual_item_precio').value) || 0);
+    const aplicarIva = document.getElementById('manual_item_iva_activo').checked;
+    const ivaPorcentaje = aplicarIva ? Math.max(0, parseFloat(document.getElementById('manual_item_iva').value) || 0) : 0;
+
+    if (!descripcion) {
+        AppUtils.showToast('La descripción es obligatoria', 'warning');
+        document.getElementById('manual_item_descripcion').focus();
+        return;
+    }
+
+    const button = document.getElementById('manualItemSubmit');
+    button.disabled = true;
+    try {
+        const res = await fetchJsonSeguro(`${URLROOT}/orden/agregarRepuesto`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
+            body: JSON.stringify({
+                orden_id: window.ordenId,
+                item: {
+                    tipo_item: tipo,
+                    descripcion: descripcion,
+                    cantidad: cantidad,
+                    precio_unitario: precio,
+                    costo_unitario: tipo === 'MANO_OBRA' ? 0 : Math.max(0, parseFloat(document.getElementById('manual_item_costo').value) || 0),
+                    condicion_item: tipo === 'MANO_OBRA' ? 'SERVICIO' : document.getElementById('manual_item_condicion').value,
+                    aplicar_iva: aplicarIva,
+                    iva_porcentaje: ivaPorcentaje,
+                    notas: document.getElementById('manual_item_notas').value.trim().toUpperCase()
+                }
+            })
+        });
+        if (!res.success) throw new Error(res.mensaje || 'No se pudo agregar el ítem');
+        cerrarFormItemManual();
+        await recargarItemsOrden();
+        AppUtils.showToast('Ítem agregado a la orden', 'success');
+    } catch (error) {
+        console.error('Error agregando ítem:', error);
+        AppUtils.showToast(error.message || 'Error al agregar el ítem', 'error');
+    } finally {
+        button.disabled = false;
+    }
 }
 
 function imprimirOrdenSinCostos() {
@@ -794,7 +961,8 @@ function confirmarCambioEstado() {
     .then(res => {
         if (res.success) {
             AppUtils.showToast('Estado actualizado', 'success');
-            setTimeout(() => location.reload(), 1000);
+            actualizarEstadoOrdenUI(nuevoEstado);
+            actualizarTotalesOrden();
         } else {
             AppUtils.showToast(res.mensaje || 'Error', 'error');
         }
@@ -813,7 +981,7 @@ window.solicitarAprobacion = function solicitarAprobacion() {
     .then(r => r.json())
     .then(res => {
         AppUtils.showToast(res.mensaje, res.success ? 'success' : 'error');
-        if (res.success) setTimeout(() => location.reload(), 1500);
+        if (res.success) actualizarEstadoAprobacionUI('ENVIADA');
     });
 };
 
@@ -830,7 +998,7 @@ window.marcarComoAprobada = async function marcarComoAprobada() {
             });
             const res = await response.json();
             AppUtils.showToast(res.mensaje, res.success ? 'success' : 'error');
-            if (res.success) setTimeout(() => location.reload(), 1500);
+            if (res.success) actualizarEstadoAprobacionUI('APROBADA');
         },
         'question',
         'Sí, aprobar',
@@ -948,8 +1116,8 @@ window.caSeleccionarRepuesto = function(item) {
         cantidad: 1,
         precio_unitario: item.precio_final || item.precio || 0,
         costo_unitario: item.costo_promedio || 0,
-        iva_porcentaje: 19,
-        iva_activo: true, // IVA activado por defecto para productos del catálogo
+        iva_porcentaje: window.tasaIvaEmpresa,
+        iva_activo: false,
         condicion_item: item.condicion || 'NUEVO',
         notas: `Código: ${item.codigo || 'N/A'} | Marca: ${item.marca || 'N/A'} | Proveedor: ${item.proveedor_nombre || 'N/A'}${item.es_propio ? ' (PROPIO)' : ''}`,
         producto_id: item.id || null,
@@ -974,14 +1142,12 @@ function agregarItemCotizacion(item = null) {
     const cant = item?.cantidad || 1;
     const precio = item?.precio_unitario || 0;
     const costo = item?.costo_unitario || 0;
-    const iva = item?.iva_porcentaje || 19;
     const cond = item?.condicion_item || (tipo === 'MANO_OBRA' ? 'SERVICIO' : 'NUEVO');
     const notas = item?.notas || '';
     const prodId = item?.producto_id || '';
     const provId = item?.proveedor_id || '';
-    // IVA desactivado por defecto para nuevos items; solo true si explícitamente viene true
     const ivaActivo = item?.iva_activo === true;
-    const ivaPorcentaje = item?.iva_porcentaje || 19;
+    const ivaPorcentaje = item?.iva_porcentaje ?? window.tasaIvaEmpresa ?? 0;
     
     div.innerHTML = `
         <div class="flex justify-between items-center">
@@ -1039,7 +1205,7 @@ function toggleIvaCotizacion(checkbox) {
     const ivaInput = checkbox.closest('.ca-item-row').querySelector('.ca-iva');
     if (checkbox.checked) {
         container.classList.remove('hidden');
-        ivaInput.value = ivaInput.value || 19;
+        if (!(parseFloat(ivaInput.value) > 0)) ivaInput.value = window.tasaIvaEmpresa;
     } else {
         container.classList.add('hidden');
         ivaInput.value = 0;
@@ -1124,26 +1290,88 @@ function actualizarTotalesOrden() {
         .catch(() => {});
 }
 
+// Función para actualizar la UI del estado de la orden
+function actualizarEstadoOrdenUI(nuevoEstado) {
+    window.ordenEstado = nuevoEstado;
+    const badgeColors = {
+        'RECIBIDO': 'bg-amber-100 text-amber-800',
+        'DIAGNOSTICANDO': 'bg-purple-100 text-purple-800',
+        'EN_REPARACION': 'bg-blue-100 text-blue-800',
+        'LISTO': 'bg-green-100 text-green-800',
+        'ENTREGADO': 'bg-emerald-100 text-emerald-800',
+        'CANCELADO': 'bg-red-100 text-red-800'
+    };
+    const badgeClass = badgeColors[nuevoEstado] || 'bg-gray-100 text-gray-800';
+    document.getElementById('estadoOrdenBadge').className = badgeClass;
+}
+
+// Función para actualizar la UI del estado de aprobación
+function actualizarEstadoAprobacionUI(nuevoEstado) {
+    window.ordenEstadoAprobacion = nuevoEstado;
+    const badgeColors = {
+        'NO_REQUERIDA': 'bg-gray-100 text-gray-800',
+        'PENDIENTE': 'bg-amber-100 text-amber-800',
+        'ENVIADA': 'bg-blue-100 text-blue-800',
+        'APROBADA': 'bg-green-100 text-green-800',
+        'RECHAZADA': 'bg-red-100 text-red-800',
+        'MODIFICADA': 'bg-orange-100 text-orange-800'
+    };
+    const badgeClass = badgeColors[nuevoEstado] || 'bg-gray-100 text-gray-800';
+    document.getElementById('estadoAprobacionBadge').className = badgeClass;
+    
+    // Mostrar/ocultar botones según el estado
+    const btnSolicitar = document.getElementById('btnSolicitarAprobacion');
+    const btnMarcarAprobada = document.getElementById('btnMarcarAprobada');
+    const btnReenviar = document.getElementById('btnReenviarCotizacion');
+    const btnFacturar = document.getElementById('btnFacturarOrden');
+    
+    if (nuevoEstado === 'APROBADA') {
+        btnSolicitar.classList.add('hidden');
+        btnMarcarAprobada.classList.add('hidden');
+        btnReenviar.classList.add('hidden');
+        btnFacturar.classList.remove('hidden');
+    } else if (nuevoEstado === 'ENVIADA') {
+        btnSolicitar.classList.add('hidden');
+        btnMarcarAprobada.classList.add('hidden');
+        btnReenviar.classList.remove('hidden');
+        btnFacturar.classList.add('hidden');
+    } else {
+        btnSolicitar.classList.remove('hidden');
+        btnMarcarAprobada.classList.remove('hidden');
+        btnReenviar.classList.remove('hidden');
+        btnFacturar.classList.add('hidden');
+    }
+}
+
 // Recargar items de la orden dinámicamente
 async function recargarItemsOrden() {
     try {
-        const response = await fetch(`${URLROOT}/orden/obtenerRepuestosOrden/${window.ordenId}`);
+        const response = await fetch(`${URLROOT}/orden/obtenerRepuestos/${window.ordenId}`);
         if (!response.ok) throw new Error('Error al cargar items');
         
         const res = await response.json();
         if (!res.success) throw new Error(res.mensaje || 'Error al cargar items');
         
         const repuestos = res.data;
-        const tbody = document.getElementById('listaItems');
-        const vacioPlaceholder = document.getElementById('vacioPlaceholder');
+        const tbodyEl = document.getElementById('listaItems');
+        const vacioPlaceholderEl = document.getElementById('vacioPlaceholder');
+        const tableContainer = document.getElementById('itemsTableContainer');
+        const itemsCount = document.getElementById('itemsCount');
+        if (itemsCount) itemsCount.textContent = repuestos ? repuestos.length : 0;
         
         if (!repuestos || repuestos.length === 0) {
-            if (tbody) tbody.innerHTML = '';
-            if (vacioPlaceholder) vacioPlaceholder.classList.remove('hidden');
+            if (tbodyEl) tbodyEl.innerHTML = '';
+            if (tableContainer) tableContainer.classList.add('hidden');
+            if (vacioPlaceholderEl) vacioPlaceholderEl.classList.remove('hidden');
+            // Actualizar totales a cero si no hay items
+            if (res.totales) {
+                actualizarTotalesOrdenDesdeRespuesta(res.totales);
+            }
             return;
         }
         
-        if (vacioPlaceholder) vacioPlaceholder.classList.add('hidden');
+        if (vacioPlaceholderEl) vacioPlaceholderEl.classList.add('hidden');
+        if (tableContainer) tableContainer.classList.remove('hidden');
         
         let html = '';
         repuestos.forEach((rep, index) => {
@@ -1151,7 +1379,7 @@ async function recargarItemsOrden() {
                 ? '<span class="px-2 py-0.5 rounded text-xs font-bold bg-purple-100 text-purple-700">🔧 Repuesto</span>'
                 : '<span class="px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-700">👨‍🔧 Mano de Obra</span>';
             
-            const ivaActivo = (rep.iva_porcentaje ?? 0) > 0;
+            const ivaActivo = Number(rep.aplicar_iva ?? 0) === 1;
             const ivaContainerClass = ivaActivo ? '' : 'hidden';
             
             const deleteBtn = (window.ordenEstado !== 'ENTREGADO' && window.ordenEstado !== 'CANCELADO')
@@ -1193,13 +1421,14 @@ async function recargarItemsOrden() {
             `;
         });
         
-        const tbody = document.getElementById('listaItems');
-        if (tbody) tbody.innerHTML = html;
-        
-        const vacioPlaceholder = document.getElementById('vacioPlaceholder');
-        if (vacioPlaceholder) vacioPlaceholder.classList.add('hidden');
+        if (tbodyEl) tbodyEl.innerHTML = html;
         
         if (window.lucide) lucide.createIcons();
+        
+        // Actualizar totales si vienen en la respuesta
+        if (res.totales) {
+            actualizarTotalesOrdenDesdeRespuesta(res.totales);
+        }
         
     } catch (error) {
         console.error('Error recargando items:', error);
@@ -1217,6 +1446,13 @@ function actualizarTotalesOrdenDesdeRespuesta(totales) {
     document.getElementById('totalManoObra').textContent = '$' + totalManoObra.toFixed(2);
     document.getElementById('totalGeneral').textContent = '$' + totalGeneral.toFixed(2);
 
+    const tablaRepuestos = document.getElementById('tablaTotalRepuestos');
+    const tablaManoObra = document.getElementById('tablaTotalManoObra');
+    const tablaGeneral = document.getElementById('tablaTotalGeneral');
+    if (tablaRepuestos) tablaRepuestos.textContent = '$' + totalRepuestos.toFixed(2);
+    if (tablaManoObra) tablaManoObra.textContent = '$' + totalManoObra.toFixed(2);
+    if (tablaGeneral) tablaGeneral.textContent = '$' + totalGeneral.toFixed(2);
+
     const totalAdicionalesEl = document.getElementById('totalAdicionales');
     const totalConAdicionalesEl = document.getElementById('totalConAdicionales');
     if (totalAdicionalesEl && totalConAdicionalesEl) {
@@ -1230,17 +1466,20 @@ function toggleIvaItem(checkbox) {
     const itemId = checkbox.dataset.itemId;
     const container = checkbox.closest('td').querySelector('.item-iva-container');
     const ivaInput = checkbox.closest('td').querySelector('.item-iva');
-    
-    if (checkbox.checked) {
+    const aplicarIva = checkbox.checked;
+    // Mostrar/ocultar input
+    if (aplicarIva) {
         container.classList.remove('hidden');
-        ivaInput.value = ivaInput.value || 19;
+        // Si el input está vacío, usar la tasa por defecto de la empresa
+        if (!(parseFloat(ivaInput.value) > 0)) {
+            ivaInput.value = window.tasaIvaEmpresa;
+        }
     } else {
         container.classList.add('hidden');
         ivaInput.value = 0;
     }
-    
-    // Actualizar en servidor
-    actualizarIvaItemServidor(itemId, checkbox.checked ? (parseFloat(ivaInput.value) || 19) : 0);
+    // Actualizar en servidor: enviar porcentaje y el flag aplicar_iva
+    actualizarIvaItemServidor(itemId, ivaInput.value, aplicarIva);
 }
 
 // Actualizar IVA por item individual (input porcentaje)
@@ -1249,16 +1488,16 @@ function actualizarIvaItem(input) {
     const ivaActivo = input.closest('td').querySelector('.item-iva-activo')?.checked ?? false;
     const ivaPorcentaje = ivaActivo ? (parseFloat(input.value) || 0) : 0;
     
-    actualizarIvaItemServidor(itemId, ivaPorcentaje);
+    actualizarIvaItemServidor(itemId, ivaPorcentaje, ivaActivo);
 }
 
 // Actualizar IVA de item en servidor
-async function actualizarIvaItemServidor(itemId, ivaPorcentaje) {
+async function actualizarIvaItemServidor(itemId, ivaPorcentaje, aplicarIva) {
     try {
         const response = await fetch(`${URLROOT}/orden/actualizarIvaItem`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' },
-            body: JSON.stringify({ item_id: itemId, iva_porcentaje: ivaPorcentaje })
+            body: JSON.stringify({ item_id: itemId, iva_porcentaje: ivaPorcentaje, aplicar_iva: aplicarIva })
         });
         const res = await response.json();
         if (res.success) {
@@ -1288,6 +1527,16 @@ async function sincronizarFacturacionConOrden() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '<?php echo json_encode($_SESSION['csrf_token'] ?? "", JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>' }
         });
+        const res = await resp.json();
+        if (res.success && res.totales) {
+            actualizarTotalesOrdenDesdeRespuesta(res.totales);
+        }
+        return res;
+    } catch (e) {
+        console.error('Error sincronizando facturación:', e);
+        return null;
+    }
+}
 
 function eliminarItemCotizacion(btn) {
     const row = btn.closest('.ca-item-row');
@@ -1365,7 +1614,7 @@ function enviarCotizacionAdicional(cotizacionId) {
     .then(r => r.json())
     .then(res => {
         AppUtils.showToast(res.mensaje, res.success ? 'success' : 'error');
-        if (res.success) setTimeout(() => location.reload(), 1500);
+        if (res.success) actualizarCotizacionEnLista(cotizacionId, 'ENVIADA');
     });
 }
 
@@ -1382,10 +1631,7 @@ function eliminarRepuestoOrden(itemId) {
             const res = await response.json();
             if (res.success) {
                 AppUtils.showToast('Item eliminado', 'success');
-                // Actualizar UI dinámicamente sin recargar
-                const row = document.querySelector(`tr[data-id="${itemId}"]`);
-                if (row) row.remove();
-                // Actualizar totales en la orden
+                await recargarItemsOrden();
                 if (res.totales) {
                     actualizarTotalesOrdenDesdeRespuesta(res.totales);
                 }
@@ -1416,7 +1662,37 @@ function subirAdjunto(file) {
     .then(res => {
         if (res.success) {
             AppUtils.showToast('Foto subida', 'success');
-            setTimeout(() => location.reload(), 800);
+            // Agregar adjunto al grid dinámicamente
+            const grid = document.getElementById('adjuntos-grid');
+            if (grid) {
+                const card = document.createElement('div');
+                card.className = 'relative group bg-white border border-slate-200 rounded-xl overflow-hidden';
+                card.dataset.adjId = res.adjunto_id;
+                const isImage = file.type.startsWith('image/');
+                card.innerHTML = `
+                    ${isImage ? `<img src="${URLROOT}/${res.ruta}" alt="${file.name}" class="w-full h-32 object-cover">` : '<div class="w-full h-32 bg-slate-100 flex items-center justify-center"><i data-lucide="file" class="w-12 h-12 text-slate-400"></i></div>'}
+                    <div class="p-2">
+                        <p class="text-xs font-medium text-navy-blue truncate">${file.name}</p>
+                        <p class="text-[10px] text-slate-500">${file.type} • ${new Date().toLocaleString('es-ES')}</p>
+                    </div>
+                    <div class="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button onclick="eliminarAdjunto(${res.adjunto_id})" class="bg-red-500 text-white p-1 rounded hover:bg-red-600" title="Eliminar">
+                            <i data-lucide="trash-2" class="w-3 h-3"></i>
+                        </button>
+                    </div>
+                `;
+                // Remover placeholder si existe
+                const placeholder = grid.querySelector('.text-center.py-8');
+                if (placeholder) placeholder.remove();
+                grid.appendChild(card);
+                if (window.lucide) lucide.createIcons();
+            }
+            // Actualizar contador
+            const countEl = document.querySelector('h3.flex.items-center.gap-2');
+            if (countEl) {
+                const currentCount = parseInt(countEl.textContent.match(/\((\d+)\)/)?.[1] || '0');
+                countEl.innerHTML = countEl.innerHTML.replace(/\(\d+\)/, `(${currentCount + 1})`);
+            }
         } else {
             AppUtils.showToast(res.mensaje || 'Error', 'error');
         }
@@ -1436,7 +1712,7 @@ function eliminarAdjunto(adjuntoId) {
             const res = await response.json();
             if (res.success) {
                 AppUtils.showToast('Adjunto eliminado', 'success');
-                setTimeout(() => location.reload(), 800);
+            actualizarAdjuntosUI();
             } else {
                 AppUtils.showToast(res.mensaje || 'Error', 'error');
             }
@@ -1447,10 +1723,23 @@ function eliminarAdjunto(adjuntoId) {
 // Side Panel para Historial de Aprobaciones
 function verLogAprobaciones() {
     const panel = document.getElementById('sidepanelAprobaciones');
+    const backdrop = document.getElementById('sidepanelAprobacionesBackdrop');
+    const drawer = document.getElementById('sidepanelAprobacionesDrawer');
     const content = document.getElementById('sidepanelAprobacionesContent');
+
+    clearTimeout(panel._closeTimer);
     panel.classList.remove('hidden');
-    panel.classList.add('flex');
+    panel.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
+    content.innerHTML = '<div class="py-16 text-center text-slate-400"><i data-lucide="loader-2" class="mx-auto mb-3 h-8 w-8 animate-spin"></i><p class="text-sm">Cargando historial...</p></div>';
+    if (window.lucide) lucide.createIcons();
+
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            backdrop.classList.remove('opacity-0');
+            drawer.classList.remove('translate-x-full');
+        });
+    });
     
     fetch(`${URLROOT}/orden/logAprobaciones/${window.ordenId}`)
         .then(r => r.json())
@@ -1483,7 +1772,7 @@ function verLogAprobaciones() {
                                     </p>
                                     <p class="text-xs text-slate-500">${new Date(log.fecha).toLocaleString()} • Por: ${log.usuario_staff_nombre || log.usuario_username || log.cliente_nombre || 'Sistema'} (${log.usuario_tipo})</p>
 ${log.detalle ? `<p class="text-sm text-slate-600 mt-1">${log.detalle}</p>` : ''}
-${montos ? `<div class="mt-2 p-2 bg-slate-50 rounded text-xs font-mono">Repuestos: $\${Number(montos.total_repuestos||0).toFixed(2)} | MO: $\${Number(montos.total_mano_obra||0).toFixed(2)} | Total: $\${Number(montos.total_general||0).toFixed(2)}</div>` : ''}
+${montos ? `<div class="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-slate-100 p-3 text-xs"><div><span class="block text-slate-500">Repuestos</span><strong class="text-slate-800">$${Number(montos.total_repuestos || 0).toFixed(2)}</strong></div><div><span class="block text-slate-500">Mano de obra</span><strong class="text-slate-800">$${Number(montos.total_mano_obra || 0).toFixed(2)}</strong></div><div><span class="block text-slate-500">Total</span><strong class="text-purple-700">$${Number(montos.total_general || 0).toFixed(2)}</strong></div></div>` : ''}
                                 </div>
                                 <div class="flex items-center gap-2">
                                     <span class="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-600">${log.estado_anterior}</span>
@@ -1508,10 +1797,26 @@ ${montos ? `<div class="mt-2 p-2 bg-slate-50 rounded text-xs font-mono">Repuesto
 
 function cerrarSidepanelAprobaciones() {
     const panel = document.getElementById('sidepanelAprobaciones');
-    panel.classList.add('hidden');
-    panel.classList.remove('flex');
+    const backdrop = document.getElementById('sidepanelAprobacionesBackdrop');
+    const drawer = document.getElementById('sidepanelAprobacionesDrawer');
+
+    backdrop.classList.add('opacity-0');
+    drawer.classList.add('translate-x-full');
     document.body.style.overflow = '';
+
+    clearTimeout(panel._closeTimer);
+    panel._closeTimer = setTimeout(() => {
+        panel.classList.add('hidden');
+        panel.setAttribute('aria-hidden', 'true');
+    }, 300);
 }
+
+document.addEventListener('keydown', event => {
+    const panel = document.getElementById('sidepanelAprobaciones');
+    if (event.key === 'Escape' && panel && !panel.classList.contains('hidden')) {
+        cerrarSidepanelAprobaciones();
+    }
+});
 
 // Acciones para Cotizaciones Adicionales
 async function aprobarCotizacionAdicional(cotizacionId) {
@@ -1600,10 +1905,10 @@ async function eliminarCotizacionAdicional(cotizacionId) {
                     const el = document.querySelector(`[data-ca-id="${cotizacionId}"]`);
                     if (el) el.remove();
                     // Actualizar contador
-                    const countEl = document.querySelector('h3.flex.items-center.gap-2');
-                    if (countEl) {
-                        const currentCount = parseInt(countEl.textContent.match(/\((\d+)\)/)?.[1] || '0');
-                        countEl.innerHTML = countEl.innerHTML.replace(/\(\d+\)/, `(${currentCount - 1})`);
+                    const countEl = document.getElementById('cotizacionesCount');
+                    if (countEl) countEl.textContent = Math.max(0, document.querySelectorAll('[data-ca-id]').length);
+                    if (document.querySelectorAll('[data-ca-id]').length === 0) {
+                        document.getElementById('cotizacionesVacioPlaceholder').classList.remove('hidden');
                     }
                 } else {
                     AppUtils.showToast(res.mensaje || 'Error al eliminar', 'error');
@@ -1636,10 +1941,37 @@ function actualizarCotizacionEnLista(cotizacionId, nuevoEstado) {
     el.querySelector('span.px-3').className = `px-3 py-1 rounded-full text-xs font-bold uppercase ${badgeColors[nuevoEstado] || ''}`;
     el.querySelector('span.px-3').textContent = nuevoEstado;
     
-    // Remover botones de acción si ya no aplica
+    // Actualizar botones de acción según el nuevo estado
     const accionesDiv = el.querySelector('.px-4.py-3.border-t');
-    if (accionesDiv && (nuevoEstado === 'APROBADA' || nuevoEstado === 'RECHAZADA')) {
-        accionesDiv.remove();
+    if (accionesDiv) {
+        // Remover botones previos
+        accionesDiv.innerHTML = '';
+        
+        // Agregar botones según el estado
+        const botones = {
+            'BORRADOR': `
+                <button onclick="enviarCotizacionAdicional(${cotizacionId})" class="flex-1 bg-blue-600 text-white py-2 rounded-lg font-bold hover:bg-blue-700 transition flex items-center justify-center gap-2">
+                    <i data-lucide="send" class="w-4 h-4"></i> Enviar al Cliente
+                </button>
+                <button onclick="eliminarCotizacionAdicional(${cotizacionId})" class="px-4 bg-rose-600 text-white py-2 rounded-lg font-bold hover:bg-rose-700 transition flex items-center justify-center gap-2">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i> Eliminar
+                </button>
+            `,
+            'ENVIADA': `
+                <button onclick="aprobarCotizacionAdicional(${cotizacionId})" class="flex-1 bg-emerald-600 text-white py-2 rounded-lg font-bold hover:bg-emerald-700 transition flex items-center justify-center gap-2">
+                    <i data-lucide="check-circle" class="w-4 h-4"></i> Aprobar y Anexar
+                </button>
+                <button onclick="rechazarCotizacionAdicional(${cotizacionId})" class="px-4 bg-red-600 text-white py-2 rounded-lg font-bold hover:bg-red-700 transition flex items-center justify-center gap-2">
+                    <i data-lucide="x-circle" class="w-4 h-4"></i> Rechazar
+                </button>
+            `,
+            'APROBADA': '',
+            'RECHAZADA': ''
+        };
+        
+        if (botones[nuevoEstado]) {
+            accionesDiv.innerHTML = botones[nuevoEstado];
+        }
     }
 }
 
@@ -1734,12 +2066,11 @@ function agregarCotizacionALista(ca) {
     container.prepend(div);
     if (window.lucide) lucide.createIcons();
     
-    // Actualizar contador
-    const countEl = document.querySelector('h3.flex.items-center.gap-2');
-    if (countEl) {
-        const currentCount = parseInt(countEl.textContent.match(/\((\d+)\)/)?.[1] || '0');
-        countEl.innerHTML = countEl.innerHTML.replace(/\(\d+\)/, `(${currentCount + 1})`);
-    }
+    // Actualizar contador y ocultar placeholder
+    const countEl = document.getElementById('cotizacionesCount');
+    if (countEl) countEl.textContent = document.querySelectorAll('[data-ca-id]').length;
+    const placeholder = document.getElementById('cotizacionesVacioPlaceholder');
+    if (placeholder) placeholder.classList.add('hidden');
 }
 
 function imprimirOrden() {
@@ -1765,7 +2096,7 @@ function reenviarCotizacion() {
             });
             const res = await response.json();
             AppUtils.showToast(res.mensaje, res.success ? 'success' : 'error');
-            if (res.success) setTimeout(() => location.reload(), 1500);
+            if (res.success) actualizarEstadoAprobacionUI('ENVIADA');
         },
         'warning',
         'Sí, reenviar',

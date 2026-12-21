@@ -16,13 +16,11 @@ class ModelEmpresa {
      */
     public function obtenerConfiguracion() {
         $this->db->query("SELECT * FROM table_company_settings WHERE id = 1");
-            $config = $this->db->single();
-            // Si la configuración no tiene IVA, se establece el default 19
-            if (!$config || empty($config->iva)) {
-                $this->db->query("UPDATE table_company_settings SET iva = 19.00 WHERE id = 1");
-                $config = $this->db->single();
-            }
-            return $config;
+        $config = $this->db->single();
+        if ($config && $config->iva === null) {
+            $config->iva = 0.0;
+        }
+        return $config;
     }
 
     /**

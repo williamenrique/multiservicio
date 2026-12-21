@@ -402,7 +402,7 @@ class ModelOrden {
 
     /**
      * Guarda ítems de la orden con IVA calculado por IvaHelper.
-     * Regla: si el payload envía aplicar_iva lo respeta; si no, REPUESTO→sí, MANO_OBRA→no.
+     * El IVA está desactivado por defecto y solo se aplica cuando el ítem lo indica explícitamente.
      */
     public function guardarRepuestos($ordenId, $items, $reemplazar = true, $ivaActivoOrden = null) {
         if ($reemplazar) {
@@ -434,19 +434,13 @@ class ModelOrden {
             $notas = $item['notas'] ?? null;
             $ordenVisual = $item['orden_visual'] ?? ($index + 1);
 
-            // REGLA DE NEGOCIO:
-            //   Si la orden tiene IVA activo:
-            //     - REPUESTO → IVA sí (por defecto)
-            //     - MANO_OBRA → IVA no (por defecto)
-            //   Si la orden NO tiene IVA activo:
-            //     - Ningún ítem lleva IVA (salvo que explícitamente se marque, pero
-            //       en la práctica el toggle global manda).
-            //   Si el payload trae aplicar_iva explícito, se respeta ese valor.
+            // IVA desactivado por defecto. Solo se aplica si el ítem lo indica explícitamente.
             if (array_key_exists('aplicar_iva', $item)) {
                 $aplicarIva = (bool)$item['aplicar_iva'];
+            } elseif (array_key_exists('iva_activo', $item)) {
+                $aplicarIva = (bool)$item['iva_activo'];
             } else {
-                // Default por tipo, modulado por el toggle global
-                $aplicarIva = ($ivaActivoOrden === 1) && ($tipoItem === 'REPUESTO');
+                $aplicarIva = isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0;
             }
 
             $tasaItem = (isset($item['iva_porcentaje']) && $item['iva_porcentaje'] !== null && $item['iva_porcentaje'] !== '')
@@ -518,7 +512,7 @@ class ModelOrden {
     }
 
     /** FIX: selecciona cantidad y precio_unitario para que el recálculo no dé 0. */
-    public function actualizarIvaItem($itemId, $ivaPorcentaje) {
+    public function actualizarIvaItem($itemId, $ivaPorcentaje, $aplicarIva = null) {
         $this->db->query("SELECT orden_id, cantidad, precio_unitario, tipo_item FROM table_orden_repuestos WHERE id = :id");
         $this->db->bind(':id', $itemId);
         $item = $this->db->single();
@@ -527,7 +521,7 @@ class ModelOrden {
         $cantidad = max(1, (int)$item->cantidad);
         $precioUnitario = (float)$item->precio_unitario;
         $tipoItem = strtoupper($item->tipo_item ?? 'REPUESTO');
-        $aplicarIva = ((float)$ivaPorcentaje) > 0;
+        $aplicarIva = $aplicarIva === null ? ((float)$ivaPorcentaje > 0) : (bool)$aplicarIva;
 
         $calc = IvaHelper::calcItem($precioUnitario, $cantidad, $tipoItem, $aplicarIva, (float)$ivaPorcentaje);
 
@@ -694,7 +688,9 @@ class ModelOrden {
 
             $aplicarIva = array_key_exists('aplicar_iva', $item)
                 ? (bool)$item['aplicar_iva']
-                : ($tipoItem === 'REPUESTO');
+                : (array_key_exists('iva_activo', $item)
+                    ? (bool)$item['iva_activo']
+                    : (isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0));
             $tasaItem = (isset($item['iva_porcentaje']) && $item['iva_porcentaje'] !== null && $item['iva_porcentaje'] !== '')
                 ? (float)$item['iva_porcentaje']
                 : $tasaNegocio;
