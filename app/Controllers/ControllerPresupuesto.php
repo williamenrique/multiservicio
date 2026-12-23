@@ -129,6 +129,34 @@ class ControllerPresupuesto extends Controller {
             $input['items'] = array_values($items);
         }
         
+            // Procesar aplica_iva por ítem (IVA por ítem)
+            if (!empty($input['items']) && is_array($input['items'])) {
+                foreach ($input['items'] as &$item) {
+                    // Asegurar que aplica_iva sea 0 o 1
+                    $item['aplica_iva'] = isset($item['aplica_iva']) ? (int)$item['aplica_iva'] : 0;
+                    // Si no viene iva_porcentaje, usar 0
+                    $item['iva_porcentaje'] = isset($item['iva_porcentaje']) ? (float)$item['iva_porcentaje'] : 0;
+                    // Si no viene iva_monto, calcularlo si aplica_iva=1
+                    if ($item['aplica_iva'] === 1 && $item['iva_porcentaje'] > 0) {
+                        $precio = (float)($item['precio_unitario'] ?? 0);
+                        $cantidad = (int)($item['cantidad'] ?? 1);
+                        $subtotal = round($precio * $cantidad, 2);
+                        $item['iva_monto'] = round($subtotal * ($item['iva_porcentaje'] / 100), 2);
+                        $item['subtotal'] = $subtotal;
+                        $item['total'] = round($subtotal + $item['iva_monto'], 2);
+                    } else {
+                        $item['aplica_iva'] = 0;
+                        $item['iva_porcentaje'] = 0;
+                        $item['iva_monto'] = 0;
+                        $precio = (float)($item['precio_unitario'] ?? 0);
+                        $cantidad = (int)($item['cantidad'] ?? 1);
+                        $subtotal = round($precio * $cantidad, 2);
+                        $item['subtotal'] = $subtotal;
+                        $item['total'] = $subtotal;
+                    }
+                }
+            }
+        
         $input['iva_activo'] = isset($input['iva_activo']) ? (int)$input['iva_activo'] : 0;
         
         if (!$input['iva_activo']) {

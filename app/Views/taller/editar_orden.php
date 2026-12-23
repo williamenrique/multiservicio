@@ -1,12 +1,117 @@
 <?php
 // Vista: taller/editar_orden.php
 // Datos esperados: $orden, $staff, $user_role, $user_staff_id, $empresa
+$ivaEmpresa = 19;
+if (isset($empresa) && isset($empresa->iva) && $empresa->iva !== null) {
+    $ivaEmpresa = (float)str_replace(',', '.', $empresa->iva);
+}
 ?>
 <script>
 if (typeof URLROOT === 'undefined') {
     window.URLROOT = '<?php echo URLROOT; ?>';
 }
+window.IVA_RATE = <?php echo (float)$ivaEmpresa / 100; ?>;
 </script>
+<style>
+/* ============================================================
+   COMPONENTE TOGGLE SWITCH - IVA POR ÍTEM
+   Diseño: Switch moderno con Neon Green (ON) / Navy Blue (OFF)
+   Accesible: role="switch", aria-checked, keyboard nav
+   ============================================================ */
+.iva-toggle-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.7rem;
+    line-height: 1;
+}
+
+.iva-toggle-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+
+.iva-toggle {
+    position: relative;
+    width: 3rem;
+    height: 1.5rem;
+    border-radius: 0.75rem;
+    background-color: var(--navy-blue, #0f172a);
+    border: 2px solid var(--navy-blue, #0f172a);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    appearance: none;
+}
+
+.iva-toggle::after {
+    content: "";
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background-color: white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.iva-toggle[aria-checked="true"] {
+    background-color: var(--neon-green, #39FF14);
+    border-color: var(--neon-green, #39FF14);
+}
+
+.iva-toggle[aria-checked="true"]::after {
+    left: calc(100% - 1.375rem);
+    background-color: var(--navy-blue, #0f172a);
+}
+
+.iva-toggle:focus-visible {
+    outline: 2px solid var(--neon-green, #39FF14);
+    outline-offset: 2px;
+}
+
+.iva-toggle-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+
+.iva-toggle-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.025em;
+    color: var(--text-muted, #64748b);
+    transition: color 0.2s ease;
+    white-space: nowrap;
+    min-width: 2.5rem;
+    text-align: center;
+}
+
+.iva-toggle[aria-checked="true"] + .iva-toggle-label {
+    color: var(--neon-green, #39FF14);
+}
+
+.iva-toggle[aria-checked="false"] + .iva-toggle-label {
+    color: var(--navy-blue, #0f172a);
+}
+
+/* Dark mode */
+@media (prefers-color-scheme: dark) {
+    .iva-toggle[aria-checked="false"] { 
+        background-color: var(--bg-surface, #111827); 
+        border-color: var(--border-strong, #334155); 
+    }
+    .iva-toggle[aria-checked="false"] + .iva-toggle-label { 
+        color: var(--text-muted, #94a3b8); 
+    }
+}
+</style>
 
 <div class="space-y-6">
     <div class="bg-navy-blue p-6 rounded-xl border border-gray-800 shadow-lg flex flex-col md:flex-row justify-between items-center gap-4">
@@ -394,7 +499,7 @@ if (typeof URLROOT === 'undefined') {
 <script src="<?php echo URL_JS; ?>taller_editar_orden.js"></script>
 
 <script>
-const IVA_RATE_ORDEN = <?php echo json_encode($empresa->iva ?? 19); ?>;
+const IVA_RATE_ORDEN = <?php echo json_encode((float)str_replace(',', '.', $empresa->iva ?? 0) / 100); ?>;
 
 // Cargar items existentes en window.itemsOrden
 window.itemsOrden = [];
@@ -914,3 +1019,13 @@ document.getElementById('formEditarOrden').addEventListener('submit', async func
     }
 });
 </script>
+
+        <script src="<?php echo URL_JS; ?>iva-item.js"></script>
+        <script>
+            // Inicializar módulo IVA por ítem para edición de órdenes
+            document.addEventListener('DOMContentLoaded', function() {
+                if (typeof IVA_UI !== 'undefined' && typeof IVA_UI.init === 'function') {
+                    IVA_UI.init();
+                }
+            });
+        </script>

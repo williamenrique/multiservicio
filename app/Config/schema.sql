@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS `table_inventario` (
   `ultimo_costo` decimal(15,2) DEFAULT 0.00,
   `costo_promedio` decimal(15,2) DEFAULT 0.00,
   `precio` decimal(15,2) NOT NULL DEFAULT 0.00,
+  `iva` decimal(5,2) NOT NULL DEFAULT 19.00,
   `imagen` varchar(255) DEFAULT NULL,
   `dias_garantia` int(11) DEFAULT NULL,
   `estado` enum('ACTIVO','INACTIVO') DEFAULT 'ACTIVO',
@@ -386,7 +387,8 @@ CREATE TABLE IF NOT EXISTS `table_orden_repuestos` (
   `total` decimal(15,2) NOT NULL DEFAULT 0.00,
   `orden_visual` int(11) DEFAULT 0,
   `notas` text DEFAULT NULL,
-  `aplicar_iva` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Aplicar IVA, 0 = No aplicar IVA',
+  `aplicar_iva` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Aplicar IVA, 0 = No aplicar IVA (legacy)',
+  `aplica_iva` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1 = Aplicar IVA, 0 = No aplicar IVA (nuevo estándar)',
   `fecha_creacion` timestamp NOT NULL DEFAULT current_timestamp(),
   `fecha_actualizacion` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
@@ -394,6 +396,7 @@ CREATE TABLE IF NOT EXISTS `table_orden_repuestos` (
   KEY `producto_id` (`producto_id`),
   KEY `proveedor_id` (`proveedor_id`),
   KEY `tipo_item` (`tipo_item`),
+  KEY `idx_orden_repuestos_aplica_iva` (`aplica_iva`),
   CONSTRAINT `table_orden_repuestos_ibfk_1` FOREIGN KEY (`orden_id`) REFERENCES `table_ordenes_servicio` (`id`) ON DELETE CASCADE,
   CONSTRAINT `table_orden_repuestos_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`) ON DELETE SET NULL,
   CONSTRAINT `table_orden_repuestos_ibfk_3` FOREIGN KEY (`proveedor_id`) REFERENCES `table_proveedores` (`id`) ON DELETE SET NULL
@@ -561,6 +564,7 @@ CREATE TABLE IF NOT EXISTS `table_presupuestos_detalle` (
   `producto_id` int(11) DEFAULT NULL,
   `tipo_item` enum('PRODUCTO','SERVICIO') NOT NULL DEFAULT 'PRODUCTO',
   `condicion_item` enum('NUEVO','USADO','SERVICIO') DEFAULT NULL,
+  `aplica_iva` tinyint(1) NOT NULL DEFAULT 0,
   `descripcion` varchar(255) NOT NULL,
   `cantidad` int(11) NOT NULL DEFAULT 1,
   `precio_unitario` decimal(15,2) NOT NULL DEFAULT 0.00,
@@ -575,6 +579,7 @@ CREATE TABLE IF NOT EXISTS `table_presupuestos_detalle` (
   PRIMARY KEY (`id`),
   KEY `presupuesto_id` (`presupuesto_id`),
   KEY `producto_id` (`producto_id`),
+  KEY `idx_presupuestos_detalle_aplica_iva` (`aplica_iva`),
   CONSTRAINT `table_presupuestos_detalle_ibfk_1` FOREIGN KEY (`presupuesto_id`) REFERENCES `table_presupuestos` (`id`) ON DELETE CASCADE,
   CONSTRAINT `table_presupuestos_detalle_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -662,8 +667,11 @@ CREATE TABLE IF NOT EXISTS `table_facturas_detalle` (
   `precio_unitario` decimal(15,2) NOT NULL,
   `costo_unitario` decimal(15,2) NOT NULL DEFAULT 0.00,
   `condicion_item` enum('NUEVO','USADO','SERVICIO') DEFAULT NULL,
-  `iva_porcentaje` decimal(5,2) DEFAULT 0.00,
-  `iva_monto` decimal(15,2) DEFAULT 0.00,
+  `aplica_iva` tinyint(1) NOT NULL DEFAULT 0,
+  `iva_porcentaje` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `iva_monto` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `subtotal_linea` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `total_linea` decimal(12,2) NOT NULL DEFAULT 0.00,
   `en_oferta` tinyint(1) DEFAULT 0,
   `oferta_porcentaje` decimal(5,2) DEFAULT 0.00,
   `precio_original` decimal(15,2) DEFAULT 0.00,
@@ -673,6 +681,7 @@ CREATE TABLE IF NOT EXISTS `table_facturas_detalle` (
   KEY `producto_id` (`producto_id`),
   KEY `proveedor_id` (`proveedor_id`),
   KEY `mecanico_id` (`mecanico_id`),
+  KEY `idx_facturas_detalle_aplica_iva` (`aplica_iva`),
   CONSTRAINT `table_facturas_detalle_ibfk_1` FOREIGN KEY (`factura_id`) REFERENCES `table_facturas` (`id`) ON DELETE CASCADE,
   CONSTRAINT `table_facturas_detalle_ibfk_2` FOREIGN KEY (`producto_id`) REFERENCES `table_inventario` (`id`),
   CONSTRAINT `table_facturas_detalle_ibfk_3` FOREIGN KEY (`mecanico_id`) REFERENCES `table_staff` (`id`)
@@ -1010,16 +1019,13 @@ ALTER TABLE `table_ordenes_servicio` ADD COLUMN IF NOT EXISTS `factura_id` int(1
 ALTER TABLE `table_ordenes_servicio` ADD COLUMN IF NOT EXISTS `fecha_facturacion` datetime DEFAULT NULL;
 ALTER TABLE `table_ordenes_servicio` ADD KEY IF NOT EXISTS `idx_orden_factura` (`factura_id`);
 
--- Asegurar columnas nuevas en detalle de orden
-ALTER TABLE `table_orden_repuestos` ADD COLUMN IF NOT EXISTS `aplicar_iva` tinyint(1) NOT NULL DEFAULT 0 AFTER `notas`;
-ALTER TABLE `table_orden_repuestos` ADD COLUMN IF NOT EXISTS `iva_porcentaje` decimal(5,2) NOT NULL DEFAULT 0.00;
-ALTER TABLE `table_orden_repuestos` ADD COLUMN IF NOT EXISTS `iva_monto` decimal(15,2) NOT NULL DEFAULT 0.00;
+-- Asegurar columnas nuevas en detalle de orden (aplica_iva es nueva, las demás ya están en CREATE TABLE)
+ALTER TABLE `table_orden_repuestos` ADD COLUMN IF NOT EXISTS `aplica_iva` tinyint(1) NOT NULL DEFAULT 0 AFTER `aplicar_iva`;
 
 -- Asegurar columnas nuevas en facturas
 ALTER TABLE `table_facturas` ADD COLUMN IF NOT EXISTS `iva_activo` tinyint(1) DEFAULT 0;
 ALTER TABLE `table_facturas` ADD COLUMN IF NOT EXISTS `tasa_iva` decimal(5,2) DEFAULT 19.00;
-ALTER TABLE `table_facturas_detalle` ADD COLUMN IF NOT EXISTS `iva_porcentaje` decimal(5,2) DEFAULT 0.00;
-ALTER TABLE `table_facturas_detalle` ADD COLUMN IF NOT EXISTS `iva_monto` decimal(15,2) DEFAULT 0.00;
+-- table_facturas_detalle: columnas iva_porcentaje, iva_monto, aplica_iva, subtotal_linea, total_linea ya están en CREATE TABLE
 
 -- ============================================================================
 -- 15. SANEAMIENTO Y RECÁLCULO (para BDs existentes)

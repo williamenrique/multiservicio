@@ -1,4 +1,101 @@
 <div id="ventaMostradorApp" class="max-w-7xl mx-auto">
+        <script>
+            // IVA rate from company settings (passed by controller)
+            window.IVA_RATE = <?php echo (float)str_replace(',', '.', ($iva_defecto ?? 0)) / 100; ?>;
+        </script>
+        <style>
+        /* ============================================================
+           COMPONENTE TOGGLE SWITCH - IVA POR ÍTEM
+           Diseño: Switch moderno con Neon Green (ON) / Navy Blue (OFF)
+           Accesible: role="switch", aria-checked, keyboard nav
+           ============================================================ */
+        .iva-toggle-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.7rem;
+            line-height: 1;
+        }
+
+        .iva-toggle {
+            position: relative;
+            width: 3rem;
+            height: 1.5rem;
+            border-radius: 0.75rem;
+            background-color: var(--navy-blue, #0f172a);
+            border: 2px solid var(--navy-blue, #0f172a);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+            appearance: none;
+        }
+
+        .iva-toggle::after {
+            content: "";
+            position: absolute;
+            top: 0.125rem;
+            left: 0.125rem;
+            width: 1.25rem;
+            height: 1.25rem;
+            border-radius: 50%;
+            background-color: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .iva-toggle[aria-checked="true"] {
+            background-color: var(--neon-green, #39FF14);
+            border-color: var(--neon-green, #39FF14);
+        }
+
+        .iva-toggle[aria-checked="true"]::after {
+            left: calc(100% - 1.375rem);
+            background-color: var(--navy-blue, #0f172a);
+        }
+
+        .iva-toggle:focus-visible {
+            outline: 2px solid var(--neon-green, #39FF14);
+            outline-offset: 2px;
+        }
+
+        .iva-toggle-wrapper {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+        }
+
+        .iva-toggle-label {
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.025em;
+            color: var(--text-muted, #64748b);
+            transition: color 0.2s ease;
+            white-space: nowrap;
+            min-width: 2.5rem;
+            text-align: center;
+        }
+
+        .iva-toggle[aria-checked="true"] + .iva-toggle-label {
+            color: var(--neon-green, #39FF14);
+        }
+
+        .iva-toggle[aria-checked="false"] + .iva-toggle-label {
+            color: var(--navy-blue, #0f172a);
+        }
+
+        /* Dark mode */
+        @media (prefers-color-scheme: dark) {
+            .iva-toggle[aria-checked="false"] { 
+                background-color: var(--bg-surface, #111827); 
+                border-color: var(--border-strong, #334155); 
+            }
+            .iva-toggle[aria-checked="false"] + .iva-toggle-label { 
+                color: var(--text-muted, #94a3b8); 
+            }
+        }
+    </style>
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Panel de Venta -->
         <div class="lg:col-span-2 space-y-6">
@@ -35,6 +132,7 @@
                                     <th class="px-4 py-3 font-semibold text-center" width="100">Cant.</th>
                                     <th class="px-4 py-3 font-semibold text-right" width="120">Precio</th>
                                     <th class="px-4 py-3 font-semibold text-right" width="120">Subtotal</th>
+                                    <th class="px-4 py-3 font-semibold text-center" width="140">IVA</th>
                                     <th class="px-4 py-3" width="50"></th>
                                 </tr>
                             </thead>
@@ -154,29 +252,21 @@
 
                 <div class="space-y-3 py-6 border-y border-slate-100">
                     <div class="flex justify-between text-sm">
-                        <span class="text-slate-400">Subtotal:</span>
+                        <span class="text-slate-400">Subtotal Bruto:</span>
                         <span id="txtSubtotal" class="font-bold text-slate-700">$ 0.00</span>
                     </div>
                     <div class="flex justify-between text-sm">
-                        <span class="text-slate-400">Impuestos (IVA):</span>
+                        <span class="text-slate-400">Base Imponible:</span>
+                        <span id="txtBaseImponible" class="font-bold text-slate-700">$ 0.00</span>
+                    </div>
+                    <div class="flex justify-between text-sm">
+                        <span class="text-slate-400">IVA Total (<span id="txtIvaPercent">0</span>%):</span>
                         <span id="txtIva" class="font-bold text-slate-700">$ 0.00</span>
                     </div>
-                    <div class="flex justify-between items-center pt-4">
-                        <span class="text-lg font-bold text-slate-800">TOTAL</span>
+                    <div class="flex justify-between items-center pt-4 border-t border-slate-100">
+                        <span class="text-lg font-bold text-slate-800">Total a Pagar</span>
                         <span id="txtTotal" class="text-2xl font-black text-blue-600">$ 0.00</span>
                     </div>
-                </div>
-
-                <!-- Interruptor para Activar/Desactivar IVA -->
-                <div class="flex items-center justify-between mt-4 mb-2 pb-3 border-b border-slate-100">
-                    <div class="flex flex-col">
-                        <span class="text-[10px] font-black text-blue-600 uppercase tracking-widest">Impuesto al Valor Agregado</span>
-                        <span class="text-[9px] text-slate-400 uppercase font-bold">Aplicar tarifa del <?php echo $data['iva_defecto'] ?? 0; ?>%</span>
-                    </div>
-                    <label class="relative inline-flex items-center cursor-pointer">
-                        <input type="checkbox" id="pos-iva-toggle" class="sr-only peer">
-                        <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                    </label>
                 </div>
 
                 <!-- MÃ©todos de Pago -->
@@ -232,11 +322,99 @@
     </div>
 </div>
 
-<style>
-    .payment-method.active { border-color: #2563eb; background-color: #eff6ff; color: #1e40af; }
-    .payment-method:not(.active) { border-color: #f1f5f9; }
-    .payment-method:not(.active):hover { border-color: #e2e8f0; }
-</style>
+    <style>
+        /* ============================================================
+           COMPONENTE TOGGLE SWITCH - IVA POR ÍTEM
+           Diseño: Switch moderno con Neon Green (ON) / Navy Blue (OFF)
+           Accesible: role="switch", aria-checked, keyboard nav
+           ============================================================ */
+        .iva-toggle-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.7rem;
+            line-height: 1;
+        }
+
+        .iva-toggle {
+            position: relative;
+            width: 3rem;
+            height: 1.5rem;
+            border-radius: 0.75rem;
+            background-color: var(--navy-blue, #0f172a);
+            border: 2px solid var(--navy-blue, #0f172a);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+            appearance: none;
+        }
+
+        .iva-toggle::after {
+            content: "";
+            position: absolute;
+            top: 0.125rem;
+            left: 0.125rem;
+            width: 1.25rem;
+            height: 1.25rem;
+            border-radius: 50%;
+            background-color: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .iva-toggle[aria-checked="true"] {
+            background-color: var(--neon-green, #39FF14);
+            border-color: var(--neon-green, #39FF14);
+        }
+
+        .iva-toggle[aria-checked="true"]::after {
+            left: calc(100% - 1.375rem);
+            background-color: var(--navy-blue, #0f172a);
+        }
+
+        .iva-toggle:focus-visible {
+            outline: 2px solid var(--neon-green, #39FF14);
+            outline-offset: 2px;
+        }
+
+        .iva-toggle-wrapper {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+        }
+
+        .iva-toggle-label {
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.025em;
+            color: var(--text-muted, #64748b);
+            transition: color 0.2s ease;
+            white-space: nowrap;
+            min-width: 2.5rem;
+            text-align: center;
+        }
+
+        .iva-toggle[aria-checked="true"] + .iva-toggle-label {
+            color: var(--neon-green, #39FF14);
+        }
+
+        .iva-toggle[aria-checked="false"] + .iva-toggle-label {
+            color: var(--navy-blue, #0f172a);
+        }
+
+        /* Dark mode */
+        @media (prefers-color-scheme: dark) {
+            .iva-toggle[aria-checked="false"] { 
+                background-color: var(--bg-surface, #111827); 
+                border-color: var(--border-strong, #334155); 
+            }
+            .iva-toggle[aria-checked="false"] + .iva-toggle-label { 
+                color: var(--text-muted, #94a3b8); 
+            }
+        }
+    </style>
 
 <script>
 /**
@@ -843,7 +1021,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     cantidad: parseInt(item.cantidad),
                     tipo: item.tipo || 'PRODUCTO',
                     condicion_item: (item.condicion_item || 'NUEVO').toUpperCase(),
-                    categoria: item.tipo === 'SERVICIO' ? 'SERVICIO' : 'PRESUPUESTO'
+                                categoria: item.tipo === 'SERVICIO' ? 'SERVICIO' : 'PRESUPUESTO',
+                                iva_porcentaje: parseFloat(item.iva_porcentaje || item.iva || (IVA_RATE * 100)),
+                                aplica_iva: parseInt(item.aplica_iva || 0)
                 });
             });
 
@@ -941,7 +1121,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 proveedor_nombre: item.proveedor_nombre || '',
                 cantidad: 1,
                 tipo: 'PRODUCTO',
-                categoria: item.categoria || ''
+                        categoria: item.categoria || '',
+                        iva_porcentaje: parseFloat(item.iva || (IVA_RATE * 100)),
+                        aplica_iva: 0
             });
         }
         inputBusqueda.value = '';
@@ -959,10 +1141,22 @@ document.addEventListener('DOMContentLoaded', function() {
         const placeholder = document.getElementById('vacioPlaceholder');
         lista.innerHTML = '';
         
-        let subtotal = 0;
+        // Preparar items para IVA_ITEM.calcResumen
+        const itemsParaCalculo = carrito.map(item => ({
+            precio: item.precio,
+            cantidad: item.cantidad,
+            iva_porcentaje: item.iva_porcentaje || 0,
+            aplica_iva: item.aplica_iva || 0
+        }));
+
+        // Calcular resumen usando IVA_ITEM
+        let resumen = { subtotal_bruto: 0, base_imponible: 0, iva_total: 0, total_pagar: 0 };
+        if (typeof IVA_ITEM !== 'undefined' && typeof IVA_ITEM.calcResumen === 'function') {
+            resumen = IVA_ITEM.calcResumen(itemsParaCalculo);
+        }
+
         carrito.forEach((item, index) => {
             const st = item.precio * item.cantidad;
-            subtotal += st;
 
             // FIX OFERTA-V1: badge de oferta y precio doble si aplica
             const tieneOferta = item.en_oferta === true && item.precio_base && item.precio_base > item.precio;
@@ -984,6 +1178,11 @@ document.addEventListener('DOMContentLoaded', function() {
                    </div>`
                 : `$ ${item.precio.toFixed(2)}`;
 
+            // IVA Radio custom por Ã­tem
+            const ivaRadioHtml = (typeof IVA_UI !== 'undefined' && typeof IVA_UI.renderRadio === 'function')
+                ? IVA_UI.renderRadio({...item, iva_porcentaje: item.iva_porcentaje || 0, aplica_iva: item.aplica_iva || 0})
+                : '';
+
             lista.innerHTML += `
                 <tr class="hover:bg-slate-50/50 transition-colors">
                     <td class="px-4 py-5">
@@ -1002,6 +1201,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     </td>
                     <td class="px-4 py-5 text-right font-medium text-slate-500">${precioDetalle}</td>
                     <td class="px-4 py-5 text-right font-black text-slate-800">$ ${st.toFixed(2)}</td>
+                    <td class="px-4 py-5 text-center iva-cell" style="width: 140px;">${ivaRadioHtml}</td>
                     <td class="px-4 py-5 text-center">
                         <button class="p-2 text-slate-300 hover:text-red-500 transition-colors" onclick="eliminarItem(${index})">
                             <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -1012,19 +1212,17 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         if (window.lucide) lucide.createIcons();
+                if (typeof IVA_UI !== 'undefined' && typeof IVA_UI.init === 'function') IVA_UI.init();
 
         placeholder.style.display = carrito.length > 0 ? 'none' : 'flex';
         document.getElementById('btnProcesar').disabled = carrito.length === 0;
-        
-        const ivaToggle = document.getElementById('pos-iva-toggle');
-        const ivaActivo = ivaToggle ? ivaToggle.checked : false;
-        const ivaPercent = ivaActivo ? (parseFloat('<?php echo $data['iva_defecto'] ?? 0; ?>') || 0) : 0;
-        const ivaMonto = subtotal * (ivaPercent / 100);
-        const totalConIva = subtotal + ivaMonto;
 
-        document.getElementById('txtSubtotal').innerText = `$ ${subtotal.toFixed(2)}`;
-        document.getElementById('txtIva').innerText = `$ ${ivaMonto.toFixed(2)}`;
-        document.getElementById('txtTotal').innerText = `$ ${totalConIva.toFixed(2)}`;
+        // Actualizar resumen fiscal con 4 valores
+        document.getElementById('txtSubtotal').innerText = `$ ${resumen.subtotal_bruto.toFixed(2)}`;
+        document.getElementById('txtBaseImponible').innerText = `$ ${resumen.base_imponible.toFixed(2)}`;
+        document.getElementById('txtIva').innerText = `$ ${resumen.iva_total.toFixed(2)}`;
+        document.getElementById('txtIvaPercent').innerText = resumen.base_imponible > 0 ? (IVA_RATE * 100).toFixed(0) : '0';
+        document.getElementById('txtTotal').innerText = `$ ${resumen.total_pagar.toFixed(2)}`;
         
                 // No auto-llenar los campos de pago - deben empezar en 0
         actualizarSaldo();
@@ -1081,12 +1279,7 @@ document.addEventListener('DOMContentLoaded', function() {
         actualizarSaldo();
     });
 
-    const ivaToggleVenta = document.getElementById('pos-iva-toggle');
-    if (ivaToggleVenta) {
-        ivaToggleVenta.addEventListener('change', () => {
-            renderizar();
-        });
-    }
+    
 
     window.actualizarCant = (index, val) => {
         if(val < 1) return;
@@ -1097,6 +1290,17 @@ document.addEventListener('DOMContentLoaded', function() {
     window.eliminarItem = (index) => {
         carrito.splice(index, 1);
         renderizar();
+    };
+
+    // Callback para cuando cambia el IVA de un Ã­tem (toggle switch)
+    window.onIvaItemChange = (itemId, itemName, aplicaIvaValue) => {
+        const item = carrito.find(i => 
+            String(i.id) === String(itemId) || i.nombre === itemName
+        );
+        if (item) {
+            item.aplica_iva = aplicaIvaValue;
+            renderizar();
+        }
     };
 
     window.limpiarVenta = () => {
@@ -1139,14 +1343,16 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
         const payload = {
-            items: carrito,
+            items: carrito.map(item => ({
+                ...item,
+                iva_porcentaje: item.iva_porcentaje || 0,
+                aplica_iva: item.aplica_iva || 0
+            })),
             cliente_id: document.getElementById('clienteId').value,
-                pago_efectivo: pagoEfectivo,
-                pago_transferencia: pagoTransferencia,
+            pago_efectivo: pagoEfectivo,
+            pago_transferencia: pagoTransferencia,
             mecanico_id: null,
             placa: '',
-            iva_activo: document.getElementById('pos-iva-toggle') ? document.getElementById('pos-iva-toggle').checked : false,
-            tasa_iva: parseFloat('<?php echo $data['iva_defecto'] ?? 0; ?>') || 0,
             presupuesto_activo_id: presupuestoSeleccionadoIdVenta || null
         };
 
@@ -1197,4 +1403,13 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     };
 });
+</script>
+<script src="<?php echo URL_JS; ?>iva-item.js"></script>
+<script>
+    /* Inicializar mÃ³dulo IVA por Ã­tem para venta de repuestos */
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof IVA_UI !== 'undefined' && typeof IVA_UI.init === 'function') {
+            IVA_UI.init();
+        }
+    });
 </script>

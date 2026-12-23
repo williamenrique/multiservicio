@@ -1,6 +1,102 @@
 <!-- multiservicio 3.0 -->
 <section id="sec-facturacion" class="content-section">
-    <!-- Barra de Facturas en Espera (Cola) -->
+    <script>
+        // IVA rate from company settings (passed by controller)
+        window.IVA_RATE = <?php echo (float)str_replace(',', '.', ($iva_defecto ?? 0)) / 100; ?>;
+    </script>
+    <style>
+        /* ============================================================
+               COMPONENTE TOGGLE SWITCH - IVA POR ÍTEM
+               Diseño: Switch moderno con Neon Green (ON) / Navy Blue (OFF)
+               Accesible: role="switch", aria-checked, keyboard nav
+           ============================================================ */
+            .iva-toggle-group {
+            display: inline-flex;
+            align-items: center;
+                gap: 0.5rem;
+            font-size: 0.7rem;
+            line-height: 1;
+        }
+
+            .iva-toggle {
+            position: relative;
+                width: 3rem;
+                height: 1.5rem;
+                border-radius: 0.75rem;
+                background-color: var(--navy-blue, #0f172a);
+                border: 2px solid var(--navy-blue, #0f172a);
+            cursor: pointer;
+                transition: all 0.2s ease;
+            flex-shrink: 0;
+                appearance: none;
+        }
+
+            .iva-toggle::after {
+            content: '';
+            position: absolute;
+                top: 0.125rem;
+                left: 0.125rem;
+                width: 1.25rem;
+                height: 1.25rem;
+            border-radius: 50%;
+                background-color: white;
+                box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+                transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+            .iva-toggle[aria-checked="true"] {
+                background-color: var(--neon-green, #39FF14);
+                border-color: var(--neon-green, #39FF14);
+        }
+
+            .iva-toggle[aria-checked="true"]::after {
+                left: calc(100% - 1.375rem);
+                background-color: var(--navy-blue, #0f172a);
+        }
+
+            .iva-toggle:focus-visible {
+            outline: 2px solid var(--neon-green, #39FF14);
+            outline-offset: 2px;
+        }
+
+            .iva-toggle-wrapper {
+                            display: inline-flex;
+                            align-items: center;
+                            gap: 0.5rem;
+                            cursor: pointer;
+                        }
+
+                        .iva-toggle-label {
+                font-size: 0.65rem;
+                            font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: 0.025em;
+                color: var(--text-muted, #64748b);
+                transition: color 0.2s ease;
+                            white-space: nowrap;
+                min-width: 2.5rem;
+                text-align: center;
+                        }
+
+            .iva-toggle[aria-checked="true"] + .iva-toggle-label {
+                color: var(--neon-green, #39FF14);
+                        }
+
+            .iva-toggle[aria-checked="false"] + .iva-toggle-label {
+                color: var(--navy-blue, #0f172a);
+                        }
+
+        /* Dark mode */
+        @media (prefers-color-scheme: dark) {
+                .iva-toggle[aria-checked="false"] { 
+                    background-color: var(--bg-surface, #111827); 
+                    border-color: var(--border-strong, #334155); 
+                }
+                .iva-toggle[aria-checked="false"] + .iva-toggle-label { 
+                    color: var(--text-muted, #94a3b8); 
+                }
+        }
+    </style>
     <div class="mb-6 overflow-x-auto pb-2">
         <div class="flex gap-3" id="pos-queue-container">
             <!-- Botón para nueva factura siempre visible -->
@@ -185,20 +281,28 @@
 
                 <!-- Pie: Totales y Botón de Cierre -->
                 <div class="p-6 bg-navy-blue text-white rounded-b-xl">
-                    <!-- Interruptor para Activar/Desactivar IVA -->
-                    <div class="flex items-center justify-between mb-6 pb-4 border-b border-gray-700/50">
-                        <div class="flex flex-col">
-                            <span class="text-[10px] font-black text-neon-green uppercase tracking-widest">Impuesto al Valor Agregado</span>
-                                                    <span class="text-[9px] text-gray-400 uppercase font-bold">Aplicar tarifa del <?php echo isset($data['orden']) ? (float)($data['orden']->tasa_iva ?? $data['iva_defecto']) : $data['iva_defecto']; ?>%</span>
+                                    <!-- Resumen Fiscal (4 valores) -->
+                                    <div class="space-y-3 mb-6 pb-4 border-b border-gray-700/50">
+                                        <div class="flex justify-between items-center text-slate-200">
+                                            <span class="text-xs uppercase font-black tracking-widest">Subtotal Bruto</span>
+                                            <p id="pos-subtotal" class="text-2xl font-black text-white">$0.00</p>
+                                        </div>
+                                        <div class="flex justify-between items-center text-slate-200">
+                                            <span class="text-xs uppercase font-black tracking-widest">Base Imponible</span>
+                                            <p id="pos-base-imponible" class="text-2xl font-black text-white">$0.00</p>
+                                        </div>
+                                        <div class="flex justify-between items-center text-slate-200">
+                                            <span class="text-xs uppercase font-black tracking-widest">IVA Total (<span id="pos-iva-percent-display">0</span>%)</span>
+                                            <p id="pos-iva" class="text-2xl font-black text-white">$0.00</p>
+                                        </div>
+                                        <div class="flex justify-between items-center text-rose-400 border-t border-rose-500/20 pt-4">
+                                            <span class="text-xs uppercase font-black tracking-widest">Saldo Pendiente (Crédito)</span>
+                                            <p id="pos-saldo-pendiente" class="text-3xl font-black">$0.00</p>
+                                        </div>
+                                        <div class="flex justify-between items-end pt-4 border-t border-gray-700">
+                                            <span class="text-[10px] uppercase font-bold tracking-widest text-neon-green">Total a Pagar</span>
+                                            <p id="pos-total" class="text-5xl font-black text-neon-green">$0.00</p>
                         </div>
-                        <label class="relative inline-flex items-center cursor-pointer">
-                                            <input type="checkbox" id="pos-iva-toggle" class="sr-only peer"
-                                                   <?php echo isset($data['orden']) && ($data['orden']->iva_activo ?? 0) ? 'checked' : ''; ?>
-                                                   data-orden-iva-activo="<?php echo isset($data['orden']) ? (int)($data['orden']->iva_activo ?? 0) : 0; ?>"
-                                                   data-orden-tasa-iva="<?php echo isset($data['orden']) ? (float)($data['orden']->tasa_iva ?? 19) : $data['iva_defecto']; ?>">
-                            <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-neon-green"></div>
-                        </label>
-                    </div>
 
                     <!-- Desglose de Pago -->
                     <div class="grid grid-cols-2 gap-4 mb-6 pt-4 border-t border-gray-700/50">
@@ -227,32 +331,29 @@
                     <div class="space-y-3">
                         <div class="flex justify-between items-center text-slate-200">
                             <span class="text-xs uppercase font-black tracking-widest">Subtotal</span>
-                            <p id="pos-subtotal" class="text-2xl font-black text-white">$0.00</p>
+                                                    <p id="pos-subtotal-pago" class="text-2xl font-black text-white">$0.00</p>
                         </div>
                         <div class="flex justify-between items-center text-slate-200">
-                            <span class="text-xs uppercase font-black tracking-widest">IVA (<span id="pos-iva-percent-display">0</span>%)</span>
-                            <p id="pos-iva" class="text-2xl font-black text-white">$0.00</p>
+                                                    <span class="text-xs uppercase font-black tracking-widest">IVA (<span id="pos-iva-percent-display-pago">0</span>%)</span>
+                                                    <p id="pos-iva-pago" class="text-2xl font-black text-white">$0.00</p>
                         </div>
                         <div class="flex justify-between items-center text-rose-400 border-t border-rose-500/20 pt-4" id="pos-container-deuda">
                             <span class="text-xs uppercase font-black tracking-widest">Saldo Pendiente (Crédito)</span>
-                            <p id="pos-saldo-pendiente" class="text-3xl font-black">$0.00</p>
+                                                    <p id="pos-saldo-pendiente-pago" class="text-3xl font-black">$0.00</p>
                         </div>
                         
                         <div class="flex justify-between items-end pt-4 border-t border-gray-700">
                             <span class="text-[10px] uppercase font-bold tracking-widest text-neon-green">Total Facturado</span>
-                            <p id="pos-total" class="text-5xl font-black text-neon-green">$0.00</p>
+                                                    <p id="pos-total-pago" class="text-5xl font-black text-neon-green">$0.00</p>
                         </div>
                     </div>
                     <button id="btn-process-sale" class="w-full mt-6 bg-neon-green text-navy-blue font-black py-4 rounded-xl hover:brightness-110 transition flex items-center justify-center gap-3 uppercase text-lg shadow-lg">
                         <i data-lucide="check-circle" class="w-6 h-6"></i> Cerrar y Procesar
                     </button>
-                </div>
             </div>
         </div>
     </div>
 </section>
-
-<script src="<?php echo URL_JS; ?>facturacion.js"></script>
 
 <script>
     // Sincronizar nombre en la UI cuando cambia el mecánico (Solo para Administradores)
@@ -357,7 +458,10 @@
                                 costo_promedio: parseFloat(r.costo_unitario) || 0,
                                 cantidad: cantidad,
                                 tipo: tipo,
-                                temp_id: 'os_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9)
+                                                    temp_id: 'os_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9),
+                                                    iva_porcentaje: parseFloat(r.iva_porcentaje || 0),
+                                                    iva_monto: parseFloat(r.iva_monto || 0),
+                                                    aplica_iva: parseInt(r.aplica_iva || 0)
                             });
                         }
                     });
@@ -394,3 +498,6 @@
         return openInvoices.find(i => i.id === activeInvoiceId) || null;
     }
 </script>
+
+<script src="<?php echo URL_JS; ?>iva-item.js"></script>
+<script src="<?php echo URL_JS; ?>facturacion.js"></script>

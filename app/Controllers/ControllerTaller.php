@@ -442,10 +442,30 @@ class ControllerTaller extends Controller {
             $facturaId = $borradorExistente ? $borradorExistente->id : null;
 
             $subtotal = 0;
+                $iva = 0.0;
             $itemsArr = $input['items'] ?? [];
             foreach ($itemsArr as $item) {
-                $subtotal += ((float)($item['precio'] ?? 0) * (int)($item['cantidad'] ?? 0));
+                    $precio = (float)($item['precio'] ?? 0);
+                    $cantidad = (int)($item['cantidad'] ?? 0);
+                    $sub = round($precio * $cantidad, 2);
+                    $subtotal += $sub;
+
+                    // IVA POR ÍTEM: usar aplica_iva (0/1) del payload
+                    $aplicaIva = isset($item['aplica_iva']) ? (int)$item['aplica_iva'] : 0;
+                    $ivaPct = isset($item['iva_porcentaje']) ? (float)$item['iva_porcentaje'] : 0;
+                    $ivaMonto = isset($item['iva_monto']) ? (float)$item['iva_monto'] : 0;
+                
+                    if ($aplicaIva === 1) {
+                        if ($ivaMonto > 0) {
+                            $iva += $ivaMonto;
+                        } elseif ($ivaPct > 0) {
+                            $iva += round($sub * ($ivaPct / 100), 2);
+                        }
+                    }
             }
+                $subtotal = round($subtotal, 2);
+                $iva = round($iva, 2);
+                $total = round($subtotal + $iva, 2);
 
             $mecanicoIdSanitizado = !empty($input['mecanico_id']) ? $input['mecanico_id'] : null;
 
@@ -463,9 +483,9 @@ class ControllerTaller extends Controller {
 
             $totales = [
                 'subtotal' => $subtotal,
-                'iva' => 0,
-                'total' => $subtotal,
-                'saldo' => $subtotal
+                    'iva' => $iva,
+                    'total' => $total,
+                    'saldo' => $total
             ];
 
             $ventaId = $modelFacturacion->guardarCabeceraVenta($datosFactura, 'PENDIENTE', $totales, $_SESSION['user_id']);
@@ -494,15 +514,35 @@ class ControllerTaller extends Controller {
                     $condicionItem = 'SERVICIO';
                 }
 
+                    // IVA POR ÍTEM: calcular subtotal_linea, iva_monto, total_linea
+                    $precio = (float)($item['precio'] ?? 0);
+                    $cantidad = (int)($item['cantidad'] ?? 0);
+                    $aplicaIva = isset($item['aplica_iva']) ? (int)$item['aplica_iva'] : 0;
+                    $ivaPct = isset($item['iva_porcentaje']) ? (float)$item['iva_porcentaje'] : 0;
+                    $ivaMonto = isset($item['iva_monto']) ? (float)$item['iva_monto'] : 0;
+                    $subtotalLinea = round($precio * $cantidad, 2);
+                
+                    if ($aplicaIva === 1) {
+                        if ($ivaMonto == 0 && $ivaPct > 0) {
+                            $ivaMonto = round($subtotalLinea * ($ivaPct / 100), 2);
+                        }
+                    } else {
+                        $ivaPct = 0;
+                        $ivaMonto = 0;
+                    }
+                    $totalLinea = round($subtotalLinea + $ivaMonto, 2);
+
                 $db->query("INSERT INTO table_facturas_detalle 
-                              (factura_id, producto_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item) 
-                              VALUES (:fid, :pid, :mid, :desc, :cant, :pre, :costo, :cond)");
+                                  (factura_id, producto_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item, 
+                                   aplica_iva, iva_porcentaje, iva_monto, subtotal_linea, total_linea) 
+                                  VALUES (:fid, :pid, :mid, :desc, :cant, :pre, :costo, :cond, 
+                                          :aplica_iva, :iva_pct, :iva_monto, :subtotal_linea, :total_linea)");
                 $db->bind(':fid', $ventaId);
                 $db->bind(':pid', $productoIdSanitizado);
                 $db->bind(':mid', $mecanicoIdSanitizado);
                 $db->bind(':desc', mb_strtoupper($descripcion, 'UTF-8'));
-                $db->bind(':cant', (int)($item['cantidad'] ?? 0));
-                $db->bind(':pre', (float)($item['precio'] ?? 0));
+                    $db->bind(':cant', $cantidad);
+                    $db->bind(':pre', $precio);
                 $costoUnitario = 0.0;
                 if ($esProducto && $productoIdSanitizado) {
                     $proveedorId = $item['proveedor_id'] ?? null;
@@ -510,6 +550,11 @@ class ControllerTaller extends Controller {
                 }
                 $db->bind(':costo', $costoUnitario);
                 $db->bind(':cond', $condicionItem);
+                    $db->bind(':aplica_iva', $aplicaIva);
+                    $db->bind(':iva_pct', $ivaPct);
+                    $db->bind(':iva_monto', $ivaMonto);
+                    $db->bind(':subtotal_linea', $subtotalLinea);
+                    $db->bind(':total_linea', $totalLinea);
                 $db->execute();
             }
         } catch (Exception $e) {

@@ -1265,12 +1265,14 @@ class ControllerOrden extends Controller {
             return;
         }
         $reportModel = $this->model('Reportes');
+            $empresa = $this->empresaModel->obtenerConfiguracion();
         $data = [
             'titulo' => 'Editar Orden #' . $id,
             'orden' => $orden,
             'staff' => $reportModel->obtenerStaffSimple(),
             'user_role' => $_SESSION['user_role'],
-            'user_staff_id' => $_SESSION['user_staff_id'] ?? null
+                'user_staff_id' => $_SESSION['user_staff_id'] ?? null,
+                'empresa' => $empresa
         ];
         $this->view('taller/editar_orden', $data);
     }

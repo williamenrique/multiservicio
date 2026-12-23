@@ -17,8 +17,11 @@ class ModelEmpresa {
     public function obtenerConfiguracion() {
         $this->db->query("SELECT * FROM table_company_settings WHERE id = 1");
         $config = $this->db->single();
-        if ($config && $config->iva === null) {
-            $config->iva = 0.0;
+            if ($config) {
+                // Asegurar que iva sea float (manejar coma decimal si existe)
+                $config->iva = (float)str_replace(',', '.', $config->iva ?? 0);
+            } else {
+                $config = (object)['iva' => 0.0];
         }
         return $config;
     }

@@ -1,13 +1,114 @@
 <?php if (!defined('URLROOT')) exit('No direct script access allowed'); ?>
 <script>
 window.PRESUPUESTO_CONFIG = {
-    IVA_DEFAULT: <?php echo json_encode((float)($data['config_iva'] ?? 19)); ?>,
+    IVA_DEFAULT: <?php echo json_encode((float)($data['config_iva'] ?? 0)); ?>,
     URLROOT: <?php echo json_encode(URLROOT); ?>,
     CSRF_TOKEN: <?php echo json_encode($_SESSION['csrf_token'] ?? ''); ?>
 };
+window.URLROOT = window.PRESUPUESTO_CONFIG.URLROOT;
+// IVA rate from company settings
+window.IVA_RATE = <?php echo (float)str_replace(',', '.', ($data['config_iva'] ?? 0)) / 100; ?>;
 </script>
+<style>
+/* ============================================================
+   COMPONENTE TOGGLE SWITCH - IVA POR ÍTEM
+   Diseño: Switch moderno con Neon Green (ON) / Navy Blue (OFF)
+   Accesible: role="switch", aria-checked, keyboard nav
+   ============================================================ */
+.iva-toggle-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.7rem;
+    line-height: 1;
+}
 
-<div class="container mx-auto p-6 space-y-6">
+.iva-toggle-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+
+.iva-toggle {
+    position: relative;
+    width: 3rem;
+    height: 1.5rem;
+    border-radius: 0.75rem;
+    background-color: var(--navy-blue, #0f172a);
+    border: 2px solid var(--navy-blue, #0f172a);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    appearance: none;
+}
+
+.iva-toggle::after {
+    content: "";
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background-color: white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.iva-toggle[aria-checked="true"] {
+    background-color: var(--neon-green, #39FF14);
+    border-color: var(--neon-green, #39FF14);
+}
+
+.iva-toggle[aria-checked="true"]::after {
+    left: calc(100% - 1.375rem);
+    background-color: var(--navy-blue, #0f172a);
+}
+
+.iva-toggle:focus-visible {
+    outline: 2px solid var(--neon-green, #39FF14);
+    outline-offset: 2px;
+}
+
+.iva-toggle-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+
+.iva-toggle-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.025em;
+    color: var(--text-muted, #64748b);
+    transition: color 0.2s ease;
+    white-space: nowrap;
+    min-width: 2.5rem;
+    text-align: center;
+}
+
+.iva-toggle[aria-checked="true"] + .iva-toggle-label {
+    color: var(--neon-green, #39FF14);
+}
+
+.iva-toggle[aria-checked="false"] + .iva-toggle-label {
+    color: var(--navy-blue, #0f172a);
+}
+
+/* Dark mode */
+@media (prefers-color-scheme: dark) {
+    .iva-toggle[aria-checked="false"] { 
+        background-color: var(--bg-surface, #111827); 
+        border-color: var(--border-strong, #334155); 
+    }
+    .iva-toggle[aria-checked="false"] + .iva-toggle-label { 
+        color: var(--text-muted, #94a3b8); 
+    }
+}
+</style>
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
             <h1 class="text-3xl font-extrabold text-navy-blue tracking-tight"><?php echo $data['titulo']; ?></h1>
@@ -275,14 +376,14 @@ window.PRESUPUESTO_CONFIG = {
                                 <th class="px-4 py-3 text-right">P. Unitario</th>
                                 <th class="px-4 py-3 text-center">Desc. %</th>
                                 <th class="px-4 py-3 text-right">Subtotal</th>
-                                <th class="px-4 py-3 text-center">IVA %</th>
+                                <th class="px-4 py-3 text-center">IVA</th>
                                 <th class="px-4 py-3 text-right">Total</th>
                                 <th class="px-4 py-3 text-center">Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="presupuesto-items-body" class="divide-y divide-slate-100">
                             <tr id="empty-items-row">
-                                <td colspan="10" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td>
+                                <td colspan="9" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td>
                             </tr>
                         </tbody>
                     </table>
@@ -323,35 +424,26 @@ window.PRESUPUESTO_CONFIG = {
                                     class="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-700 outline-none focus:border-neon-green focus:ring-1 focus:ring-neon-green transition-all">
                             </div>
                         </div>
-                        <div class="flex items-center gap-3">
-                            <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox" name="iva_activo" id="presupuesto-iva-activo" value="1"
-                                    class="w-4 h-4 text-neon-green border-slate-300 rounded focus:ring-neon-green">
-                                <span class="text-sm font-medium text-slate-700">Aplicar IVA</span>
-                            </label>
-                            <div class="flex-1">
-                                <label class="block text-xs font-bold text-gray-500 uppercase mb-1 ml-1">Tasa IVA (%)</label>
-                                <input type="number" name="tasa_iva" id="presupuesto-tasa-iva"
-                                    value="<?php echo (float)($data['config_iva'] ?? 19); ?>" step="0.01" min="0" max="100"
-                                    class="w-full bg-white border border-slate-200 rounded-xl py-3 px-4 text-slate-700 outline-none focus:border-neon-green focus:ring-1 focus:ring-neon-green transition-all">
-                            </div>
-                        </div>
                     </div>
                 </div>
             </div>
 
             <div class="bg-gradient-to-r from-navy-blue to-slate-800 text-white rounded-2xl p-5 shadow-lg">
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 text-center">
                     <div>
-                        <p class="text-[10px] font-black uppercase tracking-wider opacity-70">Subtotal</p>
+                        <p class="text-[10px] font-black uppercase tracking-wider opacity-70">Subtotal Bruto</p>
                         <p id="presupuesto-subtotal-display" class="text-2xl font-extrabold">$0.00</p>
                     </div>
                     <div>
-                        <p class="text-[10px] font-black uppercase tracking-wider opacity-70">IVA</p>
+                        <p class="text-[10px] font-black uppercase tracking-wider opacity-70">Base Imponible</p>
+                        <p id="presupuesto-base-imponible-display" class="text-2xl font-extrabold">$0.00</p>
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-black uppercase tracking-wider opacity-70">IVA Total (<span id="presupuesto-iva-percent-display">0</span>%)</p>
                         <p id="presupuesto-iva-display" class="text-2xl font-extrabold">$0.00</p>
                     </div>
                     <div>
-                        <p class="text-[10px] font-black uppercase tracking-wider opacity-70">Total</p>
+                        <p class="text-[10px] font-black uppercase tracking-wider opacity-70">Total a Pagar</p>
                         <p id="presupuesto-total-display" class="text-3xl font-extrabold">$0.00</p>
                     </div>
                 </div>
@@ -672,10 +764,8 @@ function abrirModalCrear() {
 
     document.getElementById('presupuesto-fecha-emision').value = new Date().toISOString().split('T')[0];
     document.getElementById('presupuesto-validez-dias').value = 30;
-    document.getElementById('presupuesto-iva-activo').checked = false;
-    document.getElementById('presupuesto-tasa-iva').value = CONFIG_IVA_DEFAULT;
     document.getElementById('presupuesto-items-body').innerHTML =
-        '<tr id="empty-items-row"><td colspan="10" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td></tr>';
+        '<tr id="empty-items-row"><td colspan="9" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td></tr>';
     itemCounter = 0;
 
     ocultarCamposVehiculo(false);
@@ -1192,8 +1282,10 @@ async function agregarItemPresupuestoConId(item, forcedId) {
             <input type="number" name="items[${currentItemId}][descuento_porcentaje]" value="${item?.descuento_porcentaje || 0}" step="0.01" min="0" max="100" class="w-20 bg-white border border-slate-200 rounded-lg py-2 px-3 text-sm text-center outline-none focus:border-neon-green" oninput="actualizarSubtotalItem(${currentItemId})">
         </td>
         <td class="px-4 py-3 text-right font-bold text-slate-700" data-role="subtotal">$0.00</td>
-        <td class="px-4 py-3 text-center">
-            <input type="number" name="items[${currentItemId}][iva_porcentaje]" id="item-iva-${currentItemId}" value="0" step="0.01" min="0" max="100" class="w-20 bg-white border border-slate-200 rounded-lg py-2 px-3 text-sm text-center outline-none focus:border-neon-green" oninput="actualizarSubtotalItem(${currentItemId})">
+        <td class="px-4 py-3 text-center iva-cell" style="width: 140px;">
+            ${typeof IVA_UI !== 'undefined' && typeof IVA_UI.renderRadio === 'function' 
+                        ? IVA_UI.renderRadio({...item, iva_porcentaje: item?.iva_porcentaje || 0, aplica_iva: item?.aplica_iva || 0}, `items[${currentItemId}]`)
+                : ''}
         </td>
         <td class="px-4 py-3 text-right font-bold text-slate-700" data-role="total">$0.00</td>
         <td class="px-4 py-3 text-center">
@@ -1323,8 +1415,10 @@ async function agregarItemPresupuesto(item = null) {
             <input type="number" name="items[${currentItemId}][descuento_porcentaje]" value="${item?.descuento_porcentaje || 0}" step="0.01" min="0" max="100" class="w-20 bg-white border border-slate-200 rounded-lg py-2 px-3 text-sm text-center outline-none focus:border-neon-green" oninput="actualizarSubtotalItem(${currentItemId})">
         </td>
         <td class="px-4 py-3 text-right font-bold text-slate-700" data-role="subtotal">$0.00</td>
-        <td class="px-4 py-3 text-center">
-            <input type="number" name="items[${currentItemId}][iva_porcentaje]" id="item-iva-${currentItemId}" value="0" step="0.01" min="0" max="100" class="w-20 bg-white border border-slate-200 rounded-lg py-2 px-3 text-sm text-center outline-none focus:border-neon-green" oninput="actualizarSubtotalItem(${currentItemId})">
+        <td class="px-4 py-3 text-center iva-cell" style="width: 140px;">
+            ${typeof IVA_UI !== 'undefined' && typeof IVA_UI.renderRadio === 'function' 
+                        ? IVA_UI.renderRadio({...item, iva_porcentaje: item?.iva_porcentaje || 0, aplica_iva: item?.aplica_iva || 0}, `items[${currentItemId}]`)
+                : ''}
         </td>
         <td class="px-4 py-3 text-right font-bold text-slate-700" data-role="total">$0.00</td>
         <td class="px-4 py-3 text-center">
@@ -1722,27 +1816,42 @@ function actualizarSubtotalItem(itemId) {
 }
 
 function actualizarTotalesPresupuesto() {
-    let subtotal = 0;
-    let iva = 0;
-    let total = 0;
-
-    const parseEsCO = (text) => {
-        if (!text) return 0;
-        return parseFloat(text.replace('$', '').replace(/\./g, '').replace(',', '.')) || 0;
-    };
-
+    // Usar IVA_ITEM.calcResumen para calcular los 4 valores
+    const items = [];
     document.querySelectorAll('#presupuesto-items-body tr[data-item-id]').forEach(row => {
-        const subtotalEl = row.querySelector('[data-role="subtotal"]');
-        const totalEl    = row.querySelector('[data-role="total"]');
-
-        const subtotalItem = subtotalEl ? parseEsCO(subtotalEl.textContent) : 0;
-        const totalItem    = totalEl ? parseEsCO(totalEl.textContent) : 0;
-        const ivaItem      = totalItem - subtotalItem;
-
-        subtotal += subtotalItem;
-        total += totalItem;
-        iva += ivaItem;
+        const itemId = row.dataset.itemId;
+        const precioEl = row.querySelector(`input[name="items[${itemId}][precio_unitario]"]`);
+        const cantidadEl = row.querySelector(`input[name="items[${itemId}][cantidad]"]`);
+        const ivaPctEl = row.querySelector(`input[name="items[${itemId}][iva_porcentaje]"]`);
+        const aplicaIvaEl = row.querySelector(`input[name="items[${itemId}][aplica_iva]"]`);
+        
+        const precio = precioEl ? parseFloat(precioEl.value) || 0 : 0;
+        const cantidad = cantidadEl ? parseInt(cantidadEl.value) || 1 : 1;
+        const iva_porcentaje = ivaPctEl ? parseFloat(ivaPctEl.value) || 0 : 0;
+        const aplica_iva = aplicaIvaEl ? parseInt(aplicaIvaEl.value) || 0 : 0;
+        
+        items.push({ precio, cantidad, iva_porcentaje, aplica_iva });
     });
+
+    let subtotal = 0, baseImponible = 0, iva = 0, total = 0;
+    if (typeof IVA_ITEM !== 'undefined' && typeof IVA_ITEM.calcResumen === 'function') {
+        const resumen = IVA_ITEM.calcResumen(items);
+        subtotal = resumen.subtotal_bruto;
+        baseImponible = resumen.base_imponible;
+        iva = resumen.iva_total;
+        total = resumen.total_pagar;
+    } else {
+        // Fallback si IVA_ITEM no está disponible
+        items.forEach(item => {
+            const sub = item.precio * item.cantidad;
+            subtotal += sub;
+            if (item.aplica_iva === 1) {
+                baseImponible += sub;
+                iva += sub * (item.iva_porcentaje / 100);
+            }
+        });
+        total = subtotal + iva;
+    }
 
     const setText = (id, value) => {
         const el = document.getElementById(id);
@@ -1753,11 +1862,15 @@ function actualizarTotalesPresupuesto() {
         if (el) el.value = value.toFixed(2);
     };
 
+    // Actualizar display con 4 valores
     setText('presupuesto-subtotal-display', subtotal);
+    setText('presupuesto-base-imponible-display', baseImponible);
     setText('presupuesto-iva-display', iva);
     setText('presupuesto-total-display', total);
 
+    // Actualizar hidden inputs para el backend
     setValue('presupuesto-subtotal', subtotal);
+    setValue('presupuesto-base-imponible', baseImponible);
     setValue('presupuesto-iva-monto', iva);
     setValue('presupuesto-total', total);
 }
@@ -1795,11 +1908,54 @@ function eliminarItemPresupuesto(itemId) {
 
     if (itemCounter === 0) {
         document.getElementById('presupuesto-items-body').innerHTML =
-            '<tr id="empty-items-row"><td colspan="10" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td></tr>';
+            '<tr id="empty-items-row"><td colspan="9" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td></tr>';
     }
 
     actualizarTotalesPresupuesto();
 }
+
+// Callback para cuando cambia el IVA de un ítem en el modal (toggle switch)
+window.onIvaItemChange = (itemId, itemName, aplicaIvaValue) => {
+    const row = document.querySelector(`tr[data-item-id="${itemId}"]`);
+    if (!row) return;
+    
+    const precioEl = row.querySelector(`input[name="items[${itemId}][precio_unitario]"]`);
+    const cantidadEl = row.querySelector(`input[name="items[${itemId}][cantidad]"]`);
+    const ivaPctEl = row.querySelector(`input[name="items[${itemId}][iva_porcentaje]"]`);
+    const aplicaIvaEl = row.querySelector(`input[name="items[${itemId}][aplica_iva]"]`);
+    
+    const precio = precioEl ? parseFloat(precioEl.value) || 0 : 0;
+    const cantidad = cantidadEl ? parseInt(cantidadEl.value) || 1 : 1;
+    const iva_porcentaje = ivaPctEl ? parseFloat(ivaPctEl.value) || 0 : 0;
+    
+    const subtotal = precio * cantidad;
+    const ivaMonto = aplicaIvaValue === 1 ? subtotal * (iva_porcentaje / 100) : 0;
+    const total = subtotal + ivaMonto;
+    
+    // Actualizar hidden inputs calculados
+    const crearHidden = (field, value) => {
+        let input = row.querySelector(`input.item-hidden-calc[name="items[${itemId}][${field}]"]`);
+        if (!input) {
+            input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = `items[${itemId}][${field}]`;
+            input.classList.add('item-hidden-calc');
+            row.appendChild(input);
+        }
+        input.value = value.toFixed(2);
+    };
+    crearHidden('subtotal', subtotal);
+    crearHidden('iva_monto', ivaMonto);
+    crearHidden('total', total);
+    
+    // Actualizar display de subtotal y total en la fila
+    const subtotalEl = row.querySelector('[data-role="subtotal"]');
+    const totalEl = row.querySelector('[data-role="total"]');
+    if (subtotalEl) subtotalEl.textContent = '$' + subtotal.toLocaleString('es-CO', { minimumFractionDigits: 2 });
+    if (totalEl) totalEl.textContent = '$' + total.toLocaleString('es-CO', { minimumFractionDigits: 2 });
+    
+    actualizarTotalesPresupuesto();
+};
 
 /* ==================== GUARDAR PRESUPUESTO ==================== */
 async function guardarPresupuesto(estado) {
@@ -1867,7 +2023,7 @@ async function guardarPresupuesto(estado) {
         AppUtils.showToast('Debe agregar al menos un item con descripción o producto', 'error');
         const tbody = document.getElementById('presupuesto-items-body');
         if (tbody && !tbody.querySelector('tr[data-item-id]')) {
-            tbody.innerHTML = '<tr id="empty-items-row"><td colspan="10" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td></tr>';
+            tbody.innerHTML = '<tr id="empty-items-row"><td colspan="9" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td></tr>';
         }
         return;
     }
@@ -2431,8 +2587,6 @@ async function abrirModalEditar(presupuesto) {
 
     document.getElementById('presupuesto-fecha-emision').value = presupuesto.fecha_emision || new Date().toISOString().split('T')[0];
     document.getElementById('presupuesto-validez-dias').value = presupuesto.validez_dias || 30;
-    document.getElementById('presupuesto-iva-activo').checked = presupuesto.iva_activo == 1;
-    document.getElementById('presupuesto-tasa-iva').value = presupuesto.tasa_iva || CONFIG_IVA_DEFAULT;
 
     document.getElementById('presupuesto-observaciones').value = presupuesto.observaciones || '';
     document.getElementById('presupuesto-condiciones').value = presupuesto.condiciones || '';
@@ -2465,7 +2619,7 @@ async function abrirModalEditar(presupuesto) {
             await agregarItemPresupuestoConId(item, currentItemId);
         }
     } else {
-        tbody.innerHTML = '<tr id="empty-items-row"><td colspan="10" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td></tr>';
+        tbody.innerHTML = '<tr id="empty-items-row"><td colspan="9" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td></tr>';
     }
 
     actualizarTotalesPresupuesto();
@@ -2502,10 +2656,8 @@ function abrirModalRepuestos() {
 
     document.getElementById('presupuesto-fecha-emision').value = new Date().toISOString().split('T')[0];
     document.getElementById('presupuesto-validez-dias').value = 30;
-    document.getElementById('presupuesto-iva-activo').checked = false;
-    document.getElementById('presupuesto-tasa-iva').value = CONFIG_IVA_DEFAULT;
     document.getElementById('presupuesto-items-body').innerHTML =
-        '<tr id="empty-items-row"><td colspan="10" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td></tr>';
+        '<tr id="empty-items-row"><td colspan="9" class="px-4 py-16 text-center text-slate-400 italic">No hay items agregados</td></tr>';
     itemCounter = 0;
 
     ocultarCamposVehiculo(true);
@@ -2610,4 +2762,25 @@ window.addEventListener('resize', () => {
         dd.remove();
     });
 });
+</script>
+
+<script src="<?php echo URL_JS; ?>iva-item.js"></script>
+<script>
+    // Inicializar módulo IVA por ítem para presupuestos
+    // Usar readyState para manejar tanto carga síncrona como asíncrona
+    function initIvaUI() {
+        if (typeof IVA_UI !== 'undefined' && typeof IVA_UI.init === 'function') {
+            IVA_UI.init();
+        }
+    }
+    
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initIvaUI);
+    } else {
+        // DOMContentLoaded ya disparó, inicializar inmediatamente
+        initIvaUI();
+    }
+    
+    // También inicializar cuando se abra el modal (por si se añaden items dinámicamente)
+    document.addEventListener('modalOpened', initIvaUI);
 </script>

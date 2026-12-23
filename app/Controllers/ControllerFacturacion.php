@@ -218,6 +218,8 @@ class ControllerFacturacion extends Controller {
      * Sincroniza un borrador de factura.
      * - Si la factura es de origen TALLER (orden_id), sincroniza los ítems de vuelta a la OS
      *   para que OS y Facturación siempre tengan los mismos datos.
+         * - Calcula IVA POR ÍTEM usando aplica_iva, iva_porcentaje, iva_monto del payload
+         * - Persiste snapshot fiscal completo por línea: aplica_iva, iva_porcentaje, iva_monto, subtotal_linea, total_linea
      */
     public function sincronizarBorrador() {
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
@@ -229,40 +231,42 @@ class ControllerFacturacion extends Controller {
                 if (!$datos) throw new Exception('Payload inválido');
 
                 $subtotal = 0;
+                    $iva = 0.0;
                 if (!empty($datos['items'])) {
                     foreach ($datos['items'] as $it) {
-                        $subtotal += ((float)($it['precio'] ?? 0) * (int)($it['cantidad'] ?? 0));
+                            $precio = (float)($it['precio'] ?? 0);
+                            $cantidad = (int)($it['cantidad'] ?? 0);
+                            $sub = round($precio * $cantidad, 2);
+                            $subtotal += $sub;
+
+                            // IVA POR ÍTEM: usar aplica_iva (0/1) del payload
+                            $aplicaIva = isset($it['aplica_iva']) ? (int)$it['aplica_iva'] : 0;
+                            $ivaPct = isset($it['iva_porcentaje']) ? (float)$it['iva_porcentaje'] : 0;
+                            $ivaMonto = isset($it['iva_monto']) ? (float)$it['iva_monto'] : 0;
+                        
+                            if ($aplicaIva === 1) {
+                                if ($ivaMonto > 0) {
+                                    $iva += $ivaMonto;
+                                } elseif ($ivaPct > 0) {
+                                    $iva += round($sub * ($ivaPct / 100), 2);
+                                }
+                            }
                     }
                 }
+                    $subtotal = round($subtotal, 2);
+                    $iva = round($iva, 2);
+                    $total = round($subtotal + $iva, 2);
 
                 $ivaActivo = !empty($datos['iva_activo']);
                 $tasaIva = isset($datos['tasa_iva']) && $datos['tasa_iva'] !== ''
                     ? (float)$datos['tasa_iva']
                     : IvaHelper::getRate();
 
-                // Calcular IVA POR ÍTEM (respetando iva_porcentaje / iva_monto si vienen)
-                $iva = 0.0;
-                if (!empty($datos['items'])) {
-                    foreach ($datos['items'] as $it) {
-                        $sub = (float)($it['precio'] ?? 0) * (int)($it['cantidad'] ?? 0);
-                        $pct = isset($it['iva_porcentaje']) ? (float)$it['iva_porcentaje'] : 0;
-                        $monto = isset($it['iva_monto']) ? (float)$it['iva_monto'] : 0;
-                        if ($monto > 0) $iva += $monto;
-                        elseif ($pct > 0) $iva += round($sub * ($pct / 100), 2);
-                    }
-                }
-                if ($iva == 0.0 && $ivaActivo) {
-                    // fallback: si no hay IVA por ítem pero el toggle global está activo
-                    $iva = round($subtotal * ($tasaIva / 100), 2);
-                }
-                $iva = round($iva, 2);
-                $total = round($subtotal + $iva, 2);
-
                 $pef = (float)($datos['pago_efectivo'] ?? 0);
                 $ptra = (float)($datos['pago_transferencia'] ?? 0);
                 $saldo = max(0, $total - ($pef + $ptra));
 
-                $totales = ['subtotal' => round($subtotal, 2), 'iva' => $iva, 'total' => $total, 'saldo' => $saldo];
+                    $totales = ['subtotal' => $subtotal, 'iva' => $iva, 'total' => $total, 'saldo' => $saldo];
                 $datos['iva_activo'] = $ivaActivo ? 1 : 0;
                 $datos['tasa_iva'] = $tasaIva;
 
@@ -317,13 +321,27 @@ class ControllerFacturacion extends Controller {
                         $cantidad = (int)($item['cantidad'] ?? 0);
                         $precio = (float)($item['precio'] ?? 0);
                         $condicion = $item['condicion_item'] ?? ($esProducto ? 'NUEVO' : 'SERVICIO');
+                        
+                            // IVA POR ÍTEM: calcular subtotal_linea, iva_monto, total_linea
+                            $aplicaIva = isset($item['aplica_iva']) ? (int)$item['aplica_iva'] : 0;
                         $ivaPct = isset($item['iva_porcentaje']) ? (float)$item['iva_porcentaje'] : 0;
                         $ivaMonto = isset($item['iva_monto']) ? (float)$item['iva_monto'] : 0;
-                        if ($ivaMonto == 0 && $ivaPct > 0) $ivaMonto = round($precio * $cantidad * ($ivaPct / 100), 2);
+                            $subtotalLinea = round($precio * $cantidad, 2);
+                            if ($aplicaIva === 1) {
+                                if ($ivaMonto == 0 && $ivaPct > 0) {
+                                    $ivaMonto = round($subtotalLinea * ($ivaPct / 100), 2);
+                                }
+                            } else {
+                                $ivaPct = 0;
+                                $ivaMonto = 0;
+                            }
+                            $totalLinea = round($subtotalLinea + $ivaMonto, 2);
 
                         $db->query("INSERT INTO table_facturas_detalle
-                                    (factura_id, producto_id, proveedor_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item, iva_porcentaje, iva_monto)
-                                    VALUES (:fid, :pid, :prov, :mid, :desc, :cant, :pre, :costo, :cond, :iva_pct, :iva_monto)");
+                                        (factura_id, producto_id, proveedor_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item, 
+                                         aplica_iva, iva_porcentaje, iva_monto, subtotal_linea, total_linea)
+                                        VALUES (:fid, :pid, :prov, :mid, :desc, :cant, :pre, :costo, :cond, 
+                                                :aplica_iva, :iva_pct, :iva_monto, :subtotal_linea, :total_linea)");
                         $db->bind(':fid', $ventaId);
                         $db->bind(':pid', $productoId);
                         $db->bind(':prov', $proveedorId !== '' ? $proveedorId : null);
@@ -333,8 +351,11 @@ class ControllerFacturacion extends Controller {
                         $db->bind(':pre', $precio);
                         $db->bind(':costo', $costoUnitario);
                         $db->bind(':cond', $condicion);
+                            $db->bind(':aplica_iva', $aplicaIva);
                         $db->bind(':iva_pct', $ivaPct);
                         $db->bind(':iva_monto', $ivaMonto);
+                            $db->bind(':subtotal_linea', $subtotalLinea);
+                            $db->bind(':total_linea', $totalLinea);
                         $db->execute();
                     }
                 }
@@ -354,6 +375,108 @@ class ControllerFacturacion extends Controller {
             }
         }
     }
+
+                    /**
+                     * Actualiza el IVA de un ítem específico en un borrador de factura.
+                     * Endpoint: POST /facturacion/actualizar-item-iva
+                     * Payload: { factura_id, item_id, aplica_iva, iva_porcentaje }
+                     */
+                    public function actualizarItemIva() {
+                        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                            return $this->jsonResponse(['success' => false, 'error' => 'Método no permitido'], 405);
+                        }
+                        header('Content-Type: application/json');
+                        $input = $this->getRequestInput();
+                        if (!$this->verifyCsrfToken($input)) return $this->jsonResponse(['success' => false, 'error' => 'CSRF inválido.'], 403);
+        
+                        try {
+                            $facturaId = (int)($input['factura_id'] ?? 0);
+                            $itemId = (int)($input['item_id'] ?? 0);
+                            $aplicaIva = (int)($input['aplica_iva'] ?? 0);
+                            $ivaPorcentaje = (float)($input['iva_porcentaje'] ?? 0);
+            
+                            if (!$facturaId || !$itemId) {
+                                return $this->jsonResponse(['success' => false, 'error' => 'factura_id e item_id son requeridos'], 400);
+                            }
+            
+                            $db = new Database();
+            
+                            // Obtener el ítem actual para recalcular
+                            $db->query("SELECT precio_unitario, cantidad FROM table_facturas_detalle WHERE id = :item_id AND factura_id = :fid");
+                            $db->bind(':item_id', $itemId);
+                            $db->bind(':fid', $facturaId);
+                            $item = $db->single();
+            
+                            if (!$item) {
+                                return $this->jsonResponse(['success' => false, 'error' => 'Ítem no encontrado'], 404);
+                            }
+            
+                            $precio = (float)$item->precio_unitario;
+                            $cantidad = (int)$item->cantidad;
+                            $subtotalLinea = round($precio * $cantidad, 2);
+            
+                            if ($aplicaIva === 1 && $ivaPorcentaje > 0) {
+                                $ivaMonto = round($subtotalLinea * ($ivaPorcentaje / 100), 2);
+                            } else {
+                                $ivaPorcentaje = 0;
+                                $ivaMonto = 0;
+                            }
+                            $totalLinea = round($subtotalLinea + $ivaMonto, 2);
+            
+                            // Actualizar el ítem
+                            $db->query("UPDATE table_facturas_detalle 
+                                        SET aplica_iva = :aplica_iva, iva_porcentaje = :iva_pct, iva_monto = :iva_monto,
+                                            subtotal_linea = :subtotal_linea, total_linea = :total_linea
+                                        WHERE id = :item_id AND factura_id = :fid");
+                            $db->bind(':aplica_iva', $aplicaIva);
+                            $db->bind(':iva_pct', $ivaPorcentaje);
+                            $db->bind(':iva_monto', $ivaMonto);
+                            $db->bind(':subtotal_linea', $subtotalLinea);
+                            $db->bind(':total_linea', $totalLinea);
+                            $db->bind(':item_id', $itemId);
+                            $db->bind(':fid', $facturaId);
+                            $db->execute();
+            
+                            // Recalcular totales de la cabecera
+                            $db->query("SELECT 
+                                            COALESCE(SUM(subtotal_linea), 0) as subtotal,
+                                            COALESCE(SUM(iva_monto), 0) as iva_monto,
+                                            COALESCE(SUM(total_linea), 0) as total
+                                        FROM table_facturas_detalle WHERE factura_id = :fid");
+                            $db->bind(':fid', $facturaId);
+                            $totales = $db->single();
+            
+                            if ($totales) {
+                                $db->query("UPDATE table_facturas SET subtotal = :sub, iva_monto = :iva, total = :total WHERE id = :fid");
+                                $db->bind(':sub', (float)$totales->subtotal);
+                                $db->bind(':iva', (float)$totales->iva_monto);
+                                $db->bind(':total', (float)$totales->total);
+                                $db->bind(':fid', $facturaId);
+                                $db->execute();
+                            }
+            
+                            return $this->jsonResponse([
+                                'success' => true, 
+                                'mensaje' => 'IVA actualizado',
+                                'item' => [
+                                    'id' => $itemId,
+                                    'aplica_iva' => $aplicaIva,
+                                    'iva_porcentaje' => $ivaPorcentaje,
+                                    'iva_monto' => $ivaMonto,
+                                    'subtotal_linea' => $subtotalLinea,
+                                    'total_linea' => $totalLinea
+                                ],
+                                'totales' => $totales ? [
+                                    'subtotal' => (float)$totales->subtotal,
+                                    'iva_monto' => (float)$totales->iva_monto,
+                                    'total' => (float)$totales->total
+                                ] : null
+                            ]);
+            
+                        } catch (\Throwable $e) {
+                            return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
+                        }
+                    }
 
     private function resolverCostoRealProducto($db, $productoId, $proveedorId = null) {
         if (empty($productoId)) return 0.0;

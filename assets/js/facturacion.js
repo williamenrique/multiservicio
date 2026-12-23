@@ -38,7 +38,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnAddService = document.getElementById('btn-add-service');
     const cartBody = document.getElementById('pos-cart-body');
     const btnProcessSale = document.getElementById('btn-process-sale');
-    const inputIvaToggle = document.getElementById('pos-iva-toggle');
     const btnQuickClient = document.getElementById('btn-quick-client');
     const inputClienteNombre = document.getElementById('cliente_nombre');
     const clientSearchInput = document.getElementById('pos-client-search');
@@ -48,8 +47,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const inputPagoTransferencia = document.getElementById('pos-pago-transferencia');
     const displaySaldoPendiente = document.getElementById('pos-saldo-pendiente');
 
-    const IVA_PERCENT = (typeof IVA_RATE !== 'undefined') ? (IVA_RATE * 100) : 0;
     const CSRF = (typeof CSRF_TOKEN !== 'undefined' && CSRF_TOKEN) ? CSRF_TOKEN : '';
+const IVA_PERCENT = (typeof IVA_RATE !== 'undefined') ? IVA_RATE * 100 : 19;
+
+// Inicializar IVA_UI para los toggles de IVA por ítem
+if (typeof IVA_UI !== 'undefined' && typeof IVA_UI.init === 'function') {
+    IVA_UI.init();
+}
     const escaparHtml = (valor) => String(valor ?? '').replace(/[&<>"']/g, caracter => ({
         '&': '&amp;',
         '<': '&lt;',
@@ -861,7 +865,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     costo_promedio: parseFloat(item.costo_promedio || 0),
                     cantidad: parseInt(item.cantidad),
                     tipo: item.tipo,
-                    condicion_item: (item.condicion_item || 'NUEVO').toUpperCase()
+                                condicion_item: (item.condicion_item || 'NUEVO').toUpperCase(),
+                                iva_porcentaje: parseFloat(item.iva_porcentaje || (IVA_RATE * 100)),
+                                aplica_iva: parseInt(item.aplica_iva || 0)
                 });
             });
 
@@ -947,13 +953,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (window.AppUtils) AppUtils.showToast('Presupuesto desanexado. Vuelve a estar disponible.', 'info');
     };
-
-    if (inputIvaToggle) {
-        inputIvaToggle.addEventListener('change', (e) => {
-            updateActiveData('iva_activo', e.target.checked);
-            renderInvoice();
-        });
-    }
 
     const updateActiveData = (field, value) => {
         const inv = openInvoices.find(i => i.id === activeInvoiceId);
@@ -1247,8 +1246,18 @@ const clearInputs = () => {
 
         cartBody.innerHTML = '<tr><td class="py-32 text-center text-slate-300 uppercase text-xs font-bold tracking-widest opacity-50"><i data-lucide="shopping-cart" class="w-16 h-16 mx-auto mb-4"></i> No hay factura activa</td></tr>';
         document.getElementById('pos-subtotal').textContent = "$0.00";
+        document.getElementById('pos-subtotal-pago').textContent = "$0.00";
         document.getElementById('pos-iva').textContent = "$0.00";
+        document.getElementById('pos-iva-pago').textContent = "$0.00";
         document.getElementById('pos-total').textContent = "$0.00";
+        document.getElementById('pos-total-pago').textContent = "$0.00";
+        document.getElementById('pos-iva-percent-display').textContent = "0";
+        document.getElementById('pos-iva-percent-display-pago').textContent = "0";
+        document.getElementById('pos-base-imponible').textContent = "$0.00";
+        document.getElementById('pos-saldo-pendiente').textContent = "$0.00";
+        document.getElementById('pos-saldo-pendiente-pago').textContent = "$0.00";
+        document.getElementById('pos-iva-percent-display-pago').textContent = "0";
+        document.getElementById('pos-total-pago').textContent = "$0.00";
         lucide.createIcons();
     };
 
@@ -1268,11 +1277,14 @@ const clearInputs = () => {
             inv.orden_id = inv.orden_id || displayFacturaId.dataset.ordenId || null;
         }
 
-        const subtotal = inv.items.reduce((acc, item) => acc + (item.precio * item.cantidad), 0);
-        const isIvaEnabled = inv.iva_activo === true;
-                const tasaIva = inv.tasa_iva || IVA_PERCENT;
-                const ivaMonto = isIvaEnabled ? (subtotal * (tasaIva / 100)) : 0;
-        const total = subtotal + ivaMonto;
+            // Calcular totales por ítem usando IVA_ITEM (IVA por ítem)
+            const resumen = (typeof IVA_ITEM !== 'undefined' && typeof IVA_ITEM.calcResumen === 'function')
+                ? IVA_ITEM.calcResumen(inv.items)
+                : { subtotal_bruto: 0, base_imponible: 0, iva_total: 0, total_pagar: 0 };
+
+            const subtotal = resumen.subtotal_bruto;
+            const ivaMonto = resumen.iva_total;
+            const total = resumen.total_pagar;
 
         const pef = parseFloat(inv.pago_efectivo || 0);
         const ptra = parseFloat(inv.pago_transferencia || 0);
@@ -1282,6 +1294,8 @@ const clearInputs = () => {
         inv.iva_monto = ivaMonto;
         inv.total = total;
         inv.saldo_pendiente = pendiente > 0 ? pendiente : 0;
+            // Enviar tasa_iva por defecto para compatibilidad, pero el backend usa por ítem
+            inv.tasa_iva = inv.tasa_iva || (typeof IVA_RATE !== 'undefined' ? IVA_RATE * 100 : 0);
 
         const hasContent = inv.items.length > 0 || inv.placa !== '' || inv.modelo !== '' || inv.cliente_id !== '' || inv.mecanico_id !== '' || pef > 0 || ptra > 0 || inv.presupuesto_activo_id;
         if (!hasContent && !inv.id_db && !force) {
@@ -1319,6 +1333,22 @@ const clearInputs = () => {
             console.error("Error sincronizando con el servidor:", error);
         }
     };
+
+            // Callback para cuando cambia el IVA de un ítem (radio custom)
+            window.onIvaItemChange = (itemId, itemName, aplicaIvaValue) => {
+                const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
+                if (!activeInvoice) return;
+        
+                const item = activeInvoice.items.find(i => 
+                    String(i.id) === String(itemId) || i.nombre === itemName
+                );
+                if (item) {
+                    item.aplica_iva = aplicaIvaValue;
+                    // Recalcular y renderizar
+                    renderInvoice();
+                    syncActiveInvoice();
+                }
+            };
 
     window.selectItemForAdd = (item) => {
         if (!item) return;
@@ -1367,7 +1397,9 @@ const clearInputs = () => {
             condicion_item: condicionItem, // v3.10
             costo_promedio: parseFloat(selectedItemFromSearch.costo_promedio || 0),
             cantidad: qty,
-            tipo: 'PRODUCTO'
+                    tipo: 'PRODUCTO',
+                    iva_porcentaje: parseFloat(selectedItemFromSearch.iva || (IVA_RATE * 100)), // IVA por ítem desde BD
+                    aplica_iva: 0 // Default OFF
         });
 
         selectedItemFromSearch = null;
@@ -1396,7 +1428,9 @@ const clearInputs = () => {
             precio: precio,
             cantidad: 1,
             tipo: 'SERVICIO',
-            condicion_item: 'SERVICIO' // v3.10
+                    condicion_item: 'SERVICIO', // v3.10
+                    iva_porcentaje: (typeof IVA_RATE !== 'undefined' ? IVA_RATE * 100 : 0), // IVA por defecto
+                    aplica_iva: 0 // Default OFF
         });
 
         inputServicioNombre.value = '';
@@ -1440,10 +1474,6 @@ const clearInputs = () => {
         inputCliente.value = activeInvoice.cliente_id || '';
 
         if (clientSearchInput) clientSearchInput.value = activeInvoice.cliente_nombre || '';
-
-        if (inputIvaToggle) {
-            inputIvaToggle.checked = (activeInvoice.iva_activo !== false);
-        }
 
         if (inputPagoEfectivo && document.activeElement !== inputPagoEfectivo) {
             inputPagoEfectivo.value = activeInvoice.pago_efectivo || 0;
@@ -1502,8 +1532,9 @@ const clearInputs = () => {
             }
         }
 
-        // Detalle del carrito con badge y precio doble si hay oferta
+        // Detalle del carrito con badge, precio doble si hay oferta, y radio IVA por ítem
         // v3.10: badge de condición NUEVO/USADO
+                // v3.12: IVA por ítem con radio custom
         cartBody.innerHTML = activeInvoice.items.length === 0
             ? '<tr><td class="py-32 text-center text-slate-300 uppercase text-xs font-bold tracking-widest opacity-50"><i data-lucide="shopping-cart" class="w-16 h-16 mx-auto mb-4"></i> No hay items en esta factura</td></tr>'
             : activeInvoice.items.map((item, i) => {
@@ -1521,50 +1552,59 @@ const clearInputs = () => {
                     : (condicion === 'USADO' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700');
                 const condBadge = `<span class="text-[8px] ${condClass} px-1.5 py-0.5 rounded font-black uppercase">${condicion}</span>`;
 
+                        // IVA Radio custom por ítem
+                        const ivaRadioHtml = (typeof IVA_UI !== 'undefined' && typeof IVA_UI.renderRadio === 'function')
+                            ? IVA_UI.renderRadio(item)
+                            : '';
+
                 return `
                 <tr class="group hover:bg-slate-50 transition-colors">
                     <td class="py-3 pr-4">
-                        <div class="flex items-center justify-between">
-                            <div class="flex flex-col">
-                                <div class="flex items-center gap-2">
-                                    <span class="text-sm font-bold text-slate-800 uppercase leading-none mb-1">${item.nombre}</span>
-                                    ${item.tipo === 'SERVICIO' ? '<span class="text-[8px] bg-blue-100 text-blue-600 px-1 rounded font-black">SRV</span>' : ''}
-                                    ${ofertaBadge}
-                                    ${condBadge}
-                                </div>
-                                <span class="text-[10px] text-slate-400 font-bold">${item.cantidad} x ${precioDetalle}</span>
-                                ${item.proveedor_nombre ? `<span class="text-[9px] text-indigo-600 font-bold uppercase">Origen interno: ${escaparHtml(item.proveedor_nombre)}</span>` : ''}
+                                        <div class="flex flex-col">
+                                            <div class="flex items-center gap-2">
+                                                <span class="text-sm font-bold text-slate-800 uppercase leading-none mb-1">${item.nombre}</span>
+                                                ${item.tipo === 'SERVICIO' ? '<span class="text-[8px] bg-blue-100 text-blue-600 px-1 rounded font-black">SRV</span>' : ''}
+                                                ${ofertaBadge}
+                                                ${condBadge}
                             </div>
-                            <div class="flex items-center gap-6">
-                                <span class="text-sm font-black text-navy-blue">${AppUtils.formatCurrency(item.precio * item.cantidad)}</span>
-                                <button onclick="removeItem(${i})" class="text-slate-300 hover:text-red-500 transition-colors">
-                                    <i data-lucide="x-circle" class="w-5 h-5"></i>
-                                </button>
-                            </div>
+                                            <span class="text-[10px] text-slate-400 font-bold">${item.cantidad} x ${precioDetalle}</span>
+                                            ${item.proveedor_nombre ? `<span class="text-[9px] text-indigo-600 font-bold uppercase">Origen interno: ${escaparHtml(item.proveedor_nombre)}</span>` : ''}
                         </div>
                     </td>
+                                    <td class="px-4 py-3 text-right">
+                                        <span class="text-sm font-black text-navy-blue">${AppUtils.formatCurrency(item.precio * item.cantidad)}</span>
+                                    </td>
+                                    <td class="px-4 py-1 iva-cell" style="width: 140px; white-space: nowrap;">${ivaRadioHtml}</td>
+                                    <td class="px-4 py-3 text-center">
+                                        <button onclick="removeItem(${i})" class="text-slate-300 hover:text-red-500 transition-colors">
+                                            <i data-lucide="x-circle" class="w-5 h-5"></i>
+                                        </button>
+                                    </td>
                 </tr>
             `}).join('');
 
-        const subtotal = activeInvoice.items.reduce((acc, item) => acc + (item.precio * item.cantidad), 0);
-        const isIvaEnabled = activeInvoice.iva_activo !== false;
-                const tasaIva = activeInvoice.tasa_iva || IVA_PERCENT;
-                const currentIvaRate = isIvaEnabled ? (tasaIva / 100) : 0;
-        const ivaMonto = subtotal * currentIvaRate;
-        const total = subtotal + ivaMonto;
+                // Calcular resumen fiscal usando IVA_ITEM (4 valores)
+                const resumen = (typeof IVA_ITEM !== 'undefined' && typeof IVA_ITEM.calcResumen === 'function')
+                    ? IVA_ITEM.calcResumen(activeInvoice.items)
+                    : { subtotal_bruto: 0, base_imponible: 0, iva_total: 0, total_pagar: 0 };
 
-        document.getElementById('pos-subtotal').textContent = AppUtils.formatCurrency(subtotal);
+                document.getElementById('pos-subtotal').textContent = AppUtils.formatCurrency(resumen.subtotal_bruto);
+                        document.getElementById('pos-subtotal-pago').textContent = AppUtils.formatCurrency(resumen.subtotal_bruto);
 
         const ivaDisplay = document.getElementById('pos-iva');
-        if (ivaDisplay) ivaDisplay.textContent = AppUtils.formatCurrency(ivaMonto);
+                if (ivaDisplay) ivaDisplay.textContent = AppUtils.formatCurrency(resumen.iva_total);
+                        document.getElementById('pos-iva-pago').textContent = AppUtils.formatCurrency(resumen.iva_total);
 
-        const ivaPercentLabel = document.getElementById('pos-iva-percent-display');
-                if (ivaPercentLabel) ivaPercentLabel.textContent = isIvaEnabled ? (tasaIva).toFixed(0) : "0";
+                        const ivaPercentLabel = document.getElementById('pos-iva-percent-display');
+                                if (ivaPercentLabel) ivaPercentLabel.textContent = resumen.base_imponible > 0 ? (IVA_RATE * 100).toFixed(0) : '0';
+                        document.getElementById('pos-iva-percent-display-pago').textContent = resumen.base_imponible > 0 ? (IVA_RATE * 100).toFixed(0) : '0';
 
-        document.getElementById('pos-total').textContent = AppUtils.formatCurrency(total);
+                        document.getElementById('pos-total').textContent = AppUtils.formatCurrency(resumen.total_pagar);
+                        document.getElementById('pos-total-pago').textContent = AppUtils.formatCurrency(resumen.total_pagar);
 
         // ─── FIX v3.10: Validación de pago vs total ───
         const totalPagado = parseFloat(activeInvoice.pago_efectivo || 0) + parseFloat(activeInvoice.pago_transferencia || 0);
+                const total = resumen.total_pagar;
         const saldoPendiente = total - totalPagado;
         const pagoExcede = totalPagado > total + 0.01;
 
@@ -1961,14 +2001,10 @@ const clearInputs = () => {
                 if (res.success && res.data) {
                     activeInvoiceId = 'FAC-' + String(res.data.id).padStart(3, '0');
                     
-                        // Aplicar configuración de IVA de la orden al toggle
-                        if (res.data.iva_activo !== undefined) {
-                            inputIvaToggle.checked = !!res.data.iva_activo;
-                            // Actualizar el display del porcentaje de IVA
-                            const ivaPercentLabel = document.getElementById('pos-iva-percent-display');
-                            if (ivaPercentLabel) {
-                                ivaPercentLabel.textContent = res.data.iva_activo ? (res.data.tasa_iva || IVA_PERCENT).toFixed(0) : "0";
-                            }
+                                        // Actualizar el display del porcentaje de IVA
+                                        const ivaPercentLabel = document.getElementById('pos-iva-percent-display');
+                                        if (ivaPercentLabel) {
+                                            ivaPercentLabel.textContent = res.data.iva_activo ? (res.data.tasa_iva || IVA_PERCENT).toFixed(0) : "0";
                         }
                     
                     await loadInvoicesFromServer();
@@ -2020,7 +2056,8 @@ const clearInputs = () => {
                             tipo: item.tipo_item === 'REPUESTO' ? 'PRODUCTO' : 'SERVICIO',
                                                 condicion_item: item.condicion_item || 'NUEVO',
                                                 iva_porcentaje: parseFloat(item.iva_porcentaje || 0),
-                                                iva_monto: parseFloat(item.iva_monto || 0)
+                                                iva_monto: parseFloat(item.iva_monto || 0),
+                                                aplica_iva: parseInt(item.aplica_iva || 0)
                         });
                     });
                 }
@@ -2043,7 +2080,9 @@ const clearInputs = () => {
                                 costo_promedio: 0,
                                 cantidad: 1,
                                 tipo: 'SERVICIO',
-                                condicion_item: 'SERVICIO'
+                                                    condicion_item: 'SERVICIO',
+                                                    iva_porcentaje: (typeof IVA_RATE !== 'undefined' ? IVA_RATE * 100 : 0),
+                                                    aplica_iva: 0
                             });
                         }
                     });

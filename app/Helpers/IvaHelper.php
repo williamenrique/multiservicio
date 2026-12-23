@@ -9,7 +9,7 @@ if (!class_exists('IvaHelper')) {
                 $db = Database::getInstance();
                 $stmt = $db->query("SELECT iva FROM table_company_settings WHERE id = 1 LIMIT 1");
                 $row = $stmt ? $stmt->single() : null;
-                self::$cached = ($row && isset($row->iva) && $row->iva !== null) ? (float)$row->iva : 0.0;
+                        self::$cached = ($row && isset($row->iva) && $row->iva !== null) ? (float)str_replace(',', '.', $row->iva) : 0.0;
             } catch (Throwable $e) {
                 self::$cached = 0.0;
             }

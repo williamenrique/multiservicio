@@ -1,5 +1,98 @@
 <?php if (!defined('URLROOT')) exit('No direct script access allowed'); ?>
 <div class="container mx-auto p-6 space-y-6">
+        <style>
+        /* ============================================================
+           COMPONENTE TOGGLE SWITCH - IVA POR �TEM
+           Dise�o: Switch moderno con Neon Green (ON) / Navy Blue (OFF)
+           Accesible: role="switch", aria-checked, keyboard nav
+           ============================================================ */
+        .iva-toggle-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-size: 0.7rem;
+            line-height: 1;
+        }
+
+        .iva-toggle {
+            position: relative;
+            width: 3rem;
+            height: 1.5rem;
+            border-radius: 0.75rem;
+            background-color: var(--navy-blue, #0f172a);
+            border: 2px solid var(--navy-blue, #0f172a);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+            appearance: none;
+        }
+
+        .iva-toggle::after {
+            content: "";
+            position: absolute;
+            top: 0.125rem;
+            left: 0.125rem;
+            width: 1.25rem;
+            height: 1.25rem;
+            border-radius: 50%;
+            background-color: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .iva-toggle[aria-checked="true"] {
+            background-color: var(--neon-green, #39FF14);
+            border-color: var(--neon-green, #39FF14);
+        }
+
+        .iva-toggle[aria-checked="true"]::after {
+            left: calc(100% - 1.375rem);
+            background-color: var(--navy-blue, #0f172a);
+        }
+
+        .iva-toggle:focus-visible {
+            outline: 2px solid var(--neon-green, #39FF14);
+            outline-offset: 2px;
+        }
+
+        .iva-toggle-wrapper {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+        }
+
+        .iva-toggle-label {
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.025em;
+            color: var(--text-muted, #64748b);
+            transition: color 0.2s ease;
+            white-space: nowrap;
+            min-width: 2.5rem;
+            text-align: center;
+        }
+
+        .iva-toggle[aria-checked="true"] + .iva-toggle-label {
+            color: var(--neon-green, #39FF14);
+        }
+
+        .iva-toggle[aria-checked="false"] + .iva-toggle-label {
+            color: var(--navy-blue, #0f172a);
+        }
+
+        /* Dark mode */
+        @media (prefers-color-scheme: dark) {
+            .iva-toggle[aria-checked="false"] { 
+                background-color: var(--bg-surface, #111827); 
+                border-color: var(--border-strong, #334155); 
+            }
+            .iva-toggle[aria-checked="false"] + .iva-toggle-label { 
+                color: var(--text-muted, #94a3b8); 
+            }
+        }
+    </style>
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
         <div>
             <a href="<?php echo URLROOT; ?>/presupuesto" class="text-slate-500 hover:text-navy-blue transition-colors flex items-center gap-2 text-sm font-semibold mb-2">
@@ -243,7 +336,7 @@
                                 <th class="px-6 py-4 text-right">P. Unitario</th>
                                 <th class="px-6 py-4 text-center">Desc. %</th>
                                 <th class="px-6 py-4 text-right">Subtotal</th>
-                                <th class="px-6 py-4 text-center">IVA %</th>
+                                <th class="px-6 py-4 text-center">IVA</th>
                                 <th class="px-6 py-4 text-right">Total</th>
                             </tr>
                         </thead>
@@ -282,7 +375,13 @@
                                     </td>
                                     <td class="px-6 py-4 text-center text-xs font-bold text-slate-600"><?php echo $detalle->descuento_porcentaje > 0 ? $detalle->descuento_porcentaje . '%' : '-'; ?></td>
                                     <td class="px-6 py-4 text-right font-bold text-slate-700">$<?php echo number_format($detalle->subtotal, 2, ',', '.'); ?></td>
-                                    <td class="px-6 py-4 text-center text-xs font-bold text-slate-600"><?php echo $detalle->iva_porcentaje > 0 ? $detalle->iva_porcentaje . '%' : '-'; ?></td>
+                                    <td class="px-6 py-4 text-center">
+                                        <?php if (isset($detalle->aplica_iva) && $detalle->aplica_iva == 1): ?>
+                                            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">IVA ON</span>
+                                        <?php else: ?>
+                                            <span class="inline-flex items-center px-2 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">IVA OFF</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="px-6 py-4 text-right font-extrabold text-navy-blue">$<?php echo number_format($detalle->total, 2, ',', '.'); ?></td>
                                 </tr>
                                 <?php endforeach; ?>
@@ -301,19 +400,19 @@
                 <div class="p-6 bg-gradient-to-r from-navy-blue to-slate-800 text-white rounded-t-2xl" style="background: linear-gradient(to right, #1e3a5f, #1e293b);">
                     <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
                         <div class="text-center">
-                            <p class="text-[10px] font-black uppercase tracking-wider opacity-70 text-white">Subtotal</p>
+                                                <p class="text-[10px] font-black uppercase tracking-wider opacity-70 text-white">Subtotal Bruto</p>
                             <p class="text-2xl font-extrabold text-white">$<?php echo number_format($presupuesto->subtotal ?? 0, 2, ',', '.'); ?></p>
                         </div>
                         <div class="text-center">
-                            <p class="text-[10px] font-black uppercase tracking-wider opacity-70 text-white">Descuentos</p>
-                            <p class="text-2xl font-extrabold text-white">-$<?php echo number_format(!empty($presupuesto->items) ? array_sum(array_column($presupuesto->items, 'descuento_monto')) : 0, 2, ',', '.'); ?></p>
+                                                <p class="text-[10px] font-black uppercase tracking-wider opacity-70 text-white">Base Imponible</p>
+                                                <p class="text-2xl font-extrabold text-white">$<?php echo number_format($presupuesto->base_imponible ?? 0, 2, ',', '.'); ?></p>
                         </div>
                         <div class="text-center">
-                            <p class="text-[10px] font-black uppercase tracking-wider opacity-70 text-white">IVA (<?php echo $presupuesto->tasa_iva ?? 0; ?>%)</p>
+                                                <p class="text-[10px] font-black uppercase tracking-wider opacity-70 text-white">IVA Total (<span id="presupuesto-iva-percent-display"><?php echo ($presupuesto->base_imponible ?? 0) > 0 ? ($presupuesto->tasa_iva ?? 0) : 0; ?>%</span>)</p>
                             <p class="text-2xl font-extrabold text-white">$<?php echo number_format($presupuesto->iva_monto ?? 0, 2, ',', '.'); ?></p>
                         </div>
                         <div class="text-center">
-                            <p class="text-[10px] font-black uppercase tracking-wider opacity-70 text-white">Total</p>
+                                                <p class="text-[10px] font-black uppercase tracking-wider opacity-70 text-white">Total a Pagar</p>
                             <p class="text-3xl font-extrabold text-neon-green">$<?php echo number_format($presupuesto->total ?? 0, 2, ',', '.'); ?></p>
                         </div>
                     </div>
@@ -982,4 +1081,16 @@ async function resetearPresupuestoDesdeVer() {
         AppUtils.showToast('Error de conexión', 'error');
     }
 }
+<script src="<?php echo URL_JS; ?>iva-item.js"></script>
+<script>
+    // Inicializar módulo IVA por ítem para presupuestos
+    document.addEventListener('DOMContentLoaded', function() {
+        // Los presupuestos usan el mismo modelo de items que facturación
+        // El renderizado de items se hace en el controlador PHP
+        // Solo necesitamos los listeners de radio si hay items editables
+        if (typeof window.initIVARadioListeners === 'function') {
+            window.initIVARadioListeners();
+        }
+    });
+</script>
 </script>

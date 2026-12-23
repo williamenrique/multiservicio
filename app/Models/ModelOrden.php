@@ -403,6 +403,7 @@ class ModelOrden {
     /**
      * Guarda ítems de la orden con IVA calculado por IvaHelper.
      * El IVA está desactivado por defecto y solo se aplica cuando el ítem lo indica explícitamente.
+         * Usa la nueva columna 'aplica_iva' (estándar unificado) y mantiene 'aplicar_iva' para compatibilidad.
      */
     public function guardarRepuestos($ordenId, $items, $reemplazar = true, $ivaActivoOrden = null) {
         if ($reemplazar) {
@@ -435,7 +436,10 @@ class ModelOrden {
             $ordenVisual = $item['orden_visual'] ?? ($index + 1);
 
             // IVA desactivado por defecto. Solo se aplica si el ítem lo indica explícitamente.
-            if (array_key_exists('aplicar_iva', $item)) {
+                // Soporta tanto 'aplica_iva' (nuevo estándar) como 'aplicar_iva' (legacy) y 'iva_activo'
+                if (array_key_exists('aplica_iva', $item)) {
+                    $aplicarIva = (bool)$item['aplica_iva'];
+                } elseif (array_key_exists('aplicar_iva', $item)) {
                 $aplicarIva = (bool)$item['aplicar_iva'];
             } elseif (array_key_exists('iva_activo', $item)) {
                 $aplicarIva = (bool)$item['iva_activo'];
@@ -451,9 +455,9 @@ class ModelOrden {
 
             $this->db->query("INSERT INTO table_orden_repuestos 
                               (orden_id, producto_id, proveedor_id, descripcion, cantidad, precio_unitario, costo_unitario,
-                               condicion_item, tipo_item, subtotal, iva_porcentaje, iva_monto, total, orden_visual, notas, aplicar_iva)
+                                   condicion_item, tipo_item, subtotal, iva_porcentaje, iva_monto, total, orden_visual, notas, aplicar_iva, aplica_iva)
                               VALUES (:oid, :pid, :prov, :desc, :cant, :precio, :costo, :cond, :tipo,
-                               :subtotal, :iva_pct, :iva_monto, :total, :orden, :notas, :aplicar_iva)");
+                                   :subtotal, :iva_pct, :iva_monto, :total, :orden, :notas, :aplicar_iva, :aplica_iva)");
             $this->db->bind(':oid', $ordenId);
             $this->db->bind(':pid', $productoId);
             $this->db->bind(':prov', $proveedorId);
@@ -470,6 +474,7 @@ class ModelOrden {
             $this->db->bind(':orden', $ordenVisual);
             $this->db->bind(':notas', $notas ? mb_strtoupper($notas, 'UTF-8') : null);
             $this->db->bind(':aplicar_iva', $calc['aplicar_iva']);
+                $this->db->bind(':aplica_iva', $calc['aplicar_iva']); // Nueva columna estándar
             $this->db->execute();
         }
         $this->recalcularTotalesOrden($ordenId);

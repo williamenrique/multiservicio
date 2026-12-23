@@ -83,8 +83,6 @@ function csrf_token() {
 }
 
 function renderView($view, $data = []) {
-    static $companyCache = null;
-
     $viewPath = APPROOT . '/Views/' . $view . '.php';
 
     if (file_exists($viewPath)) {
@@ -98,31 +96,29 @@ function renderView($view, $data = []) {
             strpos($view, 'mantenimiento/') === false
         );
 
-        if ($useLayout && $companyCache === null) {
+        // Siempre obtener configuración fresca de la empresa (sin cache estático)
+        $company = (object) [
+            'name' => SITENAME,
+            'nit' => null,
+            'iva' => 19.00,
+            'logo' => null,
+            'direccion' => null,
+            'telefono' => null
+        ];
+        if ($useLayout) {
             try {
                 $db = Database::getInstance();
                 $db->query("SELECT * FROM table_company_settings WHERE id = 1");
                 $result = $db->single();
-                $companyCache = $result ?: (object) [
-                    'name' => SITENAME,
-                    'nit' => null,
-                    'iva' => 19.00,
-                    'logo' => null,
-                    'direccion' => null,
-                    'telefono' => null
-                ];
+                if ($result) {
+                    $company = $result;
+                    // Asegurar que iva sea float (manejar coma decimal si existe)
+                    $company->iva = (float)str_replace(',', '.', $company->iva ?? 0);
+                }
             } catch (Throwable $e) {
-                $companyCache = (object) [
-                    'name' => SITENAME,
-                    'nit' => null,
-                    'iva' => 19.00,
-                    'logo' => null,
-                    'direccion' => null,
-                    'telefono' => null
-                ];
+                // Mantener valores por defecto
             }
         }
-        $company = $companyCache;
 
         if ($useLayout && file_exists(APPROOT . '/Views/inc/header.php')) {
             require_once APPROOT . '/Views/inc/header.php';

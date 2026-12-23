@@ -120,6 +120,7 @@ class ModelPresupuesto {
             'producto_id'           => $productoId,
             'tipo_item'             => $tipo,
             'condicion_item'        => $condicionItem, // v3.0
+                    'aplica_iva'            => (int)($item['aplica_iva'] ?? 0), // IVA por ítem
             'descripcion'           => $descripcion,
             'cantidad'              => max(1, (int)($item['cantidad'] ?? 1)),
             'precio_unitario'       => (float)($item['precio_unitario'] ?? 0),
@@ -540,11 +541,11 @@ class ModelPresupuesto {
                     }
 
                     $this->db->query("INSERT INTO table_presupuestos_detalle 
-                                      (presupuesto_id, producto_id, tipo_item, condicion_item, descripcion, cantidad, 
+                                                      (presupuesto_id, producto_id, tipo_item, condicion_item, aplica_iva, descripcion, cantidad, 
                                        precio_unitario, descuento_porcentaje, descuento_monto, subtotal,
                                        iva_porcentaje, iva_monto, total, orden_visual, notas)
                                       VALUES 
-                                      (:pid, :producto_id, :tipo_item, :condicion_item, :descripcion, :cantidad,
+                                                      (:pid, :producto_id, :tipo_item, :condicion_item, :aplica_iva, :descripcion, :cantidad,
                                        :precio_unitario, :descuento_porcentaje, :descuento_monto, :subtotal,
                                        :iva_porcentaje, :iva_monto, :total, :orden_visual, :notas)");
 
@@ -552,6 +553,7 @@ class ModelPresupuesto {
                     $this->db->bind(':producto_id', $it['producto_id']);
                     $this->db->bind(':tipo_item', $it['tipo_item']);
                     $this->db->bind(':condicion_item', $it['condicion_item']); // v3.0
+                                    $this->db->bind(':aplica_iva', $it['aplica_iva']); // IVA por ítem
                     $this->db->bind(':descripcion', mb_strtoupper($it['descripcion'], 'UTF-8'));
                     $this->db->bind(':cantidad', $it['cantidad']);
                     $this->db->bind(':precio_unitario', $it['precio_unitario']);
@@ -655,11 +657,11 @@ class ModelPresupuesto {
                     }
 
                     $this->db->query("INSERT INTO table_presupuestos_detalle 
-                                      (presupuesto_id, producto_id, tipo_item, condicion_item, descripcion, cantidad, 
+                                                  (presupuesto_id, producto_id, tipo_item, condicion_item, aplica_iva, descripcion, cantidad, 
                                        precio_unitario, descuento_porcentaje, descuento_monto, subtotal,
                                        iva_porcentaje, iva_monto, total, orden_visual, notas)
                                       VALUES 
-                                      (:pid, :producto_id, :tipo_item, :condicion_item, :descripcion, :cantidad,
+                                                  (:pid, :producto_id, :tipo_item, :condicion_item, :aplica_iva, :descripcion, :cantidad,
                                        :precio_unitario, :descuento_porcentaje, :descuento_monto, :subtotal,
                                        :iva_porcentaje, :iva_monto, :total, :orden_visual, :notas)");
 
@@ -667,6 +669,7 @@ class ModelPresupuesto {
                     $this->db->bind(':producto_id', $it['producto_id']);
                     $this->db->bind(':tipo_item', $it['tipo_item']);
                     $this->db->bind(':condicion_item', $it['condicion_item']); // v3.0
+                                $this->db->bind(':aplica_iva', $it['aplica_iva']); // IVA por ítem
                     $this->db->bind(':descripcion', mb_strtoupper($it['descripcion'], 'UTF-8'));
                     $this->db->bind(':cantidad', $it['cantidad']);
                     $this->db->bind(':precio_unitario', $it['precio_unitario']);
@@ -954,6 +957,11 @@ class ModelPresupuesto {
                 'condicion_item' => $item->condicion_item ?? null, // v3.0 snapshot
                 'costo_promedio' => (float)($item->costo_promedio ?? 0),
                 'notas'          => $item->notas,
+                        'aplica_iva'     => (int)($item->aplica_iva ?? 0), // IVA por ítem
+                        'iva_porcentaje' => (float)($item->iva_porcentaje ?? 0),
+                        'iva_monto'      => (float)($item->iva_monto ?? 0),
+                        'subtotal'       => (float)($item->subtotal ?? 0),
+                        'total'          => (float)($item->total ?? 0),
             ];
         }
 

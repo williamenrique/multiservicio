@@ -58,7 +58,8 @@ class ModelFacturacion {
         $like = "%$termino%";
         $this->db->query("SELECT 
                             i.id, i.codigo, i.nombre, i.marca, i.categoria, i.condicion,
-                            i.stock, i.stock as stock_total, i.precio, i.costo_promedio,
+                                i.stock, i.stock as stock_total, i.precio, i.costo_promedio, 
+                                COALESCE(i.iva, 19.00) as iva,
                             i.oferta_activa, i.oferta_porcentaje, i.oferta_fecha_inicio, i.oferta_fecha_fin,
                             CASE 
                                 WHEN i.oferta_activa = 1 AND i.oferta_porcentaje > 0
@@ -168,6 +169,9 @@ class ModelFacturacion {
                     'tipo' => $it->producto_id ? 'PRODUCTO' : 'SERVICIO',
                     'iva_porcentaje' => (float)($it->iva_porcentaje ?? 0),
                     'iva_monto' => (float)($it->iva_monto ?? 0),
+                                    'aplica_iva' => (int)($it->aplica_iva ?? 0),
+                                    'subtotal_linea' => (float)($it->subtotal_linea ?? 0),
+                                    'total_linea' => (float)($it->total_linea ?? 0),
                 ];
             }, $items);
         }
@@ -235,6 +239,9 @@ class ModelFacturacion {
                     'temp_id' => bin2hex(random_bytes(4)),
                     'iva_porcentaje' => (float)($it->iva_porcentaje ?? 0),
                     'iva_monto' => (float)($it->iva_monto ?? 0),
+                                    'aplica_iva' => (int)($it->aplica_iva ?? 0),
+                                    'subtotal_linea' => (float)($it->subtotal_linea ?? 0),
+                                    'total_linea' => (float)($it->total_linea ?? 0),
                     'en_oferta' => (int)($it->en_oferta ?? $enOferta) === 1,
                     'oferta_porcentaje' => (float)($it->oferta_porcentaje ?? $ofertaPct),
                     'precio_original' => (float)($it->precio_original ?? $precioBase),
@@ -270,6 +277,9 @@ class ModelFacturacion {
                         'temp_id' => bin2hex(random_bytes(4)),
                         'iva_porcentaje' => 0,
                         'iva_monto' => 0,
+                                            'aplica_iva' => 0,
+                                            'subtotal_linea' => 0,
+                                            'total_linea' => 0,
                     ];
                 }
             }

@@ -5,7 +5,7 @@ try {
     $dbIva->query("SELECT iva FROM table_company_settings WHERE id = 1");
     $rowIva = $dbIva->single();
     if ($rowIva && isset($rowIva->iva) && $rowIva->iva !== null) {
-        $ivaEmpresa = (float)$rowIva->iva;
+        $ivaEmpresa = (float)str_replace(',', '.', $rowIva->iva);
     }
 } catch (Throwable $e) {
 }
@@ -21,7 +21,109 @@ window.itemOrdenVisual = 0;
 window.lastRepuestoResults = [];
 window.presupuestoItems = [];
 window.presupuestoSeleccionadoId = null;
+// IVA rate from company settings
+window.IVA_RATE = <?php echo (float)$ivaEmpresa / 100; ?>;
 </script>
+<style>
+/* ============================================================
+   COMPONENTE TOGGLE SWITCH - IVA POR ÍTEM
+   Diseño: Switch moderno con Neon Green (ON) / Navy Blue (OFF)
+   Accesible: role="switch", aria-checked, keyboard nav
+   ============================================================ */
+.iva-toggle-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.7rem;
+    line-height: 1;
+}
+
+.iva-toggle-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+
+.iva-toggle {
+    position: relative;
+    width: 3rem;
+    height: 1.5rem;
+    border-radius: 0.75rem;
+    background-color: var(--navy-blue, #0f172a);
+    border: 2px solid var(--navy-blue, #0f172a);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    appearance: none;
+}
+
+.iva-toggle::after {
+    content: "";
+    position: absolute;
+    top: 0.125rem;
+    left: 0.125rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background-color: white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.iva-toggle[aria-checked="true"] {
+    background-color: var(--neon-green, #39FF14);
+    border-color: var(--neon-green, #39FF14);
+}
+
+.iva-toggle[aria-checked="true"]::after {
+    left: calc(100% - 1.375rem);
+    background-color: var(--navy-blue, #0f172a);
+}
+
+.iva-toggle:focus-visible {
+    outline: 2px solid var(--neon-green, #39FF14);
+    outline-offset: 2px;
+}
+
+.iva-toggle-wrapper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+}
+
+.iva-toggle-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.025em;
+    color: var(--text-muted, #64748b);
+    transition: color 0.2s ease;
+    white-space: nowrap;
+    min-width: 2.5rem;
+    text-align: center;
+}
+
+.iva-toggle[aria-checked="true"] + .iva-toggle-label {
+    color: var(--neon-green, #39FF14);
+}
+
+.iva-toggle[aria-checked="false"] + .iva-toggle-label {
+    color: var(--navy-blue, #0f172a);
+}
+
+/* Dark mode */
+@media (prefers-color-scheme: dark) {
+    .iva-toggle[aria-checked="false"] { 
+        background-color: var(--bg-surface, #111827); 
+        border-color: var(--border-strong, #334155); 
+    }
+    .iva-toggle[aria-checked="false"] + .iva-toggle-label { 
+        color: var(--text-muted, #94a3b8); 
+    }
+}
+</style>
 
 <div class="space-y-6">
     <div class="bg-navy-blue p-6 rounded-xl border border-gray-800 shadow-lg flex flex-col md:flex-row justify-between items-center gap-4">
@@ -275,10 +377,12 @@ window.presupuestoSeleccionadoId = null;
                                 <input type="number" id="item_costo" value="0" min="0" step="0.01" class="w-full bg-white border border-purple-200 rounded-lg px-3 py-2 text-sm text-right outline-none">
                             </div>
                             <div class="flex items-end">
-                                <label class="flex items-center gap-2 cursor-pointer text-xs font-bold text-purple-700">
-                                    <input type="checkbox" id="item_aplicar_iva" class="w-4 h-4 text-purple-600 border-purple-300 rounded focus:ring-purple-500">
-                                    <span>Aplicar IVA (<?php echo number_format($ivaEmpresa, 2); ?>%)</span>
-                                </label>
+                                <label class="block text-xs font-bold text-purple-700 mb-1">IVA</label>
+                                <div id="item_iva_radio" class="iva-cell" style="width: 140px;">
+                                    <!-- Se renderiza dinámicamente con IVA_UI.renderRadio -->
+                                    <input type="hidden" id="item_aplica_iva" value="0">
+                                </div>
+                                <input type="hidden" id="item_iva_porcentaje" value="<?php echo number_format($ivaEmpresa, 2); ?>">
                             </div>
                         </div>
                         <div>
@@ -300,7 +404,27 @@ window.presupuestoSeleccionadoId = null;
                         </div>
                     </div>
 
-                    <!-- Totales -->
+                    <!-- Resumen Fiscal (4 valores) -->
+                    <div class="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="font-medium text-slate-600">Subtotal Bruto:</span>
+                            <span id="subtotal-bruto-display" class="font-bold text-slate-800">$0.00</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="font-medium text-slate-600">Base Imponible:</span>
+                            <span id="base-imponible-display" class="font-bold text-slate-800">$0.00</span>
+                        </div>
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="font-medium text-slate-600">IVA Total (<span id="iva-percent-display">0</span>%):</span>
+                            <span id="iva-total-display" class="font-bold text-slate-800">$0.00</span>
+                        </div>
+                        <div class="flex justify-between items-center text-lg border-t-2 border-slate-300 pt-2">
+                            <span class="font-black text-navy-blue">Total a Pagar:</span>
+                            <span id="total-pagar-display" class="font-black text-neon-green">$0.00</span>
+                        </div>
+                    </div>
+
+                    <!-- Desglose por Tipo -->
                     <div class="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                         <div class="flex justify-between items-center text-sm">
                             <span class="font-medium text-slate-600">Subtotal Repuestos:</span>
@@ -364,7 +488,7 @@ window.CSRF_TOKEN = (function() {
     return t;
 })();
 
-const IVA_RATE_ORDEN = <?php echo json_encode($ivaEmpresa); ?>;
+const IVA_RATE_ORDEN = <?php echo json_encode((float)$ivaEmpresa / 100); ?>;
 
 async function fetchJsonSeguro(url, options = {}) {
     const resp = await fetch(url, options);
@@ -598,7 +722,16 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('item_cantidad').value = 1;
         document.getElementById('item_precio').value = item.precio_final || item.precio || 0;
         document.getElementById('item_costo').value = item.costo_promedio || 0;
-        document.getElementById('item_aplicar_iva').checked = false;
+        document.getElementById('item_iva_porcentaje').value = item.iva || '<?php echo number_format($ivaEmpresa, 2); ?>';
+        document.getElementById('item_aplica_iva').value = 0;
+        // Renderizar radio IVA
+        if (typeof IVA_UI !== 'undefined' && typeof IVA_UI.renderRadio === 'function') {
+            document.getElementById('item_iva_radio').innerHTML = IVA_UI.renderRadio({
+                id: 'form_item',  // Identificador para formulario
+                iva_porcentaje: item.iva || '<?php echo number_format($ivaEmpresa, 2); ?>',
+                aplica_iva: 0
+            });
+        }
         const proveedorInfo = item.proveedor_nombre ? ` | Proveedor: ${item.proveedor_nombre}${item.es_propio ? ' (PROPIO)' : ''}` : '';
         document.getElementById('item_notas').value = `Código: ${item.codigo || 'N/A'} | Marca: ${item.marca || 'N/A'}${proveedorInfo}`;
         const formManual = document.getElementById('form-item-manual');
@@ -620,7 +753,16 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('item_cantidad').value = 1;
         document.getElementById('item_precio').value = 0;
         document.getElementById('item_costo').value = 0;
-        document.getElementById('item_aplicar_iva').checked = false;
+        document.getElementById('item_iva_porcentaje').value = '<?php echo number_format($ivaEmpresa, 2); ?>';
+        document.getElementById('item_aplica_iva').value = 0;
+        // Renderizar radio IVA
+        if (typeof IVA_UI !== 'undefined' && typeof IVA_UI.renderRadio === 'function') {
+            document.getElementById('item_iva_radio').innerHTML = IVA_UI.renderRadio({
+                id: 'form_item',  // Identificador para formulario
+                iva_porcentaje: '<?php echo number_format($ivaEmpresa, 2); ?>',
+                aplica_iva: 0
+            });
+        }
         document.getElementById('item_notas').value = '';
         document.getElementById('form-item-title').textContent = tipo === 'MANO_OBRA' ? 'Agregar Mano de Obra' : 'Agregar Repuesto Manual';
         toggleCamposTipoItem();
@@ -662,8 +804,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const precio = parseFloat(document.getElementById('item_precio').value) || 0;
         let costo = parseFloat(document.getElementById('item_costo').value) || 0;
         if (tipo === 'MANO_OBRA') costo = 0;
-        const aplicarIva = !!document.getElementById('item_aplicar_iva')?.checked;
-        const iva = aplicarIva ? IVA_RATE_ORDEN : 0;
+        const ivaPorcentaje = parseFloat(document.getElementById('item_iva_porcentaje').value) || 0;
+        const aplicaIva = parseInt(document.getElementById('item_aplica_iva').value) || 0;
+        const iva = aplicaIva === 1 ? ivaPorcentaje : 0;
         const condicion = tipo === 'MANO_OBRA' ? 'SERVICIO' : document.getElementById('item_condicion').value;
         const notas = document.getElementById('item_notas').value.trim().toUpperCase();
         const productoId = document.getElementById('form-item-manual').dataset.producto_id || null;
@@ -693,7 +836,8 @@ document.addEventListener('DOMContentLoaded', () => {
             costo_unitario: costo,
             condicion_item: condicion,
             tipo_item: tipo,
-            iva_porcentaje: iva,
+            iva_porcentaje: ivaPorcentaje,
+            aplica_iva: aplicaIva,
             iva_monto: ivaMonto,
             subtotal: subtotal,
             total: total,
@@ -720,7 +864,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 : `<span>Cant: <strong>${item.cantidad}</strong></span>
                    <span>Precio: <strong>$${item.precio_unitario.toFixed(2)}</strong></span>
                    <span>Subtotal: <strong>$${item.subtotal.toFixed(2)}</strong></span>`;
-            const ivaTexto = item.iva_porcentaje > 0 ? `${item.iva_porcentaje}%` : 'No aplica';
+            
+            // IVA Radio custom por ítem
+            const ivaRadioHtml = (typeof IVA_UI !== 'undefined' && typeof IVA_UI.renderRadio === 'function')
+                ? IVA_UI.renderRadio({...item, iva_porcentaje: item.iva_porcentaje || 0, aplica_iva: item.aplica_iva || 0})
+                : '';
+            
             return `
                 <div class="item-orden-row flex flex-col gap-2 p-3 bg-white border border-slate-200 rounded-xl" data-index="${index}">
                     <div class="flex justify-between items-start">
@@ -733,6 +882,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                         <div class="flex items-center gap-2 ml-2">
                             <span class="text-sm font-bold text-slate-700">$${item.total.toFixed(2)}</span>
+                            <td class="px-4 py-1 iva-cell" style="width: 140px;">${ivaRadioHtml}</td>
                             <button type="button" onclick="eliminarItemOrden(${index})" class="text-rose-500 hover:text-rose-700 p-1" title="Eliminar">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i>
                             </button>
@@ -740,7 +890,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                     <div class="grid grid-cols-2 md:grid-cols-5 gap-2 text-[10px] text-slate-600 pl-8">
                         ${detalle}
-                        <span>IVA: <strong>${ivaTexto}</strong></span>
+                        <span>IVA: <strong>${item.iva_porcentaje > 0 ? item.iva_porcentaje + '%' : 'No aplica'}</strong></span>
                         <span>Total: <strong class="text-navy-blue">$${item.total.toFixed(2)}</strong></span>
                     </div>
                 </div>`;
@@ -756,20 +906,63 @@ document.addEventListener('DOMContentLoaded', () => {
         actualizarTotalesOrden();
     };
 
+    // Callback para cuando cambia el IVA de un ítem en la lista (toggle switch)
+    window.onIvaItemChange = (itemId, itemName, aplicaIvaValue) => {
+        const item = window.itemsOrden.find(i => 
+            String(i.id) === String(itemId) || i.nombre === itemName
+        );
+        if (item) {
+            item.aplica_iva = aplicaIvaValue;
+            // Recalcular subtotal, iva_monto, total
+            const subtotal = item.precio_unitario * item.cantidad;
+            const ivaPorcentaje = item.iva_porcentaje || 0;
+            const ivaMonto = aplicaIvaValue === 1 ? subtotal * (ivaPorcentaje / 100) : 0;
+            item.iva_monto = ivaMonto;
+            item.subtotal = subtotal;
+            item.total = subtotal + ivaMonto;
+            renderItemsOrden();
+            actualizarTotalesOrden();
+        }
+    };
+
     function actualizarTotalesOrden() {
+        // Preparar items para IVA_ITEM.calcResumen
+        const itemsParaCalculo = window.itemsOrden.map(item => ({
+            precio: item.precio_unitario,
+            cantidad: item.cantidad,
+            iva_porcentaje: item.iva_porcentaje || 0,
+            aplica_iva: item.aplica_iva || 0
+        }));
+
+        // Calcular resumen usando IVA_ITEM
+        let resumen = { subtotal_bruto: 0, base_imponible: 0, iva_total: 0, total_pagar: 0 };
+        if (typeof IVA_ITEM !== 'undefined' && typeof IVA_ITEM.calcResumen === 'function') {
+            resumen = IVA_ITEM.calcResumen(itemsParaCalculo);
+        }
+
+        // Separar por tipo para mostrar en UI
         let totalRepuestos = 0;
         let totalManoObra = 0;
-        let totalIva = 0;
         window.itemsOrden.forEach(item => {
             if (item.tipo_item === 'REPUESTO') totalRepuestos += item.total;
             else totalManoObra += item.total;
-            totalIva += item.iva_monto || 0;
         });
-        const totalGeneral = totalRepuestos + totalManoObra;
+        const totalGeneral = resumen.total_pagar;
+
         document.getElementById('total-repuestos').textContent = '$' + totalRepuestos.toFixed(2);
         document.getElementById('total-mano-obra').textContent = '$' + totalManoObra.toFixed(2);
-        document.getElementById('total-iva').textContent = '$' + totalIva.toFixed(2);
+        document.getElementById('total-iva').textContent = '$' + resumen.iva_total.toFixed(2);
         document.getElementById('total-general').textContent = '$' + totalGeneral.toFixed(2);
+        
+        // Actualizar elementos de resumen fiscal si existen
+        const subtotalDisplay = document.getElementById('subtotal-bruto-display');
+        if (subtotalDisplay) subtotalDisplay.textContent = '$' + resumen.subtotal_bruto.toFixed(2);
+        const baseImponibleDisplay = document.getElementById('base-imponible-display');
+        if (baseImponibleDisplay) baseImponibleDisplay.textContent = '$' + resumen.base_imponible.toFixed(2);
+        const ivaTotalDisplay = document.getElementById('iva-total-display');
+        if (ivaTotalDisplay) ivaTotalDisplay.textContent = '$' + resumen.iva_total.toFixed(2);
+        const totalPagarDisplay = document.getElementById('total-pagar-display');
+        if (totalPagarDisplay) totalPagarDisplay.textContent = '$' + resumen.total_pagar.toFixed(2);
     }
 
     window.renderItemsOrden = renderItemsOrden;
@@ -1006,4 +1199,14 @@ document.getElementById('formNuevaOrden').addEventListener('submit', async funct
         if (window.lucide) lucide.createIcons();
     }
 });
+</script>
+
+<script src="<?php echo URL_JS; ?>iva-item.js"></script>
+<script>
+    /* Inicializar módulo IVA por ítem para órdenes de servicio */
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof IVA_UI !== 'undefined' && typeof IVA_UI.init === 'function') {
+            IVA_UI.init();
+        }
+    });
 </script>

@@ -32,7 +32,7 @@ function getIvaRateSafe(): float {
         $db = Database::getInstance();
         $stmt = $db->query("SELECT iva FROM table_company_settings WHERE id = 1 LIMIT 1");
         $row = $stmt ? $stmt->single() : null;
-        return ($row && isset($row->iva) && $row->iva !== null) ? (float)$row->iva : 19.0;
+        return ($row && isset($row->iva) && $row->iva !== null) ? (float)str_replace(',', '.', $row->iva) : 19.0;
     } catch (Throwable $e) {
         return 19.0;
     }
@@ -59,13 +59,31 @@ class BillingService {
         try {
             $this->db->beginTransaction();
 
-            // 1. Cálculos de totales
+                // 1. Cálculos de totales POR ÍTEM (IVA por ítem)
             $subtotal = 0;
-            foreach($datos['items'] as $it) $subtotal += ($it['precio'] * $it['cantidad']);
-            
-            $tasaIva = (float)($datos['tasa_iva'] ?? getIvaRateSafe());
-            $iva = ($datos['aplicar_iva'] ?? false || !empty($datos['iva_activo'])) ? ($subtotal * ($tasaIva / 100)) : 0;
-            $totalVenta = $subtotal + $iva;
+                $iva = 0.0;
+                foreach ($datos['items'] as $it) {
+                    $precio = (float)($it['precio'] ?? 0);
+                    $cantidad = (int)($it['cantidad'] ?? 0);
+                    $sub = round($precio * $cantidad, 2);
+                    $subtotal += $sub;
+
+                    // IVA POR ÍTEM: usar aplica_iva (0/1) del payload
+                    $aplicaIva = isset($it['aplica_iva']) ? (int)$it['aplica_iva'] : 0;
+                    $ivaPct = isset($it['iva_porcentaje']) ? (float)$it['iva_porcentaje'] : 0;
+                    $ivaMonto = isset($it['iva_monto']) ? (float)$it['iva_monto'] : 0;
+                
+                    if ($aplicaIva === 1) {
+                        if ($ivaMonto > 0) {
+                            $iva += $ivaMonto;
+                        } elseif ($ivaPct > 0) {
+                            $iva += round($sub * ($ivaPct / 100), 2);
+                        }
+                    }
+                }
+                $subtotal = round($subtotal, 2);
+                $iva = round($iva, 2);
+                $totalVenta = round($subtotal + $iva, 2);
             
             $pagoEfe = (float)($datos['pago_efectivo'] ?? 0);
             $pagoTra = (float)($datos['pago_transferencia'] ?? 0);
@@ -128,9 +146,29 @@ class BillingService {
                         );
                     }
 
+                        // IVA POR ÍTEM: calcular subtotal_linea, iva_monto, total_linea
+                        $precio = (float)$item['precio'];
+                        $cantidad = (int)$origen['cantidad'];
+                        $aplicaIva = isset($item['aplica_iva']) ? (int)$item['aplica_iva'] : 0;
+                        $ivaPct = isset($item['iva_porcentaje']) ? (float)$item['iva_porcentaje'] : 0;
+                        $ivaMonto = isset($item['iva_monto']) ? (float)$item['iva_monto'] : 0;
+                        $subtotalLinea = round($precio * $cantidad, 2);
+                    
+                        if ($aplicaIva === 1) {
+                            if ($ivaMonto == 0 && $ivaPct > 0) {
+                                $ivaMonto = round($subtotalLinea * ($ivaPct / 100), 2);
+                            }
+                        } else {
+                            $ivaPct = 0;
+                            $ivaMonto = 0;
+                        }
+                        $totalLinea = round($subtotalLinea + $ivaMonto, 2);
+
                     $this->db->query("INSERT INTO table_facturas_detalle
-                                      (factura_id, producto_id, proveedor_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item)
-                                      VALUES (:vid, :pid, :prov, :mid, :desc, :cant, :pre, :costo, :cond)");
+                                          (factura_id, producto_id, proveedor_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item, 
+                                           aplica_iva, iva_porcentaje, iva_monto, subtotal_linea, total_linea)
+                                          VALUES (:vid, :pid, :prov, :mid, :desc, :cant, :pre, :costo, :cond, 
+                                                  :aplica_iva, :iva_pct, :iva_monto, :subtotal_linea, :total_linea)");
                     $this->db->bind(':vid', $ventaId);
                     $this->db->bind(':pid', $producto ? $item['id'] : null);
                     $this->db->bind(':prov', $origen['proveedor_id']);
@@ -140,6 +178,11 @@ class BillingService {
                     $this->db->bind(':pre', $item['precio']);
                     $this->db->bind(':costo', $costoProveedor);
                     $this->db->bind(':cond', $condicionItem);
+                        $this->db->bind(':aplica_iva', $aplicaIva);
+                        $this->db->bind(':iva_pct', $ivaPct);
+                        $this->db->bind(':iva_monto', $ivaMonto);
+                        $this->db->bind(':subtotal_linea', $subtotalLinea);
+                        $this->db->bind(':total_linea', $totalLinea);
                     $this->db->execute();
 
                     if ($producto && $status !== 'PENDIENTE') {

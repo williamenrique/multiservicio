@@ -59,7 +59,7 @@ ob_start();
         </tr>
         <?php if (!empty($iva) && $iva > 0): ?>
         <tr>
-            <td colspan="3" style="text-align:right;">IVA (<?= number_format(($iva_tasa ?? 19), 0) ?>%):</td>
+            <td colspan="3" style="text-align:right;">IVA (<?= number_format(($iva_tasa ?? 0), 0) ?>%):</td>
             <td>$<?= number_format($iva, 2) ?></td>
         </tr>
         <?php endif; ?>
