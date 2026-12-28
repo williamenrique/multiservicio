@@ -154,8 +154,11 @@ class ModelFacturacion {
                         $ofertaPct = (float)$it->oferta_porcentaje;
                     }
                 }
+                            // Generar temp_id único para cada item (necesario para IVA_UI en frontend)
+                            $tempId = $it->producto_id ? 'prod_' . $it->producto_id : 'serv_' . bin2hex(random_bytes(4));
                 return [
                     'id' => $it->producto_id,
+                                'temp_id' => $tempId,
                     'proveedor_id' => $it->proveedor_id,
                     'proveedor_nombre' => $it->proveedor_nombre,
                     'nombre' => $it->descripcion,
@@ -179,112 +182,58 @@ class ModelFacturacion {
     }
 
     public function obtenerBorradorPorOrden($ordenId) {
-        $this->db->query("SELECT v.*, v.observaciones as observaciones, 
-                                 os.diagnostico_entrada as diagnostico_entrada, os.observaciones as observaciones_orden,
-                                 os.iva_activo as orden_iva_activo, os.tasa_iva as orden_tasa_iva,
-                                 c.nombre as cliente_nombre, COALESCE(vh.placa, v.placa) as placa, 
-                                 COALESCE(vh.modelo, v.modelo_vehiculo) as modelo_vehiculo,
-                                 os.mecanico_id,
-                                 'OS' as tipo_procedencia
-                          FROM table_facturas v 
-                          LEFT JOIN table_ordenes_servicio os ON v.orden_id = os.id
-                          LEFT JOIN table_vehiculos vh ON v.placa = vh.placa
-                          LEFT JOIN table_clientes c ON v.cliente_id = c.id
-                          WHERE v.orden_id = :oid AND v.status = 'PENDIENTE' LIMIT 1");
-        $this->db->bind(':oid', $ordenId);
-        $venta = $this->db->single();
+        $sql = "SELECT f.*, c.nombre as cliente_nombre, o.placa, o.modelo_vehiculo, o.mecanico_id, o.diagnostico_entrada, o.diagnostico_salida, o.iva_activo as orden_iva_activo, o.tasa_iva as orden_tasa_iva, u.nombre as usuario_nombre
+                FROM table_facturas f
+                LEFT JOIN table_clientes c ON f.cliente_id = c.id
+                LEFT JOIN table_ordenes_servicio o ON f.orden_id = o.id
+                LEFT JOIN table_usuarios u ON f.usuario_id = u.id
+                WHERE f.orden_id = ? AND f.estado = 'BORRADOR' LIMIT 1";
+        $this->db->query($sql);
+        $this->db->bind(1, $ordenId);
+        $borrador = $this->db->single();
 
-        if ($venta) {
-            $this->db->query("SELECT vd.*, p.nombre as proveedor_nombre,
-                                i.id as prod_id, i.nombre as producto_nombre, i.precio as producto_precio_actual,
-                                i.condicion as producto_condicion_actual,
-                                i.oferta_activa, i.oferta_porcentaje, i.oferta_fecha_inicio, i.oferta_fecha_fin,
-                                CASE WHEN i.oferta_activa = 1 AND i.oferta_porcentaje > 0
-                                     AND (i.oferta_fecha_inicio IS NULL OR i.oferta_fecha_inicio <= CURDATE())
-                                     AND (i.oferta_fecha_fin IS NULL OR i.oferta_fecha_fin >= CURDATE())
-                                THEN 1 ELSE 0 END as en_oferta_vigente
-                              FROM table_facturas_detalle vd 
-                              LEFT JOIN table_inventario i ON vd.producto_id = i.id
-                              LEFT JOIN table_proveedores p ON vd.proveedor_id = p.id
-                              WHERE vd.factura_id = :vid");
-            $this->db->bind(':vid', $venta->id);
-            $items = $this->db->resultSet();
-            
-            $venta->items = array_map(function($it) {
-                $enOferta = false;
-                $precioBase = null;
-                $ofertaPct = 0;
-                if ($it->producto_id && (int)$it->en_oferta_vigente === 1) {
-                    $precioUnitarioGuardado = (float)$it->precio_unitario;
-                    $precioBaseActual = (float)$it->producto_precio_actual;
-                    if ($precioUnitarioGuardado < $precioBaseActual - 0.01) {
-                        $enOferta = true;
-                        $precioBase = $precioBaseActual;
-                        $ofertaPct = (float)$it->oferta_porcentaje;
-                    }
-                }
+        if ($borrador) {
+            $sqlDet = "SELECT fd.*, p.nombre as producto_nombre, p.iva as producto_iva, p.condicion as producto_condicion, pr.nombre as proveedor_nombre,
+                              o.precio_unitario as oferta_precio_original, o.porcentaje_descuento as oferta_porcentaje,
+                              CASE WHEN o.id IS NOT NULL AND o.estado = 'ACTIVA' AND NOW() BETWEEN o.fecha_inicio AND o.fecha_fin THEN 1 ELSE 0 END as en_oferta_vigente
+                       FROM table_facturas_detalle fd
+                       LEFT JOIN table_productos p ON fd.producto_id = p.id
+                       LEFT JOIN table_proveedores pr ON fd.proveedor_id = pr.id
+                       LEFT JOIN table_ofertas o ON fd.producto_id = o.producto_id AND o.estado = 'ACTIVA' AND NOW() BETWEEN o.fecha_inicio AND o.fecha_fin
+                       WHERE fd.factura_id = ?";
+            $this->db->query($sqlDet);
+            $this->db->bind(1, $borrador['id']);
+            $detalles = $this->db->resultSet();
+
+            $borrador['items'] = array_map(function($d) {
+                $enOferta = !empty($d['en_oferta_vigente']) && $d['en_oferta_vigente'] == 1;
+                $precioActual = (float)$d['precio_unitario'];
+                $precioBase = $enOferta && !empty($d['oferta_precio_original']) ? (float)$d['oferta_precio_original'] : $precioActual;
+                $ofertaPct = $enOferta && !empty($d['oferta_porcentaje']) ? (float)$d['oferta_porcentaje'] : 0;
+                $aplicaIva = isset($d['aplica_iva']) ? (int)$d['aplica_iva'] : ((float)($d['iva_monto'] ?? 0) > 0 ? 1 : 0);
+                $ivaPct = isset($d['iva_porcentaje']) ? (float)$d['iva_porcentaje'] : (float)($d['producto_iva'] ?? 0);
+
                 return [
-                    'id' => $it->producto_id,
-                    'proveedor_id' => $it->proveedor_id,
-                    'proveedor_nombre' => $it->proveedor_nombre,
-                    'nombre' => $it->descripcion,
-                    'precio' => (float)$it->precio_unitario,
+                    'id' => $d['producto_id'],
+                    'producto_id' => $d['producto_id'],
+                    'proveedor_id' => $d['proveedor_id'] ?? null,
+                    'proveedor_nombre' => $d['proveedor_nombre'] ?? null,
+                    'nombre' => $d['descripcion'],
+                    'precio' => $precioActual,
                     'precio_base' => $precioBase,
                     'en_oferta' => $enOferta,
                     'oferta_porcentaje' => $ofertaPct,
-                    'condicion_item' => $it->condicion_item ?? $it->producto_condicion_actual ?? null,
-                    'costo_promedio' => (float)($it->costo_unitario ?? 0),
-                    'cantidad' => (int)$it->cantidad,
-                    'tipo' => $it->producto_id ? 'PRODUCTO' : 'SERVICIO',
-                    'temp_id' => bin2hex(random_bytes(4)),
-                    'iva_porcentaje' => (float)($it->iva_porcentaje ?? 0),
-                    'iva_monto' => (float)($it->iva_monto ?? 0),
-                                    'aplica_iva' => (int)($it->aplica_iva ?? 0),
-                                    'subtotal_linea' => (float)($it->subtotal_linea ?? 0),
-                                    'total_linea' => (float)($it->total_linea ?? 0),
-                    'en_oferta' => (int)($it->en_oferta ?? $enOferta) === 1,
-                    'oferta_porcentaje' => (float)($it->oferta_porcentaje ?? $ofertaPct),
-                    'precio_original' => (float)($it->precio_original ?? $precioBase),
+                    'condicion_item' => strtoupper($d['condicion_item'] ?? $d['producto_condicion'] ?? ($d['tipo_item'] === 'SERVICIO' ? 'SERVICIO' : 'NUEVO')),
+                    'cantidad' => (int)$d['cantidad'],
+                    'tipo' => $d['tipo_item'],
+                    'costo_promedio' => (float)($d['costo_unitario'] ?? 0),
+                    'iva_porcentaje' => $ivaPct,
+                    'iva_monto' => (float)($d['iva_monto'] ?? 0),
+                    'aplica_iva' => $aplicaIva
                 ];
-            }, $items);
-
-            // Fusionar servicios de la OS que no estén ya como items
-            $this->db->query("SELECT * FROM table_orden_servicios WHERE orden_id = :oid ORDER BY orden_visual ASC, id ASC");
-            $this->db->bind(':oid', $ordenId);
-            $serviciosOS = $this->db->resultSet();
-            $serviciosExistentes = [];
-            foreach ($venta->items as $item) {
-                if ($item['tipo'] === 'SERVICIO') {
-                    $serviciosExistentes[strtoupper(trim($item['nombre']))] = true;
-                }
-            }
-            foreach ($serviciosOS as $servicio) {
-                $key = strtoupper(trim($servicio->descripcion));
-                if (!isset($serviciosExistentes[$key])) {
-                    $venta->items[] = [
-                        'id' => null,
-                        'proveedor_id' => null,
-                        'proveedor_nombre' => '',
-                        'nombre' => $servicio->descripcion,
-                        'precio' => 0,
-                        'precio_base' => null,
-                        'en_oferta' => false,
-                        'oferta_porcentaje' => 0,
-                        'condicion_item' => 'SERVICIO',
-                        'costo_promedio' => 0,
-                        'cantidad' => 1,
-                        'tipo' => 'SERVICIO',
-                        'temp_id' => bin2hex(random_bytes(4)),
-                        'iva_porcentaje' => 0,
-                        'iva_monto' => 0,
-                                            'aplica_iva' => 0,
-                                            'subtotal_linea' => 0,
-                                            'total_linea' => 0,
-                    ];
-                }
-            }
+            }, $detalles);
         }
-        return $venta;
+        return $borrador;
     }
 
     /**

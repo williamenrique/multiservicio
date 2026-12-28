@@ -1295,7 +1295,9 @@ document.addEventListener('DOMContentLoaded', function() {
     // Callback para cuando cambia el IVA de un ítem (toggle switch)
     window.onIvaItemChange = (itemId, itemName, aplicaIvaValue) => {
         const item = carrito.find(i => 
-            String(i.id) === String(itemId) || i.nombre === itemName
+            String(i.id) === String(itemId) || 
+            String(i.temp_id) === String(itemId) || 
+            i.nombre === itemName
         );
         if (item) {
             item.aplica_iva = aplicaIvaValue;

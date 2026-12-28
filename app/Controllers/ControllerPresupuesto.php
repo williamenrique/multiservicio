@@ -2,7 +2,7 @@
 /**
  * Controlador de Presupuestos
  * Gestiona la creación, edición, envío y seguimiento de presupuestos/cotizaciones.
- * 
+ *
  * FLUJO SIMPLIFICADO:
  *   BORRADOR → ENVIADO → ACEPTADO → ANEXADO → CONVERTIDO
  *                    ↘  RECHAZADO / EXPIRADO
@@ -21,10 +21,11 @@ class ControllerPresupuesto extends Controller {
     }
 
     public function index() {
+        $empresaConfig = $this->model('Empresa')->obtenerConfiguracion();
         $data = [
             'titulo' => 'Presupuestos / Cotizaciones',
             'stats' => $this->presupuestoModel->obtenerEstadisticas(),
-            'config_iva' => $this->model('Empresa')->obtenerConfiguracion()->iva ?? 19.00
+            'config_iva' => isset($empresaConfig->iva) ? (float)$empresaConfig->iva : 19.00
         ];
         $this->view('presupuesto/index', $data);
     }
@@ -32,11 +33,11 @@ class ControllerPresupuesto extends Controller {
     public function listar() {
         try {
             $input = json_decode(file_get_contents('php://input'), true) ?: [];
-            
+
             $limit = isset($input['limit']) ? (int)$input['limit'] : 20;
             $page = isset($input['page']) ? (int)$input['page'] : 1;
             $offset = ($page - 1) * $limit;
-            
+
             $filters = [
                 'estado' => $input['estado'] ?? null,
                 'cliente_id' => $input['cliente_id'] ?? null,
@@ -46,13 +47,13 @@ class ControllerPresupuesto extends Controller {
             ];
 
             $resultado = $this->presupuestoModel->listar($limit, $offset, $filters);
-            
+
             return $this->jsonResponse([
                 'success' => true,
                 'data' => $resultado['data'],
                 'total' => $resultado['total'],
                 'pagina_actual' => $page,
-                'total_paginas' => ceil($resultado['total'] / $limit)
+                'total_paginas' => ceil($resultado['total'] / max(1, $limit))
             ]);
         } catch (Exception $e) {
             return $this->jsonResponse(['success' => false, 'error' => $e->getMessage()], 500);
@@ -60,10 +61,11 @@ class ControllerPresupuesto extends Controller {
     }
 
     public function crear() {
+        $empresaConfig = $this->model('Empresa')->obtenerConfiguracion();
         $data = [
             'titulo' => 'Nuevo Presupuesto',
-            'empresa' => $this->model('Empresa')->obtenerConfiguracion(),
-            'config_iva' => $this->model('Empresa')->obtenerConfiguracion()->iva ?? 19.00
+            'empresa' => $empresaConfig,
+            'config_iva' => isset($empresaConfig->iva) ? (float)$empresaConfig->iva : 19.00
         ];
         $this->view('presupuesto/crear', $data);
     }
@@ -107,85 +109,106 @@ class ControllerPresupuesto extends Controller {
 
     private function procesarInput() {
         $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
-        
+
         if (strpos($contentType, 'application/json') !== false) {
             $input = json_decode(file_get_contents('php://input'), true);
             return $input ?: [];
         }
-        
+
         $input = $_POST;
-        
+
         $items = [];
         foreach ($input as $key => $value) {
             if (preg_match('/^items\[(\d+)\]\[(.+)\]$/', $key, $matches)) {
-                $index = $matches[1];
+                $index = (int)$matches[1];
                 $field = $matches[2];
                 $items[$index][$field] = $value;
             }
         }
-        
+
         if (!empty($items)) {
             ksort($items);
             $input['items'] = array_values($items);
         }
-        
-            // Procesar aplica_iva por ítem (IVA por ítem)
-            if (!empty($input['items']) && is_array($input['items'])) {
-                foreach ($input['items'] as &$item) {
-                    // Asegurar que aplica_iva sea 0 o 1
-                    $item['aplica_iva'] = isset($item['aplica_iva']) ? (int)$item['aplica_iva'] : 0;
-                    // Si no viene iva_porcentaje, usar 0
-                    $item['iva_porcentaje'] = isset($item['iva_porcentaje']) ? (float)$item['iva_porcentaje'] : 0;
-                    // Si no viene iva_monto, calcularlo si aplica_iva=1
-                    if ($item['aplica_iva'] === 1 && $item['iva_porcentaje'] > 0) {
-                        $precio = (float)($item['precio_unitario'] ?? 0);
-                        $cantidad = (int)($item['cantidad'] ?? 1);
-                        $subtotal = round($precio * $cantidad, 2);
-                        $item['iva_monto'] = round($subtotal * ($item['iva_porcentaje'] / 100), 2);
-                        $item['subtotal'] = $subtotal;
-                        $item['total'] = round($subtotal + $item['iva_monto'], 2);
-                    } else {
-                        $item['aplica_iva'] = 0;
-                        $item['iva_porcentaje'] = 0;
-                        $item['iva_monto'] = 0;
-                        $precio = (float)($item['precio_unitario'] ?? 0);
-                        $cantidad = (int)($item['cantidad'] ?? 1);
-                        $subtotal = round($precio * $cantidad, 2);
-                        $item['subtotal'] = $subtotal;
-                        $item['total'] = $subtotal;
+
+        $empresaConfig = $this->model('Empresa')->obtenerConfiguracion();
+        $tasaConfig = isset($empresaConfig->iva) ? (float)$empresaConfig->iva : 19.00;
+
+        $subtotalBruto = 0.0;
+        $baseImponible = 0.0;
+        $ivaTotal = 0.0;
+        $totalGeneral = 0.0;
+        $algunIvaActivo = 0;
+
+        if (!empty($input['items']) && is_array($input['items'])) {
+            foreach ($input['items'] as &$item) {
+                $aplicaIva = (isset($item['aplica_iva']) && (int)$item['aplica_iva'] === 1) ? 1 : 0;
+                $precio = max(0.0, (float)($item['precio_unitario'] ?? 0));
+                $cantidad = max(1, (int)($item['cantidad'] ?? 1));
+                $descPct = min(100.0, max(0.0, (float)($item['descuento_porcentaje'] ?? 0)));
+
+                $brutoLinea = round($precio * $cantidad, 2);
+                $descMonto = round($brutoLinea * ($descPct / 100), 2);
+                $subtotalLinea = round($brutoLinea - $descMonto, 2);
+
+                $pctItem = isset($item['iva_porcentaje']) ? (float)$item['iva_porcentaje'] : 0.0;
+                if ($aplicaIva === 1) {
+                    if ($pctItem <= 0) {
+                        $pctItem = $tasaConfig;
                     }
+                    $ivaMonto = round($subtotalLinea * ($pctItem / 100), 2);
+                    $algunIvaActivo = 1;
+                    $baseImponible = round($baseImponible + $subtotalLinea, 2);
+                } else {
+                    $pctItem = 0.0;
+                    $ivaMonto = 0.0;
                 }
+
+                $totalLinea = round($subtotalLinea + $ivaMonto, 2);
+
+                $item['aplica_iva'] = $aplicaIva;
+                $item['descuento_porcentaje'] = $descPct;
+                $item['descuento_monto'] = $descMonto;
+                $item['subtotal'] = $subtotalLinea;
+                $item['iva_porcentaje'] = $pctItem;
+                $item['iva_monto'] = $ivaMonto;
+                $item['total'] = $totalLinea;
+
+                $subtotalBruto = round($subtotalBruto + $subtotalLinea, 2);
+                $ivaTotal = round($ivaTotal + $ivaMonto, 2);
+                $totalGeneral = round($totalGeneral + $totalLinea, 2);
             }
-        
-        $input['iva_activo'] = isset($input['iva_activo']) ? (int)$input['iva_activo'] : 0;
-        
-        if (!$input['iva_activo']) {
-            $input['iva_monto'] = 0;
-            $input['tasa_iva'] = 0;
-            $input['subtotal'] = $input['total'];
+            unset($item);
         }
-        
+
+        $input['iva_activo'] = $algunIvaActivo;
+        $input['tasa_iva'] = $tasaConfig;
+        $input['subtotal'] = $subtotalBruto;
+        $input['base_imponible'] = $baseImponible;
+        $input['iva_monto'] = $ivaTotal;
+        $input['total'] = $totalGeneral;
+
         return $input;
     }
 
     private function procesarClienteVehiculo($data) {
         $clienteModel = $this->model('Cliente');
         $vehiculoModel = $this->model('Vehiculo');
-        
+
         $clienteId = $data['cliente_id'] ?? null;
         $clienteCedula = $data['cliente_cedula'] ?? null;
         $clienteNombre = $data['cliente_nombre'] ?? null;
-        
+
         if (!$clienteId && $clienteCedula) {
             $clienteExistente = $clienteModel->obtenerPorId($clienteCedula);
             if ($clienteExistente) {
                 $clienteId = $clienteExistente->id;
             }
         }
-        
+
         if (!$clienteId && $clienteNombre) {
             $nuevoClienteId = $clienteCedula ?: 'CLI_' . date('YmdHis') . '_' . rand(1000, 9999);
-            
+
             $clienteData = [
                 'id' => $nuevoClienteId,
                 'nombre' => mb_strtoupper($clienteNombre, 'UTF-8'),
@@ -193,18 +216,18 @@ class ControllerPresupuesto extends Controller {
                 'telefono' => $data['cliente_telefono'] ?? '',
                 'direccion' => mb_strtoupper($data['cliente_direccion'] ?? '', 'UTF-8')
             ];
-            
+
             if ($clienteModel->crear($clienteData)) {
                 $clienteId = $clienteData['id'];
             }
         }
-        
+
         $data['cliente_id'] = $clienteId;
 
         $vehiculoPlaca = trim($data['vehiculo_placa'] ?? '');
-        $tieneDatosVehiculo = !empty(trim($data['vehiculo_marca'] ?? '')) 
-                           || !empty(trim($data['vehiculo_modelo'] ?? '')) 
-                           || !empty(trim($data['vehiculo_anio'] ?? '')) 
+        $tieneDatosVehiculo = !empty(trim($data['vehiculo_marca'] ?? ''))
+                           || !empty(trim($data['vehiculo_modelo'] ?? ''))
+                           || !empty(trim($data['vehiculo_anio'] ?? ''))
                            || !empty(trim($data['vehiculo_color'] ?? ''));
 
         if ($tieneDatosVehiculo && empty($vehiculoPlaca)) {
@@ -213,7 +236,7 @@ class ControllerPresupuesto extends Controller {
 
         if ($vehiculoPlaca && $clienteId) {
             $vehiculoExistente = $vehiculoModel->buscarPorPlaca($vehiculoPlaca);
-            
+
             $vehiculoData = [
                 'placa' => strtoupper($vehiculoPlaca),
                 'marca' => mb_strtoupper($data['vehiculo_marca'] ?? '', 'UTF-8'),
@@ -222,14 +245,14 @@ class ControllerPresupuesto extends Controller {
                 'color' => mb_strtoupper($data['vehiculo_color'] ?? '', 'UTF-8'),
                 'cliente_id' => $clienteId
             ];
-            
+
             if (!$vehiculoExistente) {
                 $resultado = $vehiculoModel->registrar($vehiculoData);
                 if (!$resultado) {
                     throw new Exception("Error al registrar el vehículo con placa " . $vehiculoPlaca);
                 }
             } else {
-                if ($vehiculoExistente->cliente_id != $clienteId || 
+                if ($vehiculoExistente->cliente_id != $clienteId ||
                     $vehiculoExistente->marca != $vehiculoData['marca'] ||
                     $vehiculoExistente->modelo != $vehiculoData['modelo'] ||
                     $vehiculoExistente->anio != $vehiculoData['anio'] ||
@@ -242,20 +265,22 @@ class ControllerPresupuesto extends Controller {
                 }
             }
         }
-        
+
         return $data;
     }
 
     private function convertirAMayusculas($data) {
-        $camposMayusculas = ['observaciones', 'condiciones', 'cliente_nombre', 'cliente_direccion', 
-                            'vehiculo_marca', 'vehiculo_modelo', 'vehiculo_color'];
-        
+        $camposMayusculas = [
+            'observaciones', 'condiciones', 'cliente_nombre', 'cliente_direccion',
+            'vehiculo_marca', 'vehiculo_modelo', 'vehiculo_color'
+        ];
+
         foreach ($camposMayusculas as $campo) {
             if (isset($data[$campo]) && $data[$campo] !== null) {
                 $data[$campo] = mb_strtoupper($data[$campo], 'UTF-8');
             }
         }
-        
+
         if (isset($data['items']) && is_array($data['items'])) {
             foreach ($data['items'] as &$item) {
                 if (isset($item['descripcion']) && $item['descripcion'] !== null) {
@@ -265,12 +290,13 @@ class ControllerPresupuesto extends Controller {
                     $item['notas'] = mb_strtoupper($item['notas'], 'UTF-8');
                 }
             }
+            unset($item);
         }
-        
+
         if (isset($data['cliente_email'])) {
             $data['cliente_email'] = mb_strtolower($data['cliente_email'], 'UTF-8');
         }
-        
+
         return $data;
     }
 
@@ -282,7 +308,7 @@ class ControllerPresupuesto extends Controller {
             $v->required(['cliente_nombre', 'items']);
             $v->array('items');
             $v->email('cliente_email');
-            
+
             if (!$v->success()) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => implode(' ', $v->getErrors())], 400);
             }
@@ -318,7 +344,7 @@ class ControllerPresupuesto extends Controller {
             $v->required(['cliente_nombre', 'items']);
             $v->array('items');
             $v->email('cliente_email');
-            
+
             if (!$v->success()) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => implode(' ', $v->getErrors())], 400);
             }
@@ -341,13 +367,6 @@ class ControllerPresupuesto extends Controller {
         }
     }
 
-    /**
-     * Cambia el estado de un presupuesto.
-     * 
-     * ⚠️ FIX v2.1: Si el nuevo estado es ACEPTADO, delega a aceptar()
-     * para que se creen las reservas de stock correctamente. Esto cubre
-     * el caso del botón "Marcar Aceptado" de la lista de presupuestos.
-     */
     public function cambiarEstado($id = null) {
         try {
             if (!$id) {
@@ -357,9 +376,6 @@ class ControllerPresupuesto extends Controller {
             $input = json_decode(file_get_contents('php://input'), true);
             $estado = $input['estado'] ?? '';
 
-            // ─── FIX: Delegar a aceptar() si el estado destino es ACEPTADO ───
-            // para que se creen las reservas de stock (bloqueo de disponible)
-            // y el inventario lo refleje.
             if ($estado === 'ACEPTADO') {
                 $this->presupuestoModel->aceptar((int)$id, $_SESSION['user_id']);
                 $presupuesto = $this->presupuestoModel->obtenerCompleto((int)$id);
@@ -370,9 +386,7 @@ class ControllerPresupuesto extends Controller {
                 ]);
             }
 
-            // Otros cambios de estado no requieren lógica de stock
             $this->presupuestoModel->cambiarEstado((int)$id, $estado);
-
             $presupuesto = $this->presupuestoModel->obtenerCompleto((int)$id);
 
             return $this->jsonResponse([
@@ -450,11 +464,11 @@ class ControllerPresupuesto extends Controller {
             }
 
             $input = json_decode(file_get_contents('php://input'), true);
-            
+
             $v = new Validator($input);
             $v->required(['destinatario_email']);
             $v->email('destinatario_email');
-            
+
             if (!$v->success()) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => implode(' ', $v->getErrors())], 400);
             }
@@ -548,7 +562,6 @@ class ControllerPresupuesto extends Controller {
             <h2 style="color: #1e40af;">Presupuesto ' . $presupuesto->numero . '</h2>
             <p>Estimado/a ' . htmlspecialchars($presupuesto->cliente_nombre) . ',</p>
             <p>Le enviamos el presupuesto <strong>' . $presupuesto->numero . '</strong> con validez hasta el <strong>' . ($presupuesto->fecha_vencimiento ? date('d/m/Y', strtotime($presupuesto->fecha_vencimiento)) : 'N/A') . '</strong>.</p>
-            
             <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
                 <thead>
                     <tr style="background: #1e40af; color: white;">
@@ -560,11 +573,9 @@ class ControllerPresupuesto extends Controller {
                 </thead>
                 <tbody>' . $itemsHtml . '</tbody>
             </table>
-            
-            <p style="text-align: right; font-size: 18px; font-weight: bold; color: #1e40af;">
-                Total: ' . number_format($presupuesto->total, 2, ',', '.') . '
-            </p>
-            
+            <p style="text-align: right; font-size: 16px; color: #334155;">Subtotal: ' . number_format($presupuesto->subtotal, 2, ',', '.') . '</p>
+            <p style="text-align: right; font-size: 16px; color: #334155;">IVA: ' . number_format($presupuesto->iva_monto, 2, ',', '.') . '</p>
+            <p style="text-align: right; font-size: 18px; font-weight: bold; color: #1e40af;">Total: ' . number_format($presupuesto->total, 2, ',', '.') . '</p>
             <p>Para aceptar este presupuesto, por favor contáctenos o responda a este correo.</p>
             <hr>
             <p style="font-size: 12px; color: #666;">' . $config->name . ' - ' . $config->nit . ' - ' . $config->direccion . ' - ' . $config->telefono . '</p>
@@ -798,25 +809,7 @@ class ControllerPresupuesto extends Controller {
     public function obtenerActivoCompleto($id = null) {
         return $this->obtenerParaAnexar($id);
     }
-        /**
-     * Endpoint ligero que devuelve solo los metadatos básicos de un presupuesto
-     * (número, cliente, total, etc.) sin importar el estado.
-     * 
-     * v2.7 (2026-10-14):
-     *   • Usado por facturación para rehidratar el estado visual del presupuesto
-     *     cuando el usuario cambia entre facturas abiertas.
-     *   • A diferencia de obtenerParaAnexar(), NO rechaza presupuestos ANEXADOS
-     *     ni CONVERTIDOS, porque solo devuelve información de cabecera, no
-     *     items ni stock.
-     * 
-     * GET /presupuesto/infoBasica/{id}
-     * 
-     * Respuesta:
-     * {
-     *   "success": true,
-     *   "data": { id, numero, cliente_nombre, cliente_telefono, total, estado, ... }
-     * }
-     */
+
     public function infoBasica($id = null) {
         try {
             if (!$id || !is_numeric($id)) {
@@ -847,17 +840,6 @@ class ControllerPresupuesto extends Controller {
         }
     }
 
-        /**
-     * Resetea un presupuesto atascado en ANEXADO (o EN_PROCESO) devolviéndolo
-     * a BORRADOR o ENVIADO. NO toca stock físico.
-     * 
-     * v2.8 (2026-10-14):
-     *   • Endpoint para desatascar presupuestos que quedaron huérfanos por el
-     *     bug de orden en seleccionarPresupuestoActivoFacturacion().
-     * 
-     * POST /presupuesto/resetear/{id}
-     * Body: { "estado_destino": "BORRADOR" | "ENVIADO", "motivo": "..." }
-     */
     public function resetear($id = null) {
         try {
             if (!$id || !is_numeric($id)) {

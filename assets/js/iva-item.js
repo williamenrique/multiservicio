@@ -1,61 +1,66 @@
 /**
  * Módulo de Cálculo de IVA por Ítem
  * Fórmula idéntica a PHP IvaHelper::calcItem() para evitar diferencias de centavos
- * 
+ *
  * Convención: cada ítem tiene:
  *   - precio: precio unitario
  *   - cantidad: cantidad
+ *   - descuento_porcentaje: descuento opcional (0-100)
  *   - iva_porcentaje: porcentaje desde BD (ej. 19.00)
  *   - iva_monto: monto de IVA calculado
- *   - subtotal_linea: cantidad * precio (sin IVA)
+ *   - subtotal_linea: subtotal neto tras descuento (sin IVA)
  *   - total_linea: subtotal_linea + iva_monto
  *   - aplica_iva: 0=NO (default), 1=SI (activado por vendedor)
  */
 
 const IVA_ITEM = {
-    // Redondeo consistente con PHP: round(..., 2)
     round2: function(value) {
-        return Math.round((value + Number.EPSILON) * 100) / 100;
+        return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
     },
 
-    // Calcular subtotal, IVA y total para un solo ítem
-    // Fórmula: subtotal = round(precio * cantidad, 2)
-    //          iva_monto = aplica_iva ? round(subtotal * (iva_porcentaje / 100), 2) : 0
-    //          total_linea = round(subtotal + iva_monto, 2)
-    calcItem: function(precio, cantidad, ivaPorcentaje, aplicaIva) {
-        const subtotal = this.round2(precio * cantidad);
-        let ivaMonto = 0;
-        
-        if (aplicaIva === true || aplicaIva === 1) {
-            ivaMonto = this.round2(subtotal * (ivaPorcentaje / 100));
-        }
-        
+    calcItem: function(precio, cantidad, ivaPorcentaje, aplicaIva, descuentoPorcentaje = 0) {
+        const precioNum = Number(precio || 0);
+        const cantNum = Number(cantidad || 0);
+        const descPct = Math.min(100, Math.max(0, Number(descuentoPorcentaje || 0)));
+        const pctNum = Number(ivaPorcentaje || 0);
+        const activo = aplicaIva === true || aplicaIva === 1 || aplicaIva === '1';
+
+        const bruto = this.round2(precioNum * cantNum);
+        const descuentoMonto = this.round2(bruto * (descPct / 100));
+        const subtotal = this.round2(bruto - descuentoMonto);
+        const ivaMonto = activo ? this.round2(subtotal * (pctNum / 100)) : 0;
         const totalLinea = this.round2(subtotal + ivaMonto);
-        
+
         return {
+            bruto: bruto,
+            descuento_monto: descuentoMonto,
             subtotal_linea: subtotal,
             iva_monto: ivaMonto,
             total_linea: totalLinea,
-            iva_porcentaje: ivaPorcentaje,
-            aplica_iva: aplicaIva === true || aplicaIva === 1 ? 1 : 0
+            iva_porcentaje: activo ? pctNum : 0,
+            aplica_iva: activo ? 1 : 0
         };
     },
 
-    // Calcular resumen completo de todos los ítems
-    // Retorna objeto con: subtotal_bruto, base_imponible, iva_total, total_pagar
     calcResumen: function(items) {
-        let subtotalBruto = 0;      // suma de cantidad * precio de TODOS los ítems
-        let baseImponible = 0;      // suma de ítems con aplica_iva = 1
-        let ivaTotal = 0;           // suma de iva_monto de ítems con aplica_iva = 1
+        let subtotalBruto = 0;
+        let baseImponible = 0;
+        let ivaTotal = 0;
 
-        items.forEach(item => {
-            const subtotal = this.round2(item.precio * item.cantidad);
-            subtotalBruto = this.round2(subtotalBruto + subtotal);
+        (items || []).forEach(item => {
+            const calc = this.calcItem(
+                item.precio,
+                item.cantidad,
+                item.iva_porcentaje,
+                item.aplica_iva,
+                item.descuento_porcentaje || 0
+            );
 
-            if (item.aplica_iva === true || item.aplica_iva === 1) {
-                const ivaItem = this.round2(subtotal * (item.iva_porcentaje / 100));
-                baseImponible = this.round2(baseImponible + subtotal);
-                ivaTotal = this.round2(ivaTotal + ivaItem);
+            subtotalBruto = this.round2(subtotalBruto + calc.subtotal_linea);
+
+            if (calc.aplica_iva === 1) {
+                baseImponible = this.round2(baseImponible + calc.subtotal_linea);
+                ivaTotal = this.round2(ivaTotal + calc.iva_monto);
             }
         });
 
@@ -70,22 +75,22 @@ const IVA_ITEM = {
     }
 };
 
-// ============================================================
-// UI TOGGLE SWITCH - Sin recarga, accesible teclado
-// ============================================================
 const IVA_UI = {
     _initialized: false,
 
     init() {
-        if (this._initialized) return;
+        if (this._initialized) {
+            return;
+        }
         this._initialized = true;
 
-        // Usar delegación de eventos para funcionar con elementos dinámicos
         document.addEventListener('change', e => {
             const toggle = e.target.closest('.iva-toggle');
             if (toggle) {
                 const group = toggle.closest('.iva-toggle-group');
-                if (group) this.onChange(toggle, group);
+                if (group) {
+                    this.onChange(toggle, group);
+                }
             }
         });
 
@@ -95,7 +100,9 @@ const IVA_UI = {
                 e.preventDefault();
                 toggle.checked = !toggle.checked;
                 const group = toggle.closest('.iva-toggle-group');
-                if (group) this.onChange(toggle, group);
+                if (group) {
+                    this.onChange(toggle, group);
+                }
             }
         });
 
@@ -103,20 +110,19 @@ const IVA_UI = {
             const wrapper = e.target.closest('.iva-toggle-wrapper');
             if (wrapper) {
                 const toggle = wrapper.querySelector('.iva-toggle');
-                if (toggle && e.target !== toggle) {
+                if (toggle && e.target !== toggle && wrapper.contains(toggle)) {
+                    e.preventDefault();
                     toggle.checked = !toggle.checked;
                     toggle.dispatchEvent(new Event('change', { bubbles: true }));
                 }
             }
         });
 
-        // Inicializar grupos existentes
         document.querySelectorAll('.iva-toggle-group').forEach(this.bindGroup.bind(this));
     },
 
     bindGroup(group) {
-        // No necesitamos hacer nada aquí porque usamos delegación de eventos
-        // Pero mantenemos el método por compatibilidad
+        // Delegación centralizada en init()
     },
 
     onChange(toggle, group) {
@@ -124,65 +130,75 @@ const IVA_UI = {
     },
 
     onKey(toggle, group, e) {
-        if (e.key === 'Enter' || e.key === ' ') { 
-            e.preventDefault(); 
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
             toggle.checked = !toggle.checked;
             this.onChange(toggle, group);
         }
     },
 
     setValue(group, value) {
+        const normalized = (value === '1' || value === 1 || value === true) ? '1' : '0';
         const itemId = group.dataset.itemId;
         const itemName = group.dataset.itemName;
         const toggle = group.querySelector('.iva-toggle');
         const label = group.querySelector('.iva-toggle-label');
-        
-        // 1. Actualizar UI (toggle)
+
         if (toggle) {
-            toggle.checked = value === '1';
-            toggle.setAttribute('aria-checked', value === '1');
+            toggle.checked = normalized === '1';
+            toggle.setAttribute('aria-checked', normalized === '1' ? 'true' : 'false');
         }
         if (label) {
-            label.textContent = value === '1' ? 'ON' : 'OFF';
+            label.textContent = normalized === '1' ? 'ON' : 'OFF';
         }
 
-        // 2. Actualizar hidden input del formulario (buscar por name o por id)
         let hidden = group.querySelector('input[type="hidden"][name$="[aplica_iva]"]');
         if (!hidden) {
-            // Buscar por ID (para formularios como nueva_orden.php que usan id="item_aplica_iva")
-            hidden = group.querySelector('input[type="hidden"][id$="_aplica_iva"], input[type="hidden"][id="item_aplica_iva"]');
+            hidden = group.querySelector('input[type="hidden"][id$="_aplica_iva"], input[type="hidden"][id="item_aplica_iva"], input[type="hidden"][id="item-aplica-iva-' + itemId + '"]');
         }
-        if (hidden) hidden.value = value;
+        if (hidden) {
+            hidden.value = normalized;
+        }
 
-        // 3. Actualizar estado en memoria (delegar al módulo específico)
-        if (window.onIvaItemChange) window.onIvaItemChange(itemId, itemName, parseInt(value));
+        const pctInput = group.querySelector('input[type="hidden"][name$="[iva_porcentaje]"]');
+        if (pctInput) {
+            const configIva = Number(window.PRESUPUESTO_CONFIG?.IVA_DEFAULT ?? 0);
+            if (normalized === '1' && Number(pctInput.value || 0) <= 0 && configIva > 0) {
+                pctInput.value = configIva;
+            }
+        }
+
+        if (window.onIvaItemChange) {
+            window.onIvaItemChange(itemId, itemName, parseInt(normalized, 10));
+        }
     },
 
-    // Renderizar HTML para un ítem (usado por Facturación, Presupuesto, Venta, OS)
-    // namePrefix: prefijo para el name del hidden input (ej: 'items[1]' para presupuesto, 'items[]' para otros)
     renderRadio(item, namePrefix = 'items[]') {
-        const pct = item.iva_porcentaje || 0;
-        const active = item.aplica_iva === 1 || item.aplica_iva === true;
-        const itemId = item.id || item.temp_id || 'new_' + Date.now();
-        // Para formularios como nueva_orden.php, usar id="item_aplica_iva" en el hidden input
-        const isFormItem = itemId === 'form_item' || (item.nombre && item.nombre.includes('form_item'));
-        const hiddenId = isFormItem ? 'id="item_aplica_iva"' : '';
+        const configIva = Number(window.PRESUPUESTO_CONFIG?.IVA_DEFAULT ?? 0);
+        const active = item?.aplica_iva === 1 || item?.aplica_iva === true || item?.aplica_iva === '1';
+        const rawPct = Number(item?.iva_porcentaje ?? 0);
+        const pct = rawPct > 0 ? rawPct : configIva;
+        const itemId = item?.id || item?.temp_id || 'new_' + Date.now();
+        const isFormItem = itemId === 'form_item' || (item?.nombre && String(item.nombre).includes('form_item'));
+        const ivaPctId = isFormItem ? 'id="item_iva_porcentaje"' : `id="item-iva-${itemId}"`;
+        const ivaAplicaId = isFormItem ? 'id="item_aplica_iva"' : `id="item-aplica-iva-${itemId}"`;
+        const safeName = String(item?.nombre || '').replace(/"/g, '&quot;');
+
         return `
-                <div class="iva-toggle-group" role="group" aria-label="Aplicar IVA: ${item.nombre}" 
-                     data-item-id="${itemId}" data-item-name="${item.nombre}" style="display:inline-flex;align-items:center;gap:0.5rem;">
-                        <label class="iva-toggle-wrapper" style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;">
-                            <input type="checkbox" role="switch" class="iva-toggle" 
-                                   aria-checked="${active}" tabindex="0" 
-                               ${active ? 'checked' : ''}>
-                            <span class="iva-toggle-label">${active ? 'ON' : 'OFF'}</span>
-                        </label>
-                    <input type="hidden" name="${namePrefix}[aplica_iva]" ${hiddenId} value="${active ? 1 : 0}" data-item-id="${itemId}">
-                <input type="hidden" name="${namePrefix}[iva_porcentaje]" value="${pct}" data-item-id="${itemId}">
+            <div class="iva-toggle-group" role="group" aria-label="Aplicar IVA: ${safeName}"
+                 data-item-id="${itemId}" data-item-name="${safeName}" style="display:inline-flex;align-items:center;gap:0.5rem;">
+                <label class="iva-toggle-wrapper" style="display:inline-flex;align-items:center;gap:0.5rem;cursor:pointer;">
+                    <input type="checkbox" role="switch" class="iva-toggle"
+                           aria-checked="${active ? 'true' : 'false'}" tabindex="0"
+                           ${active ? 'checked' : ''}>
+                    <span class="iva-toggle-label">${active ? 'ON' : 'OFF'}</span>
+                </label>
+                <input type="hidden" name="${namePrefix}[aplica_iva]" ${ivaAplicaId} value="${active ? 1 : 0}" data-item-id="${itemId}">
+                <input type="hidden" name="${namePrefix}[iva_porcentaje]" ${ivaPctId} value="${pct}" data-item-id="${itemId}">
             </div>`;
     }
 };
 
-// Auto-init cuando DOM listo
 document.addEventListener('DOMContentLoaded', () => IVA_UI.init());
 window.IVA_ITEM = IVA_ITEM;
 window.IVA_UI = IVA_UI;

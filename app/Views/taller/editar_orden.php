@@ -375,6 +375,17 @@ window.IVA_RATE = <?php echo (float)$ivaEmpresa / 100; ?>;
                                         <span>IVA: <strong><?php echo $rep->iva_porcentaje; ?>%</strong></span>
                                         <span>Total: <strong class="text-navy-blue">$<?php echo number_format($rep->total, 2); ?></strong></span>
                                     </div>
+                                                                    <!-- Toggle IVA por ítem -->
+                                                                    <div class="mt-2 flex items-center gap-2">
+                                                                        <input type="checkbox" 
+                                                                               id="item_iva_<?php echo $index; ?>" 
+                                                                               name="items[<?php echo $index; ?>][aplica_iva]" 
+                                                                               class="iva-toggle"
+                                                                               aria-checked="<?php echo ($rep->aplica_iva ?? 0) ? 'true' : 'false'; ?>" 
+                                                                               <?php echo ($rep->aplica_iva ?? 0) ? 'checked' : ''; ?>
+                                                                               onchange="toggleItemIVAEditar(this, <?php echo $index; ?>)">
+                                                                        <span class="text-xs text-slate-600">Aplicar IVA</span>
+                                                                    </div>
                                 </div>
                                 <?php endforeach; ?>
                             <?php else: ?>
@@ -527,6 +538,17 @@ window.itemOrdenVisual = 0;
     <?php endforeach; ?>
 <?php endif; ?>
 
+// Toggle IVA para ítem en edición de orden
+// Actualiza el input hidden name="items[index][aplica_iva]" al cambiar el checkbox
+function toggleItemIVAEditar(checkbox, index) {
+    const nameValue = 'items[' + index + '][aplica_iva]';
+    const hiddenInput = document.querySelector(`input[name="${nameValue}"]`);
+    if (hiddenInput) {
+        hiddenInput.value = checkbox.checked ? "1" : "0";
+    }
+}
+
+// Inicializar toggles IVA al cargar la página
 document.addEventListener('DOMContentLoaded', () => {
     // Inicializar buscador de placa
     const inputPlaca = document.getElementById('inputPlaca');

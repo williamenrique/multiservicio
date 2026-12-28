@@ -437,15 +437,18 @@ class ModelOrden {
 
             // IVA desactivado por defecto. Solo se aplica si el ítem lo indica explícitamente.
                 // Soporta tanto 'aplica_iva' (nuevo estándar) como 'aplicar_iva' (legacy) y 'iva_activo'
-                if (array_key_exists('aplica_iva', $item)) {
+                            // IMPORTANTE: Si la orden tiene iva_activo=0, FORZAR IVA a 0 en todos los items
+                            if ($ivaActivoOrden === 0) {
+                                $aplicarIva = false;
+                            } elseif (array_key_exists('aplica_iva', $item)) {
                     $aplicarIva = (bool)$item['aplica_iva'];
                 } elseif (array_key_exists('aplicar_iva', $item)) {
-                $aplicarIva = (bool)$item['aplicar_iva'];
-            } elseif (array_key_exists('iva_activo', $item)) {
-                $aplicarIva = (bool)$item['iva_activo'];
-            } else {
-                $aplicarIva = isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0;
-            }
+                                $aplicarIva = (bool)$item['aplicar_iva'];
+                            } elseif (array_key_exists('iva_activo', $item)) {
+                                $aplicarIva = (bool)$item['iva_activo'];
+                            } else {
+                                $aplicarIva = isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0;
+                            }
 
             $tasaItem = (isset($item['iva_porcentaje']) && $item['iva_porcentaje'] !== null && $item['iva_porcentaje'] !== '')
                 ? (float)$item['iva_porcentaje']
@@ -861,11 +864,19 @@ class ModelOrden {
             $sumIva += (float)($rep->iva_monto ?? 0);
         }
         $sumSubtotal = round($sumSubtotal, 2);
-        $sumIva = round($sumIva, 2);
-        $totalFactura = round($sumSubtotal + $sumIva, 2);
-
-        $ivaActivoOrden = (int)($orden->iva_activo ?? 0);
-        $tasaIvaOrden = (float)($orden->tasa_iva ?? IvaHelper::getRate());
+        
+                // Calcular IVA solo desde items que tienen aplica_iva = 1 (por ítem, no global)
+                // Esto respeta el toggle individual de cada producto/servicio
+                $sumIva = 0.0;
+                foreach ($repuestos as $rep) {
+                    // Si el ítem tiene aplica_iva = 1, incluir su IVA; si es 0, ignorarlo
+                    $aplicaIvaItem = (int)($rep->aplica_iva ?? 0);
+                    $sumIva += $aplicaIvaItem > 0 ? ((float)$rep->iva_monto ?? 0) : 0;
+                }
+                $sumIva = round($sumIva, 2);
+        
+                // El total es subtotal + IVA de los items que lo tienen activado
+                $totalFactura = round($sumSubtotal + $sumIva, 2);
 
         $this->db->query("SELECT id FROM table_facturas WHERE orden_id = :oid AND status = 'PENDIENTE' ORDER BY id DESC LIMIT 1");
         $this->db->bind(':oid', $ordenId);

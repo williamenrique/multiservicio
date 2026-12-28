@@ -1156,7 +1156,7 @@ class ControllerOrden extends Controller {
             $this->ordenModel->sincronizarBorradorFacturaDesdeOrden($ordenId, $_SESSION['user_id'] ?? null);
             return $this->jsonResponse(['success' => true, 'mensaje' => 'Facturación sincronizada con la orden']);
         } catch (Exception $e) {
-            return $this::jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
+            return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
         }
     }
 

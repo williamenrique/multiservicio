@@ -378,11 +378,17 @@ window.IVA_RATE = <?php echo (float)$ivaEmpresa / 100; ?>;
                             </div>
                             <div class="flex items-end">
                                 <label class="block text-xs font-bold text-purple-700 mb-1">IVA</label>
-                                <div id="item_iva_radio" class="iva-cell" style="width: 140px;">
-                                    <!-- Se renderiza dinámicamente con IVA_UI.renderRadio -->
+                                                            <div class="relative">
+                                                                <input type="checkbox" 
+                                                                       id="item_iva_toggle" 
+                                                                       value="1" 
+                                                                       class="iva-toggle"
+                                                                       aria-checked="false"
+                                                                       onclick="toggleItemIVA(this)">
+                                                                <span class="text-xs text-purple-600 ml-2">Aplicar IVA</span>
                                     <input type="hidden" id="item_aplica_iva" value="0">
+                                                                <input type="hidden" id="item_iva_porcentaje" value="<?php echo number_format($ivaEmpresa, 2); ?>">
                                 </div>
-                                <input type="hidden" id="item_iva_porcentaje" value="<?php echo number_format($ivaEmpresa, 2); ?>">
                             </div>
                         </div>
                         <div>
@@ -743,7 +749,28 @@ document.addEventListener('DOMContentLoaded', () => {
         formManual.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
 
-    window.mostrarFormItemManual = function(tipo = 'REPUESTO') {
+    // Toggle IVA para ítem manual en nueva orden
+function toggleItemIVA(checkbox) {
+    const hiddenInput = document.getElementById('item_aplica_iva');
+    const percentageInput = document.getElementById('item_iva_porcentaje');
+    const container = document.getElementById('item_iva_radio');
+    
+    if (checkbox.checked) {
+        hiddenInput.value = "1";
+        container.classList.remove('hidden');
+        container.classList.add('flex');
+        // Auto-llenar con la tasa de la empresa si está vacía
+        if (parseFloat(percentageInput.value) <= 0) {
+            percentageInput.value = '<?php echo number_format($ivaEmpresa, 2); ?>';
+        }
+    } else {
+        hiddenInput.value = "0";
+        container.classList.add('hidden');
+        container.classList.remove('flex');
+    }
+}
+
+window.mostrarFormItemManual = function(tipo = 'REPUESTO') {
         const formManual = document.getElementById('form-item-manual');
         formManual.dataset.producto_id = '';
         formManual.dataset.proveedor_id = '';
@@ -828,6 +855,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         window.itemsOrden.push({
             orden_visual: window.itemOrdenVisual,
+                    temp_id: 'orden_' + window.itemOrdenVisual,
             producto_id: productoId ? parseInt(productoId, 10) : null,
             proveedor_id: proveedorId || null,
             descripcion: descripcion,
@@ -909,7 +937,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Callback para cuando cambia el IVA de un ítem en la lista (toggle switch)
     window.onIvaItemChange = (itemId, itemName, aplicaIvaValue) => {
         const item = window.itemsOrden.find(i => 
-            String(i.id) === String(itemId) || i.nombre === itemName
+                String(i.id) === String(itemId) || 
+                String(i.temp_id) === String(itemId) || 
+                i.nombre === itemName
         );
         if (item) {
             item.aplica_iva = aplicaIvaValue;
