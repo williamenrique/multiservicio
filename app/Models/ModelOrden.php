@@ -437,12 +437,14 @@ class ModelOrden {
 
             // IVA desactivado por defecto. Solo se aplica si el ítem lo indica explícitamente.
                 // Soporta tanto 'aplica_iva' (nuevo estándar) como 'aplicar_iva' (legacy) y 'iva_activo'
-                            // IMPORTANTE: Si la orden tiene iva_activo=0, FORZAR IVA a 0 en todos los items
-                            if ($ivaActivoOrden === 0) {
+                                        // IMPORTANTE: Si la orden tiene iva_activo=0, SOLO FORZAR IVA a 0 en items
+                                        // que NO indiquen explícitamente aplica_iva=1 (compatibilidad hacia atrás)
+                                        $aplicaIvaExplicito = array_key_exists('aplica_iva', $item) && (bool)$item['aplica_iva'];
+                                        if ($ivaActivoOrden === 0 && !$aplicaIvaExplicito) {
                                 $aplicarIva = false;
                             } elseif (array_key_exists('aplica_iva', $item)) {
-                    $aplicarIva = (bool)$item['aplica_iva'];
-                } elseif (array_key_exists('aplicar_iva', $item)) {
+                                            $aplicarIva = (bool)$item['aplica_iva'];
+                                        } elseif (array_key_exists('aplicar_iva', $item)) {
                                 $aplicarIva = (bool)$item['aplicar_iva'];
                             } elseif (array_key_exists('iva_activo', $item)) {
                                 $aplicarIva = (bool)$item['iva_activo'];

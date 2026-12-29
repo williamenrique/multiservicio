@@ -177,6 +177,7 @@ return [
     'orden/aprobarCliente'               => 'Orden@aprobarOrdenCliente',
     'orden/aprobar-cliente'              => 'Orden@aprobarOrdenCliente',
     'orden/aprobar-cotizacion'           => 'Orden@aprobarCotizacionCliente',
+    'orden/aprobar'                      => 'Orden@marcarAprobada',
     'orden/marcarAprobada'               => 'Orden@marcarAprobada',
     'orden/subirAdjunto'                 => 'Orden@subirAdjunto',
     'orden/obtenerAdjuntos'              => 'Orden@obtenerAdjuntos',

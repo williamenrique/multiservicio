@@ -1,9 +1,127 @@
 /**
- * Lógica para Editar Orden de Servicio
- * v1.0 (2026-12-15)
+ * Módulo de Cálculo de IVA para Editar Orden (idéntico a IVA_ITEM del cliente)
+ * Fórmula idéntica a PHP IvaHelper::calcItem() para evitar diferencias de centavos
  */
-document.addEventListener('DOMContentLoaded', () => {
-    // Inicializar buscador de placa
+const IVA_EDITAR = {
+    round2: function(value) {
+        return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+    },
+
+    calcItem: function(precio, cantidad, ivaPorcentaje, aplicaIva, descuentoPorcentaje = 0) {
+        const precioNum = Number(precio || 0);
+        const cantNum = Number(cantidad || 0);
+        const descPct = Math.min(100, Math.max(0, Number(descuentoPorcentaje || 0)));
+        const pctNum = Number(ivaPorcentaje || 0);
+        const activo = aplicaIva === true || aplicaIva === 1 || aplicaIva === '1';
+
+        const bruto = this.round2(precioNum * cantNum);
+        const descuentoMonto = this.round2(bruto * (descPct / 100));
+        const subtotal = this.round2(bruto - descuentoMonto);
+        const ivaMonto = activo ? this.round2(subtotal * (pctNum / 100)) : 0;
+        const totalLinea = this.round2(subtotal + ivaMonto);
+
+        return {
+            bruto: bruto,
+            descuento_monto: descuentoMonto,
+            subtotal_linea: subtotal,
+            iva_monto: ivaMonto,
+            total_linea: totalLinea,
+            iva_porcentaje: activo ? pctNum : 0,
+            aplica_iva: activo ? 1 : 0
+        };
+    },
+
+    actualizarTotalOrden() {
+            // Leer items desde window.itemsOrden, fallback a lectura del DOM si no están cargados
+            const items = (window.itemsOrden || []).map(item => ({
+                ...item,
+                // Si el item no tiene aplica_iva en memoria, leerlo del DOM
+                aplica_iva: item.aplica_iva !== undefined ? item.aplica_iva : (document.querySelector(`input[name="items[${item._index || 0}][aplica_iva]"]`) ? '1' : '0')
+            }));
+
+        let totalRepuestos = 0;
+        let totalManoObra = 0;
+
+        items.forEach(item => {
+            const calc = this.calcItem(
+                item.precio_unitario,
+                item.cantidad,
+                item.iva_porcentaje,
+                    item.aplica_iva === true || item.aplica_iva === 1 || item.aplica_iva === '1'
+            );
+
+            if (item.tipo_item === 'REPUESTO') {
+                totalRepuestos = this.round2(totalRepuestos + calc.total_linea);
+            } else if (item.tipo_item === 'MANO_OBRA') {
+                totalManoObra = this.round2(totalManoObra + calc.total_linea);
+            }
+        });
+
+        const totalGeneral = this.round2(totalRepuestos + totalManoObra);
+
+        // Actualizar DOM
+        const totalRepuestosEl = document.getElementById('total-repuestos');
+        const totalManoObraEl = document.getElementById('total-mano-obra');
+        const totalIvaEl = document.getElementById('total-iva');
+        const totalGeneralEl = document.getElementById('total-general');
+
+        if (totalRepuestosEl) totalRepuestosEl.textContent = '$' + totalRepuestos.toFixed(2);
+        if (totalManoObraEl) totalManoObraEl.textContent = '$' + totalManoObra.toFixed(2);
+        if (totalIvaEl) totalIvaEl.textContent = '$' + (totalGeneral - (totalRepuestos + totalManoObra)).toFixed(2); // Simplificado
+        if (totalGeneralEl) totalGeneralEl.textContent = '$' + totalGeneral.toFixed(2);
+
+        return { totalRepuestos, totalManoObra, totalGeneral, iva: totalGeneral - (totalRepuestos + totalManoObra) };
+    }
+};
+
+/**
+ * Toggle IVA para ítem en edición de orden
+ * Actualiza el input hidden name="items[index][aplica_iva]" y el input de porcentaje al cambiar el checkbox
+ */
+function toggleItemIVAEditar(checkbox, index) {
+    const nameValue = 'items[' + index + '][aplica_iva]';
+    const hiddenInput = document.querySelector(`input[name="${nameValue}"]`);
+    if (hiddenInput) {
+        hiddenInput.value = checkbox.checked ? "1" : "0";
+    }
+    // Actualizar apariencia visual del switch inmediatamente
+    checkbox.setAttribute('aria-checked', Boolean(checkbox.checked));
+    checkbox.style.backgroundColor = checkbox.checked ? 'var(--neon-green, #39FF14)' : 'var(--navy-blue, #0f172a)';
+    checkbox.style.borderColor = checkbox.checked ? 'var(--neon-green, #39FF14)' : 'var(--navy-blue, #0f172a)';
+    // Sincronizar con el objeto en memoria window.itemsOrden
+    const item = window.itemsOrden[index];
+    if (item) {
+        item.aplica_iva = checkbox.checked ? 1 : 0;
+        item.iva_porcentaje = checkbox.checked ? (parseFloat(item.iva_porcentaje) > 0 ? parseFloat(item.iva_porcentaje) : IVA_PCT_ORDEN) : 0;
+    }
+    // Forzar recálculo de totales
+    IVA_EDITAR.actualizarTotalOrden();
+}
+
+/**
+ * Actualizar IVA porcentaje para ítem en edición de orden
+ * Calcula y actualiza subtotal, IVA y total en tiempo real
+ */
+function actualizarItemIVAEditar(input, index) {
+    const item = window.itemsOrden[index];
+    if (!item) return;
+
+    const pct = Number(input.value || 0);
+    const aplica = document.querySelector(`input[name="items[${index}][aplica_iva]"]`);
+    const aplicaValue = aplica ? aplica.value : "0";
+
+    // Actualizar objeto en memoria
+    item.iva_porcentaje = pct;
+    item.aplica_iva = aplicaValue === "1" ? 1 : 0;
+
+    // Recalcular totales
+    IVA_EDITAR.actualizarTotalOrden();
+}
+
+    /**
+     * Inicializar buscador de placa
+     */
+    document.addEventListener('DOMContentLoaded', () => {
     const inputPlaca = document.getElementById('inputPlaca');
     window.placaResults = document.getElementById('placa_results');
     window.clienteResults = document.getElementById('cliente_results');

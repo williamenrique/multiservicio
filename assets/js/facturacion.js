@@ -9,6 +9,106 @@
  *
  * DEPENDENCIAS: polling.js, utils.js, DataTableRefactor.js, app.js, iva-item.js.
  */
+const FacturacionDomGuard = (() => {
+    function isFacturacionDomReady() {
+        try {
+            return Boolean(
+                document.getElementById('sec-facturacion') &&
+                document.getElementById('pos-cart-body') &&
+                document.getElementById('pos-total')
+            );
+        } catch (err) {
+            return false;
+        }
+    }
+
+    function setTextSafe(id, value) {
+        if (!id || !isFacturacionDomReady()) {
+            return null;
+        }
+        try {
+            const el = document.getElementById(id);
+            if (!el) {
+                return null;
+            }
+            el.textContent = String(value ?? '');
+            return el;
+        } catch (err) {
+            return null;
+        }
+    }
+
+    function wrapLoadInvoicesFromServer(fn) {
+        if (typeof fn !== 'function') {
+            return async function guardedLoadInvoicesFromServer() {
+                return false;
+            };
+        }
+
+        return async function guardedLoadInvoicesFromServer(...args) {
+            if (!isFacturacionDomReady()) {
+                return false;
+            }
+
+            try {
+                return await fn.apply(this, args);
+            } catch (err) {
+                if (!isFacturacionDomReady()) {
+                    return false;
+                }
+                console.warn('FacturacionDomGuard: error en loadInvoicesFromServer:', err);
+                if (typeof window.initNewInvoice === 'function') {
+                    try {
+                        return await window.initNewInvoice();
+                    } catch (initErr) {
+                        console.warn('FacturacionDomGuard: error en fallback initNewInvoice:', initErr);
+                        return false;
+                    }
+                }
+                return false;
+            }
+        };
+    }
+
+    function wrapRenderInvoice(fn) {
+        if (typeof fn !== 'function') {
+            return function guardedRenderInvoice() {
+                return false;
+            };
+        }
+
+        return function guardedRenderInvoice(...args) {
+            if (!isFacturacionDomReady()) {
+                return false;
+            }
+
+            try {
+                return fn.apply(this, args);
+            } catch (err) {
+                if (!isFacturacionDomReady()) {
+                    return false;
+                }
+                console.warn('FacturacionDomGuard: error en renderInvoice:', err);
+                return false;
+            }
+        };
+    }
+
+    return {
+        isFacturacionDomReady,
+        setTextSafe,
+        wrapLoadInvoicesFromServer,
+        wrapRenderInvoice
+    };
+})();
+
+if (typeof window.setTextSafe !== 'function') {
+    window.setTextSafe = FacturacionDomGuard.setTextSafe;
+}
+if (typeof window.isFacturacionDomReady !== 'function') {
+    window.isFacturacionDomReady = FacturacionDomGuard.isFacturacionDomReady;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const inputPlaca = document.getElementById('pos-placa');
     const inputModelo = document.getElementById('pos-modelo');
@@ -120,6 +220,7 @@ document.addEventListener('DOMContentLoaded', () => {
             total_linea: Number((subtotalLinea + ivaMonto).toFixed(2))
         };
     };
+
     window.onIvaItemChange = async (itemId, itemName, aplicaIvaValue) => {
         const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
         if (!activeInvoice) return;
@@ -151,6 +252,7 @@ document.addEventListener('DOMContentLoaded', () => {
             isEditingInvoice = false;
         }, 400);
     };
+
     const calcularResumenFactura = (items) => {
         const normalizados = (items || []).map(normalizarItemCarrito);
         if (typeof IVA_ITEM !== 'undefined' && typeof IVA_ITEM.calcResumen === 'function') {
@@ -199,7 +301,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     };
 
-    const loadInvoicesFromServer = async () => {
+    let loadInvoicesFromServer = async () => {
         if (isEditingInvoice) {
             return;
         }
@@ -270,6 +372,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderInvoice();
         } catch (e) {
             console.error('Error cargando facturas del servidor', e);
+            throw e;
         }
     };
 
@@ -280,6 +383,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const result = await res.json();
             const clientes = result.data || [];
 
+            if (!inputCliente) return;
             inputCliente.innerHTML = '<option value="">SIN CLIENTE (VENTA RÁPIDA)</option>';
 
             clientes.forEach(c => {
@@ -394,17 +498,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const initNewInvoice = async (forceSave = false) => {
-        const domPlaca = inputPlaca.value;
-        const domModelo = inputModelo.value;
-        const domClienteId = inputCliente.value;
+        const domPlaca = inputPlaca ? inputPlaca.value : '';
+        const domModelo = inputModelo ? inputModelo.value : '';
+        const domClienteId = inputCliente ? inputCliente.value : '';
         const domClienteNombre = clientSearchInput ? clientSearchInput.value : '';
-        const domMecanicoId = inputMecanico.value;
+        const domMecanicoId = inputMecanico ? inputMecanico.value : '';
         const domObservaciones = document.getElementById('pos-observaciones')?.value || '';
 
         if (forceSave) {
-            inputPlaca.value = '';
-            inputModelo.value = '';
-            inputCliente.value = '';
+            if (inputPlaca) inputPlaca.value = '';
+            if (inputModelo) inputModelo.value = '';
+            if (inputCliente) inputCliente.value = '';
             if (clientSearchInput) clientSearchInput.value = '';
             const obsField = document.getElementById('pos-observaciones');
             if (obsField) obsField.value = '';
@@ -413,10 +517,10 @@ document.addEventListener('DOMContentLoaded', () => {
         selectedItemFromSearch = null;
         if (searchInput) searchInput.value = '';
 
-        const userName = currentLoggedInUser ? currentLoggedInUser.staffName : '---';
-        const isMechanic = currentLoggedInUser && (parseInt(currentLoggedInUser.roleId, 10) === 2 || currentLoggedInUser.role.toUpperCase() === 'MECANICO');
-        const staffId = currentLoggedInUser ? (currentLoggedInUser.staffId || currentLoggedInUser.staff_id) : '';
-        const ordenIdFromDom = displayFacturaId.dataset.ordenId || null;
+        const userName = typeof currentLoggedInUser !== 'undefined' && currentLoggedInUser ? currentLoggedInUser.staffName : '---';
+        const isMechanic = typeof currentLoggedInUser !== 'undefined' && currentLoggedInUser && (parseInt(currentLoggedInUser.roleId, 10) === 2 || currentLoggedInUser.role.toUpperCase() === 'MECANICO');
+        const staffId = typeof currentLoggedInUser !== 'undefined' && currentLoggedInUser ? (currentLoggedInUser.staffId || currentLoggedInUser.staff_id) : '';
+        const ordenIdFromDom = displayFacturaId ? (displayFacturaId.dataset.ordenId || null) : null;
 
         const invData = {
             id: 'PROV-' + Math.floor(Math.random() * 9000 + 1000),
@@ -432,7 +536,7 @@ document.addEventListener('DOMContentLoaded', () => {
             pago_transferencia: 0,
             saldo_pendiente: 0,
             items: [],
-            usuario_id: currentLoggedInUser ? currentLoggedInUser.id : null,
+            usuario_id: typeof currentLoggedInUser !== 'undefined' && currentLoggedInUser ? currentLoggedInUser.id : null,
             usuario_nombre: userName,
             cliente_nombre: forceSave ? '' : domClienteNombre,
             tipo_procedencia: (forceSave || !ordenIdFromDom) ? 'MOSTRADOR' : 'TALLER',
@@ -466,54 +570,61 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error('Error al crear borrador en DB:', e);
         }
     };
+    window.initNewInvoice = initNewInvoice;
 
-    inputPlaca.addEventListener('input', (e) => {
-        const val = e.target.value.toUpperCase();
-        updateActiveData('placa', val);
-        if (val.trim() !== '') {
-            updateActiveData('tipo_procedencia', 'TALLER');
-        } else {
-            updateActiveData('tipo_procedencia', 'MOSTRADOR');
-        }
-        renderQueue();
-        renderInvoice();
-    });
+    if (inputPlaca) {
+        inputPlaca.addEventListener('input', (e) => {
+            const val = e.target.value.toUpperCase();
+            updateActiveData('placa', val);
+            if (val.trim() !== '') {
+                updateActiveData('tipo_procedencia', 'TALLER');
+            } else {
+                updateActiveData('tipo_procedencia', 'MOSTRADOR');
+            }
+            renderQueue();
+            renderInvoice();
+        });
+    }
 
-    inputModelo.addEventListener('input', (e) => {
-        updateActiveData('modelo', e.target.value.toUpperCase());
-        renderQueue();
-        renderInvoice();
-    });
+    if (inputModelo) {
+        inputModelo.addEventListener('input', (e) => {
+            updateActiveData('modelo', e.target.value.toUpperCase());
+            renderQueue();
+            renderInvoice();
+        });
+    }
 
-    inputCliente.addEventListener('change', async (e) => {
-        const clienteId = e.target.value;
-        updateActiveData('cliente_id', clienteId);
+    if (inputCliente) {
+        inputCliente.addEventListener('change', async (e) => {
+            const clienteId = e.target.value;
+            updateActiveData('cliente_id', clienteId);
 
-        const inv = openInvoices.find(i => i.id === activeInvoiceId);
-        if (inv && clienteId && (!inv.placa || !inv.modelo)) {
-            try {
-                const res = await fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(clienteId)}`);
-                if (res.ok) {
-                    const clienteData = await res.json();
-                    if (clienteData && clienteData.vehiculos && clienteData.vehiculos.length > 0) {
-                        const primerVehiculo = clienteData.vehiculos[0];
-                        if (!inv.placa && primerVehiculo.placa) {
-                            inv.placa = primerVehiculo.placa;
-                            inputPlaca.value = primerVehiculo.placa;
-                        }
-                        if (!inv.modelo && (primerVehiculo.marca || primerVehiculo.modelo)) {
-                            inv.modelo = (primerVehiculo.marca || '') + ' ' + (primerVehiculo.modelo || '');
-                            inputModelo.value = inv.modelo.trim();
+            const inv = openInvoices.find(i => i.id === activeInvoiceId);
+            if (inv && clienteId && (!inv.placa || !inv.modelo)) {
+                try {
+                    const res = await fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(clienteId)}`);
+                    if (res.ok) {
+                        const clienteData = await res.json();
+                        if (clienteData && clienteData.vehiculos && clienteData.vehiculos.length > 0) {
+                            const primerVehiculo = clienteData.vehiculos[0];
+                            if (!inv.placa && primerVehiculo.placa) {
+                                inv.placa = primerVehiculo.placa;
+                                if (inputPlaca) inputPlaca.value = primerVehiculo.placa;
+                            }
+                            if (!inv.modelo && (primerVehiculo.marca || primerVehiculo.modelo)) {
+                                inv.modelo = (primerVehiculo.marca || '') + ' ' + (primerVehiculo.modelo || '');
+                                if (inputModelo) inputModelo.value = inv.modelo.trim();
+                            }
                         }
                     }
+                } catch (err) {
+                    console.error('Error cargando vehículos del cliente:', err);
                 }
-            } catch (err) {
-                console.error('Error cargando vehículos del cliente:', err);
             }
-        }
 
-        renderInvoice();
-    });
+            renderInvoice();
+        });
+    }
 
     if (posObservaciones) {
         posObservaciones.addEventListener('input', (e) => {
@@ -524,11 +635,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    inputMecanico.addEventListener('change', (e) => {
-        updateActiveData('mecanico_id', e.target.value);
-        renderQueue();
-        renderInvoice();
-    });
+    if (inputMecanico) {
+        inputMecanico.addEventListener('change', (e) => {
+            updateActiveData('mecanico_id', e.target.value);
+            renderQueue();
+            renderInvoice();
+        });
+    }
 
     inputPagoEfectivo?.addEventListener('input', (e) => {
         updateActiveData('pago_efectivo', parseFloat(e.target.value.replace(',', '.')) || 0);
@@ -553,7 +666,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const term = e.target.value.trim();
             searchTimeoutClientes = setTimeout(async () => {
                 if (term.length === 0) {
-                    inputCliente.value = '';
+                    if (inputCliente) inputCliente.value = '';
                     updateActiveData('cliente_id', '');
                 }
                 await ejecutarBusquedaClientes(term);
@@ -678,11 +791,11 @@ document.addEventListener('DOMContentLoaded', () => {
                             const primerVehiculo = clienteData.vehiculos[0];
                             if (!inv.placa && primerVehiculo.placa) {
                                 inv.placa = primerVehiculo.placa;
-                                inputPlaca.value = primerVehiculo.placa;
+                                if (inputPlaca) inputPlaca.value = primerVehiculo.placa;
                             }
                             if (!inv.modelo && (primerVehiculo.marca || primerVehiculo.modelo)) {
                                 inv.modelo = (primerVehiculo.marca || '') + ' ' + (primerVehiculo.modelo || '');
-                                inputModelo.value = inv.modelo.trim();
+                                if (inputModelo) inputModelo.value = inv.modelo.trim();
                             }
                         }
                     }
@@ -981,11 +1094,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (!activeInvoice.placa && dataItems.data.vehiculo_placa) {
                 activeInvoice.placa = dataItems.data.vehiculo_placa;
-                inputPlaca.value = dataItems.data.vehiculo_placa;
+                if (inputPlaca) inputPlaca.value = dataItems.data.vehiculo_placa;
             }
             if (!activeInvoice.modelo && dataItems.data.vehiculo_modelo) {
                 activeInvoice.modelo = (dataItems.data.vehiculo_marca || '') + ' ' + (dataItems.data.vehiculo_modelo || '');
-                inputModelo.value = activeInvoice.modelo;
+                if (inputModelo) inputModelo.value = activeInvoice.modelo;
             }
 
             renderInvoice();
@@ -1277,11 +1390,13 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const clearInputs = () => {
-        displayFacturaId.textContent = '---';
-        displayFacturaId.dataset.ordenId = '';
-        inputPlaca.value = '';
-        inputModelo.value = '';
-        inputCliente.value = '';
+        if (!FacturacionDomGuard.isFacturacionDomReady()) return;
+
+        FacturacionDomGuard.setTextSafe('pos-factura-id', '---');
+        if (displayFacturaId) displayFacturaId.dataset.ordenId = '';
+        if (inputPlaca) inputPlaca.value = '';
+        if (inputModelo) inputModelo.value = '';
+        if (inputCliente) inputCliente.value = '';
         if (inputClienteNombre) inputClienteNombre.value = '';
         if (clientSearchInput) clientSearchInput.value = '';
 
@@ -1305,7 +1420,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (inputPagoEfectivo) inputPagoEfectivo.value = 0;
         if (inputPagoTransferencia) inputPagoTransferencia.value = 0;
-        if (displaySaldoPendiente) displaySaldoPendiente.textContent = '$0.00';
+        FacturacionDomGuard.setTextSafe('pos-saldo-pendiente', '$0.00');
 
         if (inputMecanico && !inputMecanico.disabled) inputMecanico.value = '';
 
@@ -1316,18 +1431,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (infoElementPresupuesto) infoElementPresupuesto.textContent = '';
         if (clienteElementPresupuesto) clienteElementPresupuesto.textContent = '';
 
-        cartBody.innerHTML = '<tr><td class="py-32 text-center text-slate-300 uppercase text-xs font-bold tracking-widest opacity-50"><i data-lucide="shopping-cart" class="w-16 h-16 mx-auto mb-4"></i> No hay factura activa</td></tr>';
-        document.getElementById('pos-subtotal').textContent = '$0.00';
-        document.getElementById('pos-subtotal-pago').textContent = '$0.00';
-        document.getElementById('pos-base-imponible').textContent = '$0.00';
-        document.getElementById('pos-iva').textContent = '$0.00';
-        document.getElementById('pos-iva-pago').textContent = '$0.00';
-        document.getElementById('pos-total').textContent = '$0.00';
-        document.getElementById('pos-total-pago').textContent = '$0.00';
-        document.getElementById('pos-iva-percent-display').textContent = '0';
-        document.getElementById('pos-iva-percent-display-pago').textContent = '0';
-        document.getElementById('pos-saldo-pendiente').textContent = '$0.00';
-        document.getElementById('pos-saldo-pendiente-pago').textContent = '$0.00';
+        if (cartBody) {
+            cartBody.innerHTML = '<tr><td class="py-32 text-center text-slate-300 uppercase text-xs font-bold tracking-widest opacity-50"><i data-lucide="shopping-cart" class="w-16 h-16 mx-auto mb-4"></i> No hay factura activa</td></tr>';
+        }
+        FacturacionDomGuard.setTextSafe('pos-subtotal', '$0.00');
+        FacturacionDomGuard.setTextSafe('pos-subtotal-pago', '$0.00');
+        FacturacionDomGuard.setTextSafe('pos-base-imponible', '$0.00');
+        FacturacionDomGuard.setTextSafe('pos-iva', '$0.00');
+        FacturacionDomGuard.setTextSafe('pos-iva-pago', '$0.00');
+        FacturacionDomGuard.setTextSafe('pos-total', '$0.00');
+        FacturacionDomGuard.setTextSafe('pos-total-pago', '$0.00');
+        FacturacionDomGuard.setTextSafe('pos-iva-percent-display', '0');
+        FacturacionDomGuard.setTextSafe('pos-iva-percent-display-pago', '0');
+        FacturacionDomGuard.setTextSafe('pos-saldo-pendiente', '$0.00');
+        FacturacionDomGuard.setTextSafe('pos-saldo-pendiente-pago', '$0.00');
         if (window.lucide) lucide.createIcons();
     };
 
@@ -1337,14 +1454,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!inv) return;
 
         if (force === false) {
-            inv.placa = inputPlaca.value.trim();
-            inv.modelo = inputModelo.value.trim();
-            inv.mecanico_id = inputMecanico.value;
-            inv.cliente_id = inputCliente.value;
+            inv.placa = inputPlaca ? inputPlaca.value.trim() : '';
+            inv.modelo = inputModelo ? inputModelo.value.trim() : '';
+            inv.mecanico_id = inputMecanico ? inputMecanico.value : '';
+            inv.cliente_id = inputCliente ? inputCliente.value : '';
             inv.cliente_nombre = clientSearchInput ? clientSearchInput.value : '';
             inv.observaciones = posObservaciones?.value || '';
             inv.diagnostico_salida = posObservaciones?.value || '';
-            inv.orden_id = inv.orden_id || displayFacturaId.dataset.ordenId || null;
+            inv.orden_id = inv.orden_id || (displayFacturaId ? displayFacturaId.dataset.ordenId : null) || null;
         }
 
         inv.items = (inv.items || []).map(normalizarItemCarrito);
@@ -1397,109 +1514,92 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    window.onIvaItemChange = (itemId, itemName, aplicaIvaValue) => {
-        const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
-        if (!activeInvoice) return;
-
-        const activo = (parseInt(aplicaIvaValue, 10) === 1 || aplicaIvaValue === true) ? 1 : 0;
-        const item = activeInvoice.items.find(i =>
-            (itemId && (String(i.id) === String(itemId) || String(i.temp_id) === String(itemId))) ||
-            String(i.nombre).toUpperCase() === String(itemName).toUpperCase()
-        );
-
-        if (item) {
-            const tasaBase = normalizarTasaPct(item.iva_porcentaje || activeInvoice.tasa_iva || IVA_PERCENT);
-            item.aplica_iva = activo;
-            item.iva_porcentaje = activo === 1 ? (tasaBase > 0 ? tasaBase : IVA_PERCENT) : 0;
-            activeInvoice.items = activeInvoice.items.map(normalizarItemCarrito);
-
-            renderInvoice();
-            syncActiveInvoice(true);
-        }
-    };
-
     window.selectItemForAdd = (item) => {
         if (!item) return;
         selectedItemFromSearch = item;
-        searchInput.value = item.nombre;
+        if (searchInput) searchInput.value = item.nombre;
         const dd = document.getElementById('facturacion-search-dropdown-float');
         if (dd) dd.remove();
-        inputQty.focus();
+        if (inputQty) inputQty.focus();
     };
 
-    btnAddItem.addEventListener('click', () => {
-        if (!activeInvoiceId) return AppUtils.showToast('Cree una factura primero', 'warning');
-        if (!selectedItemFromSearch) return AppUtils.showToast('Busque un artículo primero', 'warning');
-        const qty = parseInt(inputQty.value, 10);
-        const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
-        const yaAgregado = activeInvoice.items
-            .filter(item => String(item.id) === String(selectedItemFromSearch.id)
-                && String(item.proveedor_id || '') === String(selectedItemFromSearch.proveedor_id || ''))
-            .reduce((total, item) => total + parseInt(item.cantidad || 0, 10), 0);
-        const stockDisponible = parseInt(selectedItemFromSearch.stock_disponible || 0, 10) - yaAgregado;
-        if (qty <= 0 || qty > stockDisponible) return AppUtils.showToast('Stock insuficiente para ese proveedor', 'error');
+    if (btnAddItem) {
+        btnAddItem.addEventListener('click', () => {
+            if (!activeInvoiceId) return AppUtils.showToast('Cree una factura primero', 'warning');
+            if (!selectedItemFromSearch) return AppUtils.showToast('Busque un artículo primero', 'warning');
+            const qty = parseInt(inputQty.value, 10);
+            const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
+            const yaAgregado = activeInvoice.items
+                .filter(item => String(item.id) === String(selectedItemFromSearch.id)
+                    && String(item.proveedor_id || '') === String(selectedItemFromSearch.proveedor_id || ''))
+                .reduce((total, item) => total + parseInt(item.cantidad || 0, 10), 0);
+            const stockDisponible = parseInt(selectedItemFromSearch.stock_disponible || 0, 10) - yaAgregado;
+            if (qty <= 0 || qty > stockDisponible) return AppUtils.showToast('Stock insuficiente para ese proveedor', 'error');
 
-        const enOferta = parseInt(selectedItemFromSearch.en_oferta_vigente, 10) === 1;
-        const precioBase = parseFloat(selectedItemFromSearch.precio);
-        const precioFinal = enOferta ? parseFloat(selectedItemFromSearch.precio_final) : precioBase;
-        const condicionItem = (selectedItemFromSearch.condicion || 'NUEVO').toUpperCase();
-        const tasaProd = normalizarTasaPct(selectedItemFromSearch.iva || IVA_PERCENT);
+            const enOferta = parseInt(selectedItemFromSearch.en_oferta_vigente, 10) === 1;
+            const precioBase = parseFloat(selectedItemFromSearch.precio);
+            const precioFinal = enOferta ? parseFloat(selectedItemFromSearch.precio_final) : precioBase;
+            const condicionItem = (selectedItemFromSearch.condicion || 'NUEVO').toUpperCase();
+            const tasaProd = normalizarTasaPct(selectedItemFromSearch.iva || IVA_PERCENT);
 
-        activeInvoice.items.push(normalizarItemCarrito({
-            id: selectedItemFromSearch.id,
-            temp_id: genFactItemId(),
-            proveedor_id: selectedItemFromSearch.proveedor_id,
-            proveedor_nombre: selectedItemFromSearch.proveedor_nombre,
-            nombre: selectedItemFromSearch.nombre,
-            precio: precioFinal,
-            precio_base: precioBase,
-            en_oferta: enOferta,
-            oferta_porcentaje: enOferta ? parseFloat(selectedItemFromSearch.oferta_porcentaje || 0) : 0,
-            condicion_item: condicionItem,
-            costo_promedio: parseFloat(selectedItemFromSearch.costo_promedio || 0),
-            cantidad: qty,
-            tipo: 'PRODUCTO',
-            iva_porcentaje: tasaProd > 0 ? tasaProd : IVA_PERCENT,
-            aplica_iva: 0
-        }));
+            activeInvoice.items.push(normalizarItemCarrito({
+                id: selectedItemFromSearch.id,
+                temp_id: genFactItemId(),
+                proveedor_id: selectedItemFromSearch.proveedor_id,
+                proveedor_nombre: selectedItemFromSearch.proveedor_nombre,
+                nombre: selectedItemFromSearch.nombre,
+                precio: precioFinal,
+                precio_base: precioBase,
+                en_oferta: enOferta,
+                oferta_porcentaje: enOferta ? parseFloat(selectedItemFromSearch.oferta_porcentaje || 0) : 0,
+                condicion_item: condicionItem,
+                costo_promedio: parseFloat(selectedItemFromSearch.costo_promedio || 0),
+                cantidad: qty,
+                tipo: 'PRODUCTO',
+                iva_porcentaje: tasaProd > 0 ? tasaProd : IVA_PERCENT,
+                aplica_iva: 0
+            }));
 
-        selectedItemFromSearch = null;
-        searchInput.value = '';
-        inputQty.value = 1;
-        const dd = document.getElementById('facturacion-search-dropdown-float');
-        if (dd) dd.remove();
-        renderInvoice();
-        syncActiveInvoice(true);
+            selectedItemFromSearch = null;
+            if (searchInput) searchInput.value = '';
+            if (inputQty) inputQty.value = 1;
+            const dd = document.getElementById('facturacion-search-dropdown-float');
+            if (dd) dd.remove();
+            renderInvoice();
+            syncActiveInvoice(true);
 
-        if (enOferta) {
-            AppUtils.showToast('Producto agregado con OFERTA', 'success');
-        }
-    });
+            if (enOferta) {
+                AppUtils.showToast('Producto agregado con OFERTA', 'success');
+            }
+        });
+    }
 
-    btnAddService.addEventListener('click', () => {
-        if (!activeInvoiceId) return AppUtils.showToast('Cree una factura primero', 'warning');
-        const nombre = inputServicioNombre.value.trim();
-        const precio = parseFloat(inputServicioPrecio.value.replace(',', '.')) || 0;
-        if (!nombre || isNaN(precio) || precio <= 0) return AppUtils.showToast('Datos de servicio inválidos', 'warning');
+    if (btnAddService) {
+        btnAddService.addEventListener('click', () => {
+            if (!activeInvoiceId) return AppUtils.showToast('Cree una factura primero', 'warning');
+            const nombre = inputServicioNombre.value.trim();
+            const precio = parseFloat(inputServicioPrecio.value.replace(',', '.')) || 0;
+            if (!nombre || isNaN(precio) || precio <= 0) return AppUtils.showToast('Datos de servicio inválidos', 'warning');
 
-        const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
-        activeInvoice.items.push(normalizarItemCarrito({
-            id: null,
-            temp_id: genFactItemId(),
-            nombre: nombre.toUpperCase(),
-            precio: precio,
-            cantidad: 1,
-            tipo: 'SERVICIO',
-            condicion_item: 'SERVICIO',
-            iva_porcentaje: IVA_PERCENT,
-            aplica_iva: 0
-        }));
+            const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
+            activeInvoice.items.push(normalizarItemCarrito({
+                id: null,
+                temp_id: genFactItemId(),
+                nombre: nombre.toUpperCase(),
+                precio: precio,
+                cantidad: 1,
+                tipo: 'SERVICIO',
+                condicion_item: 'SERVICIO',
+                iva_porcentaje: IVA_PERCENT,
+                aplica_iva: 0
+            }));
 
-        inputServicioNombre.value = '';
-        inputServicioPrecio.value = '';
-        renderInvoice();
-        syncActiveInvoice(true);
-    });
+            inputServicioNombre.value = '';
+            inputServicioPrecio.value = '';
+            renderInvoice();
+            syncActiveInvoice(true);
+        });
+    }
 
     window.removeItem = (index) => {
         const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
@@ -1510,23 +1610,25 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
-    const renderInvoice = () => {
+    let renderInvoice = () => {
+        if (!FacturacionDomGuard.isFacturacionDomReady()) return;
+
         const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
         if (!activeInvoice) return;
 
         activeInvoice.items = (activeInvoice.items || []).map(normalizarItemCarrito);
 
-        displayFacturaId.textContent = activeInvoice.id;
-        displayFacturaId.dataset.ordenId = activeInvoice.orden_id || '';
-        inputPlaca.value = activeInvoice.placa;
-        inputModelo.value = activeInvoice.modelo;
-        inputMecanico.value = activeInvoice.mecanico_id || '';
+        FacturacionDomGuard.setTextSafe('pos-factura-id', activeInvoice.id);
+        if (displayFacturaId) displayFacturaId.dataset.ordenId = activeInvoice.orden_id || '';
+        if (inputPlaca) inputPlaca.value = activeInvoice.placa;
+        if (inputModelo) inputModelo.value = activeInvoice.modelo;
+        if (inputMecanico) inputMecanico.value = activeInvoice.mecanico_id || '';
 
-        const selectedMecanicoText = inputMecanico.options[inputMecanico.selectedIndex]?.text;
+        const selectedMecanicoText = inputMecanico?.options[inputMecanico.selectedIndex]?.text;
         const mecanicoName = (activeInvoice.mecanico_id && selectedMecanicoText) ? selectedMecanicoText.split('(')[0].trim() : null;
-        document.getElementById('pos-user-name').textContent = mecanicoName || activeInvoice.usuario_nombre || '---';
+        FacturacionDomGuard.setTextSafe('pos-user-name', mecanicoName || activeInvoice.usuario_nombre || '---');
 
-        if (activeInvoice.cliente_id) {
+        if (activeInvoice.cliente_id && inputCliente) {
             let option = inputCliente.querySelector(`option[value="${activeInvoice.cliente_id}"]`);
             if (!option) {
                 option = document.createElement('option');
@@ -1535,7 +1637,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 inputCliente.appendChild(option);
             }
         }
-        inputCliente.value = activeInvoice.cliente_id || '';
+        if (inputCliente) inputCliente.value = activeInvoice.cliente_id || '';
 
         if (clientSearchInput) clientSearchInput.value = activeInvoice.cliente_nombre || '';
 
@@ -1580,72 +1682,71 @@ document.addEventListener('DOMContentLoaded', () => {
             if (seleccionadoContainerPresupuesto) seleccionadoContainerPresupuesto.classList.remove('hidden');
         }
 
-        cartBody.innerHTML = activeInvoice.items.length === 0
-            ? '<tr><td class="py-32 text-center text-slate-300 uppercase text-xs font-bold tracking-widest opacity-50"><i data-lucide="shopping-cart" class="w-16 h-16 mx-auto mb-4"></i> No hay items en esta factura</td></tr>'
-            : activeInvoice.items.map((item, i) => {
-                const tieneOferta = item.en_oferta === true && item.precio_base && item.precio_base > item.precio;
-                const ofertaBadge = tieneOferta
-                    ? `<span class="text-[8px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-black uppercase">OFERTA ${parseFloat(item.oferta_porcentaje || 0).toFixed(0)}%</span>`
-                    : '';
-                const precioDetalle = tieneOferta
-                    ? `<span class="line-through text-slate-300">${AppUtils.formatCurrency(item.precio_base)}</span> <span class="text-emerald-600">${AppUtils.formatCurrency(item.precio)}</span>`
-                    : AppUtils.formatCurrency(item.precio);
+        if (cartBody) {
+            cartBody.innerHTML = activeInvoice.items.length === 0
+                ? '<tr><td class="py-32 text-center text-slate-300 uppercase text-xs font-bold tracking-widest opacity-50"><i data-lucide="shopping-cart" class="w-16 h-16 mx-auto mb-4"></i> No hay items en esta factura</td></tr>'
+                : activeInvoice.items.map((item, i) => {
+                    const tieneOferta = item.en_oferta === true && item.precio_base && item.precio_base > item.precio;
+                    const ofertaBadge = tieneOferta
+                        ? `<span class="text-[8px] bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded font-black uppercase">OFERTA ${parseFloat(item.oferta_porcentaje || 0).toFixed(0)}%</span>`
+                        : '';
+                    const precioDetalle = tieneOferta
+                        ? `<span class="line-through text-slate-300">${AppUtils.formatCurrency(item.precio_base)}</span> <span class="text-emerald-600">${AppUtils.formatCurrency(item.precio)}</span>`
+                        : AppUtils.formatCurrency(item.precio);
 
-                const condicion = (item.condicion_item || (item.tipo === 'SERVICIO' ? 'SERVICIO' : 'NUEVO')).toUpperCase();
-                const condClass = condicion === 'SERVICIO'
-                    ? 'bg-blue-100 text-blue-700'
-                    : (condicion === 'USADO' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700');
-                const condBadge = `<span class="text-[8px] ${condClass} px-1.5 py-0.5 rounded font-black uppercase">${condicion}</span>`;
+                    const condicion = (item.condicion_item || (item.tipo === 'SERVICIO' ? 'SERVICIO' : 'NUEVO')).toUpperCase();
+                    const condClass = condicion === 'SERVICIO'
+                        ? 'bg-blue-100 text-blue-700'
+                        : (condicion === 'USADO' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700');
+                    const condBadge = `<span class="text-[8px] ${condClass} px-1.5 py-0.5 rounded font-black uppercase">${condicion}</span>`;
 
-                const ivaRadioHtml = (typeof IVA_UI !== 'undefined' && typeof IVA_UI.renderRadio === 'function')
-                    ? IVA_UI.renderRadio(item)
-                    : '';
+                    const ivaRadioHtml = (typeof IVA_UI !== 'undefined' && typeof IVA_UI.renderRadio === 'function')
+                        ? IVA_UI.renderRadio(item)
+                        : '';
 
-                return `
-                <tr class="group hover:bg-slate-50 transition-colors">
-                    <td class="py-3 pr-4">
-                        <div class="flex flex-col">
-                            <div class="flex items-center gap-2">
-                                <span class="text-sm font-bold text-slate-800 uppercase leading-none mb-1">${escaparHtml(item.nombre)}</span>
-                                ${item.tipo === 'SERVICIO' ? '<span class="text-[8px] bg-blue-100 text-blue-600 px-1 rounded font-black">SRV</span>' : ''}
-                                ${ofertaBadge}
-                                ${condBadge}
+                    return `
+                    <tr class="group hover:bg-slate-50 transition-colors">
+                        <td class="py-3 pr-4">
+                            <div class="flex flex-col">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-sm font-bold text-slate-800 uppercase leading-none mb-1">${escaparHtml(item.nombre)}</span>
+                                    ${item.tipo === 'SERVICIO' ? '<span class="text-[8px] bg-blue-100 text-blue-600 px-1 rounded font-black">SRV</span>' : ''}
+                                    ${ofertaBadge}
+                                    ${condBadge}
+                                </div>
+                                <span class="text-[10px] text-slate-400 font-bold">${item.cantidad} x ${precioDetalle}</span>
+                                ${item.proveedor_nombre ? `<span class="text-[9px] text-indigo-600 font-bold uppercase">Origen interno: ${escaparHtml(item.proveedor_nombre)}</span>` : ''}
                             </div>
-                            <span class="text-[10px] text-slate-400 font-bold">${item.cantidad} x ${precioDetalle}</span>
-                            ${item.proveedor_nombre ? `<span class="text-[9px] text-indigo-600 font-bold uppercase">Origen interno: ${escaparHtml(item.proveedor_nombre)}</span>` : ''}
-                        </div>
-                    </td>
-                    <td class="px-4 py-3 text-right">
-                        <span class="text-sm font-black text-navy-blue">${AppUtils.formatCurrency(item.precio * item.cantidad)}</span>
-                    </td>
-                    <td class="px-4 py-1 iva-cell" style="width: 140px; white-space: nowrap;">${ivaRadioHtml}</td>
-                    <td class="px-4 py-3 text-center">
-                        <button onclick="removeItem(${i})" class="text-slate-300 hover:text-red-500 transition-colors">
-                            <i data-lucide="x-circle" class="w-5 h-5"></i>
-                        </button>
-                    </td>
-                </tr>
-            `;
-            }).join('');
+                        </td>
+                        <td class="px-4 py-3 text-right">
+                            <span class="text-sm font-black text-navy-blue">${AppUtils.formatCurrency(item.precio * item.cantidad)}</span>
+                        </td>
+                        <td class="px-4 py-1 iva-cell" style="width: 140px; white-space: nowrap;">${ivaRadioHtml}</td>
+                        <td class="px-4 py-3 text-center">
+                            <button onclick="removeItem(${i})" class="text-slate-300 hover:text-red-500 transition-colors">
+                                <i data-lucide="x-circle" class="w-5 h-5"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+                }).join('');
+        }
 
         const resumen = calcularResumenFactura(activeInvoice.items);
         const tasaDisplay = normalizarTasaPct(activeInvoice.tasa_iva || IVA_PERCENT).toFixed(0);
 
-        document.getElementById('pos-subtotal').textContent = AppUtils.formatCurrency(resumen.subtotal_bruto);
-        document.getElementById('pos-subtotal-pago').textContent = AppUtils.formatCurrency(resumen.subtotal_bruto);
-        document.getElementById('pos-base-imponible').textContent = AppUtils.formatCurrency(resumen.base_imponible);
+        FacturacionDomGuard.setTextSafe('pos-subtotal', AppUtils.formatCurrency(resumen.subtotal_bruto));
+        FacturacionDomGuard.setTextSafe('pos-subtotal-pago', AppUtils.formatCurrency(resumen.subtotal_bruto));
+        FacturacionDomGuard.setTextSafe('pos-base-imponible', AppUtils.formatCurrency(resumen.base_imponible));
 
-        const ivaDisplay = document.getElementById('pos-iva');
-        if (ivaDisplay) ivaDisplay.textContent = AppUtils.formatCurrency(resumen.iva_total);
-        document.getElementById('pos-iva-pago').textContent = AppUtils.formatCurrency(resumen.iva_total);
+        FacturacionDomGuard.setTextSafe('pos-iva', AppUtils.formatCurrency(resumen.iva_total));
+        FacturacionDomGuard.setTextSafe('pos-iva-pago', AppUtils.formatCurrency(resumen.iva_total));
 
-        const ivaPercentLabel = document.getElementById('pos-iva-percent-display');
-        if (ivaPercentLabel) ivaPercentLabel.textContent = resumen.base_imponible > 0 ? tasaDisplay : '0';
-        const ivaPercentPagoLabel = document.getElementById('pos-iva-percent-display-pago');
-        if (ivaPercentPagoLabel) ivaPercentPagoLabel.textContent = resumen.base_imponible > 0 ? tasaDisplay : '0';
+        FacturacionDomGuard.setTextSafe('pos-iva-percent-display', resumen.base_imponible > 0 ? tasaDisplay : '0');
+        FacturacionDomGuard.setTextSafe('pos-iva-percent-display-pago', resumen.base_imponible > 0 ? tasaDisplay : '0');
 
-        document.getElementById('pos-total').textContent = AppUtils.formatCurrency(resumen.total_pagar);
-        document.getElementById('pos-total-pago').textContent = AppUtils.formatCurrency(resumen.total_pagar);
+        FacturacionDomGuard.setTextSafe('pos-total', AppUtils.formatCurrency(resumen.total_pagar));
+        FacturacionDomGuard.setTextSafe('pos-total-pago', AppUtils.formatCurrency(resumen.total_pagar));
 
         const totalPagado = parseFloat(activeInvoice.pago_efectivo || 0) + parseFloat(activeInvoice.pago_transferencia || 0);
         const total = resumen.total_pagar;
@@ -1653,13 +1754,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const pagoExcede = totalPagado > total + 0.01;
 
         if (displaySaldoPendiente) {
-            const saldoPagoEl = document.getElementById('pos-saldo-pendiente-pago');
             const textoSaldo = pagoExcede
                 ? AppUtils.formatCurrency(totalPagado - total)
                 : AppUtils.formatCurrency(saldoPendiente > 0 ? saldoPendiente : 0);
 
-            displaySaldoPendiente.textContent = textoSaldo;
-            if (saldoPagoEl) saldoPagoEl.textContent = textoSaldo;
+            FacturacionDomGuard.setTextSafe('pos-saldo-pendiente', textoSaldo);
+            FacturacionDomGuard.setTextSafe('pos-saldo-pendiente-pago', textoSaldo);
 
             if (pagoExcede) {
                 displaySaldoPendiente.classList.add('text-rose-500');
@@ -1715,13 +1815,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (activeInvoice.tipo_procedencia === 'OS' || activeInvoice.tipo_procedencia === 'TALLER') {
             if (activeInvoice.diagnostico_entrada) {
-                containerDiagOs.classList.remove('hidden');
-                textDiagOs.textContent = activeInvoice.diagnostico_entrada;
+                containerDiagOs?.classList.remove('hidden');
+                if (textDiagOs) textDiagOs.textContent = activeInvoice.diagnostico_entrada;
             } else {
-                containerDiagOs.classList.add('hidden');
-                textDiagOs.textContent = '';
+                containerDiagOs?.classList.add('hidden');
+                if (textDiagOs) textDiagOs.textContent = '';
             }
-            labelObs.textContent = 'Observaciones de Salida (Factura)';
+            if (labelObs) labelObs.textContent = 'Observaciones de Salida (Factura)';
 
             if (activeInvoice.orden_id && containerServiciosOs) {
                 cargarServiciosOrden(activeInvoice.orden_id, containerServiciosOs);
@@ -1730,9 +1830,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 containerServiciosOs.innerHTML = '';
             }
         } else {
-            containerDiagOs.classList.add('hidden');
-            textDiagOs.textContent = '';
-            labelObs.textContent = 'Observaciones / Detalles del Trabajo';
+            containerDiagOs?.classList.add('hidden');
+            if (textDiagOs) textDiagOs.textContent = '';
+            if (labelObs) labelObs.textContent = 'Observaciones / Detalles del Trabajo';
             if (containerServiciosOs) {
                 containerServiciosOs.classList.add('hidden');
                 containerServiciosOs.innerHTML = '';
@@ -1746,115 +1846,124 @@ document.addEventListener('DOMContentLoaded', () => {
         if (window.lucide) lucide.createIcons();
     };
 
-    btnProcessSale.addEventListener('click', async () => {
-        const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
-        if (!activeInvoice) return;
-        if (activeInvoice.items.length === 0) return AppUtils.showToast('La factura está vacía', 'warning');
+    loadInvoicesFromServer = FacturacionDomGuard.wrapLoadInvoicesFromServer(loadInvoicesFromServer);
+    renderInvoice = FacturacionDomGuard.wrapRenderInvoice(renderInvoice);
+    window.loadInvoicesFromServer = loadInvoicesFromServer;
+    window.renderInvoice = renderInvoice;
 
-        activeInvoice.items = activeInvoice.items.map(normalizarItemCarrito);
-        const resumenCheck = calcularResumenFactura(activeInvoice.items);
-        const pagadoCheck = parseFloat(activeInvoice.pago_efectivo || 0) + parseFloat(activeInvoice.pago_transferencia || 0);
+    if (btnProcessSale) {
+        btnProcessSale.addEventListener('click', async () => {
+            const activeInvoice = openInvoices.find(i => i.id === activeInvoiceId);
+            if (!activeInvoice) return;
+            if (activeInvoice.items.length === 0) return AppUtils.showToast('La factura está vacía', 'warning');
 
-        if (pagadoCheck > resumenCheck.total_pagar + 0.01) {
-            const excedente = (pagadoCheck - resumenCheck.total_pagar).toFixed(2);
-            return AppUtils.showToast(`El pago excede el total en $${excedente}. Ajuste los montos.`, 'error');
-        }
+            activeInvoice.items = activeInvoice.items.map(normalizarItemCarrito);
+            const resumenCheck = calcularResumenFactura(activeInvoice.items);
+            const pagadoCheck = parseFloat(activeInvoice.pago_efectivo || 0) + parseFloat(activeInvoice.pago_transferencia || 0);
 
-        const originalContent = btnProcessSale.innerHTML;
-        btnProcessSale.disabled = true;
-        btnProcessSale.innerHTML = `
-            <i data-lucide="loader" class="w-6 h-6 animate-spin"></i>
-            <span>PROCESANDO VENTA...</span>
-        `;
-        if (window.lucide) lucide.createIcons();
-
-        try {
-            activeInvoice.placa = inputPlaca.value;
-            activeInvoice.modelo = inputModelo.value;
-            activeInvoice.cliente_id = inputCliente.value;
-            activeInvoice.cliente_nombre = clientSearchInput ? clientSearchInput.value : '';
-            activeInvoice.mecanico_id = inputMecanico.value;
-            activeInvoice.observaciones = document.getElementById('pos-observaciones')?.value || '';
-            activeInvoice.diagnostico_salida = activeInvoice.observaciones;
-            activeInvoice.orden_id = activeInvoice.orden_id || displayFacturaId.dataset.ordenId || null;
-
-            if (activeInvoice.placa && activeInvoice.placa.trim() !== '') {
-                if (!activeInvoice.mecanico_id || activeInvoice.mecanico_id === '') {
-                    AppUtils.showToast('Para órdenes de taller debe seleccionar un mecánico', 'warning');
-                    btnProcessSale.disabled = false;
-                    btnProcessSale.innerHTML = originalContent;
-                    if (window.lucide) lucide.createIcons();
-                    inputMecanico.focus();
-                    return;
-                }
+            if (pagadoCheck > resumenCheck.total_pagar + 0.01) {
+                const excedente = (pagadoCheck - resumenCheck.total_pagar).toFixed(2);
+                return AppUtils.showToast(`El pago excede el total en $${excedente}. Ajuste los montos.`, 'error');
             }
 
-            activeInvoice.pago_efectivo = parseFloat(inputPagoEfectivo.value.replace(',', '.')) || 0;
-            activeInvoice.pago_transferencia = parseFloat(inputPagoTransferencia.value.replace(',', '.')) || 0;
-
-            const resumen = calcularResumenFactura(activeInvoice.items);
-            activeInvoice.subtotal = resumen.subtotal_bruto;
-            activeInvoice.iva_monto = resumen.iva_total;
-            activeInvoice.total = resumen.total_pagar;
-            activeInvoice.iva_activo = resumen.iva_total > 0;
-            activeInvoice.saldo_pendiente = activeInvoice.total - (activeInvoice.pago_efectivo + activeInvoice.pago_transferencia);
-
-            const res = await postJSON(`${URLROOT}/facturacion/procesar`, activeInvoice);
-            const data = await res.json();
-
-            if (data.success) {
-                AppUtils.confirmAction(
-                    '¡Venta Exitosa!',
-                    '¿Desea imprimir el comprobante de pago ahora?',
-                    () => window.open(`${URLROOT}/facturacion/imprimir/${data.venta_id}`, '_blank'),
-                    'success',
-                    'Sí, Imprimir',
-                    '#10b981',
-                    'Cerrar'
-                ).then(() => {
-                    btnProcessSale.disabled = false;
-                    btnProcessSale.innerHTML = originalContent;
-                    if (window.lucide) lucide.createIcons();
-
-                    const index = openInvoices.findIndex(inv => inv.id === activeInvoiceId);
-                    if (index !== -1) openInvoices.splice(index, 1);
-
-                    clearInputs();
-
-                    activeInvoiceId = openInvoices.length > 0 ? openInvoices[0].id : null;
-                    if (activeInvoiceId) renderInvoice();
-
-                    const url = new URL(window.location);
-                    url.searchParams.delete('orden_id');
-                    window.history.replaceState({}, '', url);
-
-                    loadInvoicesFromServer();
-                });
-            } else {
-                throw new Error(data.mensaje || 'Error al procesar la venta');
-            }
-        } catch (error) {
-            AppUtils.showToast(error.message, 'error');
-            btnProcessSale.disabled = false;
-            btnProcessSale.innerHTML = originalContent;
+            const originalContent = btnProcessSale.innerHTML;
+            btnProcessSale.disabled = true;
+            btnProcessSale.innerHTML = `
+                <i data-lucide="loader" class="w-6 h-6 animate-spin"></i>
+                <span>PROCESANDO VENTA...</span>
+            `;
             if (window.lucide) lucide.createIcons();
-        }
-    });
+
+            try {
+                activeInvoice.placa = inputPlaca ? inputPlaca.value : '';
+                activeInvoice.modelo = inputModelo ? inputModelo.value : '';
+                activeInvoice.cliente_id = inputCliente ? inputCliente.value : '';
+                activeInvoice.cliente_nombre = clientSearchInput ? clientSearchInput.value : '';
+                activeInvoice.mecanico_id = inputMecanico ? inputMecanico.value : '';
+                activeInvoice.observaciones = document.getElementById('pos-observaciones')?.value || '';
+                activeInvoice.diagnostico_salida = activeInvoice.observaciones;
+                activeInvoice.orden_id = activeInvoice.orden_id || (displayFacturaId ? displayFacturaId.dataset.ordenId : null) || null;
+
+                if (activeInvoice.placa && activeInvoice.placa.trim() !== '') {
+                    if (!activeInvoice.mecanico_id || activeInvoice.mecanico_id === '') {
+                        AppUtils.showToast('Para órdenes de taller debe seleccionar un mecánico', 'warning');
+                        btnProcessSale.disabled = false;
+                        btnProcessSale.innerHTML = originalContent;
+                        if (window.lucide) lucide.createIcons();
+                        if (inputMecanico) inputMecanico.focus();
+                        return;
+                    }
+                }
+
+                activeInvoice.pago_efectivo = parseFloat(inputPagoEfectivo.value.replace(',', '.')) || 0;
+                activeInvoice.pago_transferencia = parseFloat(inputPagoTransferencia.value.replace(',', '.')) || 0;
+
+                const resumen = calcularResumenFactura(activeInvoice.items);
+                activeInvoice.subtotal = resumen.subtotal_bruto;
+                activeInvoice.iva_monto = resumen.iva_total;
+                activeInvoice.total = resumen.total_pagar;
+                activeInvoice.iva_activo = resumen.iva_total > 0;
+                activeInvoice.saldo_pendiente = activeInvoice.total - (activeInvoice.pago_efectivo + activeInvoice.pago_transferencia);
+
+                const res = await postJSON(`${URLROOT}/facturacion/procesar`, activeInvoice);
+                const data = await res.json();
+
+                if (data.success) {
+                    AppUtils.confirmAction(
+                        '¡Venta Exitosa!',
+                        '¿Desea imprimir el comprobante de pago ahora?',
+                        () => window.open(`${URLROOT}/facturacion/imprimir/${data.venta_id}`, '_blank'),
+                        'success',
+                        'Sí, Imprimir',
+                        '#10b981',
+                        'Cerrar'
+                    ).then(() => {
+                        btnProcessSale.disabled = false;
+                        btnProcessSale.innerHTML = originalContent;
+                        if (window.lucide) lucide.createIcons();
+
+                        const index = openInvoices.findIndex(inv => inv.id === activeInvoiceId);
+                        if (index !== -1) openInvoices.splice(index, 1);
+
+                        clearInputs();
+
+                        activeInvoiceId = openInvoices.length > 0 ? openInvoices[0].id : null;
+                        if (activeInvoiceId) renderInvoice();
+
+                        const url = new URL(window.location);
+                        url.searchParams.delete('orden_id');
+                        window.history.replaceState({}, '', url);
+
+                        loadInvoicesFromServer();
+                    });
+                } else {
+                    throw new Error(data.mensaje || 'Error al procesar la venta');
+                }
+            } catch (error) {
+                AppUtils.showToast(error.message, 'error');
+                btnProcessSale.disabled = false;
+                btnProcessSale.innerHTML = originalContent;
+                if (window.lucide) lucide.createIcons();
+            }
+        });
+    }
 
     let searchTimeoutFacturacion = null;
 
-    searchInput.addEventListener('focus', async () => {
-        const term = searchInput.value.trim();
-        await ejecutarBusquedaFacturacion(term);
-    });
-
-    searchInput.addEventListener('input', async (e) => {
-        clearTimeout(searchTimeoutFacturacion);
-        const term = e.target.value.trim();
-        searchTimeoutFacturacion = setTimeout(async () => {
+    if (searchInput) {
+        searchInput.addEventListener('focus', async () => {
+            const term = searchInput.value.trim();
             await ejecutarBusquedaFacturacion(term);
-        }, 250);
-    });
+        });
+
+        searchInput.addEventListener('input', async (e) => {
+            clearTimeout(searchTimeoutFacturacion);
+            const term = e.target.value.trim();
+            searchTimeoutFacturacion = setTimeout(async () => {
+                await ejecutarBusquedaFacturacion(term);
+            }, 250);
+        });
+    }
 
     async function ejecutarBusquedaFacturacion(term) {
         try {
@@ -1989,9 +2098,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }, true);
     window.addEventListener('resize', cerrarDropdownFacturacion);
 
-    document.getElementById('btn-new-invoice').addEventListener('click', () => {
-        initNewInvoice(true);
-    });
+    const btnNewInvoice = document.getElementById('btn-new-invoice');
+    if (btnNewInvoice) {
+        btnNewInvoice.addEventListener('click', () => {
+            initNewInvoice(true);
+        });
+    }
 
     document.addEventListener('click', (e) => {
         if (clientSearchResults && !clientSearchResults.contains(e.target) && e.target !== clientSearchInput)
@@ -2009,7 +2121,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function verificarOrdenInicial() {
         const urlParams = new URLSearchParams(window.location.search);
-        const ordenId = urlParams.get('orden_id') || displayFacturaId.dataset.ordenId;
+        const ordenId = urlParams.get('orden_id') || (displayFacturaId ? displayFacturaId.dataset.ordenId : null);
 
         if (ordenId) {
             AppUtils.showToast('ORDEN LISTA PARA FACTURAR', 'success');
@@ -2020,11 +2132,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 const res = await resp.json();
                 if (res.success && res.data) {
                     activeInvoiceId = 'FAC-' + String(res.data.id).padStart(3, '0');
-                    const ivaPercentLabel = document.getElementById('pos-iva-percent-display');
-                    if (ivaPercentLabel) {
-                        const tasaOrd = normalizarTasaPct(res.data.tasa_iva || IVA_PERCENT);
-                        ivaPercentLabel.textContent = res.data.iva_activo ? tasaOrd.toFixed(0) : '0';
-                    }
+                    const tasaOrd = normalizarTasaPct(res.data.tasa_iva || IVA_PERCENT);
+                    FacturacionDomGuard.setTextSafe('pos-iva-percent-display', res.data.iva_activo ? tasaOrd.toFixed(0) : '0');
                     await loadInvoicesFromServer();
                     await cargarRepuestosDeOrden(ordenId);
                 }
