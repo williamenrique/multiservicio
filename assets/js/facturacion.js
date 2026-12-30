@@ -345,8 +345,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
             });
 
+                // Preserve the current active invoice ID if it still exists in server data
+                const currentActiveId = activeInvoiceId;
+                const currentActiveExists = currentActiveId && serverInvoices.some(inv => inv.id === currentActiveId);
+
             openInvoices = [...serverInvoices, ...localInvoices];
 
+                // Handle TKT- (temporary) invoices
             if (activeInvoiceId && activeInvoiceId.startsWith('TKT-')) {
                 const stillExists = openInvoices.some(inv => inv.id === activeInvoiceId);
                 if (!stillExists) {
@@ -355,14 +360,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
+                // Only auto-select an invoice if there's no active invoice AND no URL parameter
+                // Don't automatically switch to the first invoice if user is working on one
             if (!activeInvoiceId && openInvoices.length > 0) {
                 const urlId = new URLSearchParams(window.location.search).get('id');
                 const found = openInvoices.find(inv => String(inv.id_db) === String(urlId));
                 if (urlId && found) {
                     activeInvoiceId = 'FAC-' + String(urlId).padStart(3, '0');
-                } else {
+                    } else if (!currentActiveExists) {
+                        // Only fall back to first invoice if the previous active one no longer exists
                     activeInvoiceId = openInvoices[0].id;
                 }
+                } else if (currentActiveExists && activeInvoiceId !== currentActiveId) {
+                    // Restore the active invoice if it was preserved
+                    activeInvoiceId = currentActiveId;
             }
 
             if (openInvoices.length === 0) {
@@ -464,33 +475,41 @@ document.addEventListener('DOMContentLoaded', () => {
                         activeInv.cliente_id = cliente.id;
                         activeInv.cliente_nombre = cliente.nombre;
 
+                                            // Render immediately for responsive UI
+                                            renderQueue();
+                                            renderInvoice();
+
+                                            // Fetch vehicles in background (non-blocking)
                         if (!activeInv.placa || !activeInv.modelo) {
-                            try {
-                                const res = await fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(cliente.id)}`);
-                                if (res.ok) {
-                                    const clienteData = await res.json();
+                                                fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(cliente.id)}`)
+                                                    .then(res => res.ok ? res.json() : null)
+                                                    .then(clienteData => {
                                     if (clienteData && clienteData.vehiculos && clienteData.vehiculos.length > 0) {
                                         const primerVehiculo = clienteData.vehiculos[0];
+                                                            let updated = false;
                                         if (!activeInv.placa && primerVehiculo.placa) {
                                             activeInv.placa = primerVehiculo.placa;
-                                            inputPlaca.value = primerVehiculo.placa;
+                                                                if (inputPlaca) inputPlaca.value = primerVehiculo.placa;
+                                                                updated = true;
                                         }
                                         if (!activeInv.modelo && (primerVehiculo.marca || primerVehiculo.modelo)) {
                                             activeInv.modelo = (primerVehiculo.marca || '') + ' ' + (primerVehiculo.modelo || '');
-                                            inputModelo.value = activeInv.modelo.trim();
+                                                                if (inputModelo) inputModelo.value = activeInv.modelo.trim();
+                                                                updated = true;
                                         }
+                                                            if (updated) {
+                                                                renderQueue();
+                                                                renderInvoice();
+                                                                debounceSync();
+                                                            }
                                     }
-                                }
-                            } catch (e) {
-                                console.error('Error cargando vehículos del cliente:', e);
-                            }
+                                                    })
+                                                    .catch(err => console.error('Error cargando vehículos del cliente:', err));
+                                            } else {
+                                                await syncActiveInvoice(true);
                         }
-
-                        await syncActiveInvoice(true);
                     }
 
-                    renderQueue();
-                    renderInvoice();
                     AppUtils.showToast('Cliente registrado y vinculado');
                 }
             });
@@ -544,30 +563,36 @@ document.addEventListener('DOMContentLoaded', () => {
             presupuesto_activo_id: null
         };
 
-        if (!forceSave) {
-            if (!openInvoices.some(inv => !inv.id_db)) {
+            // Always create the invoice locally first for immediate UI feedback
+            const hasLocalInvoice = openInvoices.some(inv => !inv.id_db);
+            if (!hasLocalInvoice || forceSave) {
                 openInvoices.push(invData);
-            }
+        }
             activeInvoiceId = invData.id;
             renderQueue();
             renderInvoice();
-            return;
-        }
 
-        try {
-            const res = await postJSON(`${URLROOT}/facturacion/sincronizarBorrador`, invData);
-            const result = await res.json();
+            // If forceSave, save to server in background and update ID when done
+            if (forceSave) {
+                try {
+                    const res = await postJSON(`${URLROOT}/facturacion/sincronizarBorrador`, invData);
+                    const result = await res.json();
 
-            if (result.success) {
-                invData.id = 'FAC-' + String(result.venta_id).padStart(3, '0');
-                invData.id_db = result.venta_id;
-                openInvoices.push(invData);
-                activeInvoiceId = invData.id;
-                renderQueue();
-                renderInvoice();
+                    if (result.success) {
+                        // Update the invoice with server ID
+                        const idx = openInvoices.findIndex(inv => inv.id === invData.id);
+                        if (idx !== -1) {
+                            openInvoices[idx].id = 'FAC-' + String(result.venta_id).padStart(3, '0');
+                            openInvoices[idx].id_db = result.venta_id;
+                            activeInvoiceId = openInvoices[idx].id;
+                            renderQueue();
+                            renderInvoice();
+                        }
+                    }
+                } catch (e) {
+                    console.error('Error al crear borrador en DB:', e);
+                    // Keep local invoice even if server save fails
             }
-        } catch (e) {
-            console.error('Error al crear borrador en DB:', e);
         }
     };
     window.initNewInvoice = initNewInvoice;
@@ -595,34 +620,40 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (inputCliente) {
-        inputCliente.addEventListener('change', async (e) => {
+            inputCliente.addEventListener('change', (e) => {
             const clienteId = e.target.value;
             updateActiveData('cliente_id', clienteId);
 
             const inv = openInvoices.find(i => i.id === activeInvoiceId);
+                // Render immediately for responsive UI
+                renderInvoice();
+
+                // Fetch vehicles in background (non-blocking)
             if (inv && clienteId && (!inv.placa || !inv.modelo)) {
-                try {
-                    const res = await fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(clienteId)}`);
-                    if (res.ok) {
-                        const clienteData = await res.json();
+                    fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(clienteId)}`)
+                        .then(res => res.ok ? res.json() : null)
+                        .then(clienteData => {
                         if (clienteData && clienteData.vehiculos && clienteData.vehiculos.length > 0) {
                             const primerVehiculo = clienteData.vehiculos[0];
+                                let updated = false;
                             if (!inv.placa && primerVehiculo.placa) {
                                 inv.placa = primerVehiculo.placa;
                                 if (inputPlaca) inputPlaca.value = primerVehiculo.placa;
+                                    updated = true;
                             }
                             if (!inv.modelo && (primerVehiculo.marca || primerVehiculo.modelo)) {
                                 inv.modelo = (primerVehiculo.marca || '') + ' ' + (primerVehiculo.modelo || '');
                                 if (inputModelo) inputModelo.value = inv.modelo.trim();
+                                    updated = true;
                             }
+                                if (updated) {
+                                    renderInvoice();
+                                    debounceSync();
+                                }
                         }
-                    }
-                } catch (err) {
-                    console.error('Error cargando vehículos del cliente:', err);
-                }
+                        })
+                        .catch(err => console.error('Error cargando vehículos del cliente:', err));
             }
-
-            renderInvoice();
         });
     }
 
@@ -782,29 +813,37 @@ document.addEventListener('DOMContentLoaded', () => {
             inv.cliente_id = client.id;
             inv.cliente_nombre = client.nombre;
 
+                    // Render immediately for responsive UI
+                    renderInvoice();
+
+                    // Fetch vehicles in background (non-blocking)
             if (!inv.placa || !inv.modelo) {
-                try {
-                    const res = await fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(cliente.id)}`);
-                    if (res.ok) {
-                        const clienteData = await res.json();
+                        fetch(`${URLROOT}/clientes/obtener/${encodeURIComponent(client.id)}`)
+                            .then(res => res.ok ? res.json() : null)
+                            .then(clienteData => {
                         if (clienteData && clienteData.vehiculos && clienteData.vehiculos.length > 0) {
                             const primerVehiculo = clienteData.vehiculos[0];
+                                    let updated = false;
                             if (!inv.placa && primerVehiculo.placa) {
                                 inv.placa = primerVehiculo.placa;
                                 if (inputPlaca) inputPlaca.value = primerVehiculo.placa;
+                                        updated = true;
                             }
                             if (!inv.modelo && (primerVehiculo.marca || primerVehiculo.modelo)) {
                                 inv.modelo = (primerVehiculo.marca || '') + ' ' + (primerVehiculo.modelo || '');
                                 if (inputModelo) inputModelo.value = inv.modelo.trim();
+                                        updated = true;
+                                    }
+                                    if (updated) {
+                                        renderInvoice();
+                                        debounceSync();
                             }
                         }
-                    }
-                } catch (e) {
-                    console.error('Error cargando vehículos del cliente:', e);
-                }
+                            })
+                            .catch(err => console.error('Error cargando vehículos del cliente:', err));
+                    } else {
+                        await syncActiveInvoice(true);
             }
-
-            await syncActiveInvoice(true);
         }
 
         renderQueue();
@@ -1298,9 +1337,21 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const cargarServiciosOrden = async (ordenId, container) => {
+            if (!ordenId) {
+                console.error('cargarServiciosOrden: ordenId is falsy', ordenId);
+                container.classList.add('hidden');
+                container.innerHTML = '';
+                return;
+            }
+
         try {
             const resp = await fetch(`${URLROOT}/facturacion/obtenerServiciosOrden/${ordenId}`);
-            if (!resp.ok) return;
+                if (!resp.ok) {
+                    console.warn('cargarServiciosOrden: HTTP', resp.status, await resp.text());
+                    container.classList.add('hidden');
+                    container.innerHTML = '';
+                    return;
+                }
             const res = await resp.json();
             if (!res.success || !res.data || res.data.length === 0) {
                 container.classList.add('hidden');
@@ -1383,7 +1434,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (window.lucide) lucide.createIcons();
         } catch (e) {
-            console.error('Error cargando servicios de orden:', e);
+                    console.error('Error cargando servicios de orden:', e, 'ordenId:', ordenId, 'URLROOT:', URLROOT);
             container.classList.add('hidden');
             container.innerHTML = '';
         }
@@ -2120,7 +2171,6 @@ document.addEventListener('DOMContentLoaded', () => {
         PollingManager.register('facturacion-drafts', loadInvoicesFromServer, 30000);
     } else {
         loadInvoicesFromServer();
-        setInterval(loadInvoicesFromServer, 30000);
     }
 
     loadClients();
@@ -2156,7 +2206,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (activeInvoice.items.length > 0) return;
 
             const respRepuestos = await fetch(`${URLROOT}/facturacion/obtenerRepuestosOrden/${ordenId}`);
-            if (respRepuestos.ok) {
+                        if (!respRepuestos.ok) {
+                            console.warn('cargarRepuestosDeOrden - obtenerRepuestosOrden: HTTP', respRepuestos.status, await respRepuestos.text());
+                        } else {
                 const resRepuestos = await respRepuestos.json();
                 if (resRepuestos.success && Array.isArray(resRepuestos.data) && resRepuestos.data.length > 0) {
                     resRepuestos.data.forEach(item => {
@@ -2188,7 +2240,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const respServicios = await fetch(`${URLROOT}/facturacion/obtenerServiciosOrden/${ordenId}`);
-            if (respServicios.ok) {
+                        if (!respServicios.ok) {
+                            console.warn('cargarRepuestosDeOrden - obtenerServiciosOrden: HTTP', respServicios.status, await respServicios.text());
+                        } else {
                 const resServicios = await respServicios.json();
                 if (resServicios.success && Array.isArray(resServicios.data) && resServicios.data.length > 0) {
                     resServicios.data.forEach(servicio => {
@@ -2220,7 +2274,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderInvoice();
             await syncActiveInvoice(true);
         } catch (e) {
-            console.error('Error cargando repuestos/servicios de la orden:', e);
+                    console.error('Error cargando repuestos/servicios de la orden:', e, 'ordenId:', ordenId, 'URLROOT:', URLROOT);
         }
     }
 

@@ -78,24 +78,35 @@ document.addEventListener("DOMContentLoaded", async () => {
     const isMecanico = user && user.role.toUpperCase() === "MECANICO";
 
     if (isAdmin) {
-        PollingManager.register('recovery-notifications', initRecoveryNotifications, 30000);
-        PollingManager.register('workshop-alerts',        initWorkshopAlerts,        60000);
-        PollingManager.register('pedidos-alerts',         initPedidosAlerts,         60000);
-        PollingManager.register('credit-notifications',   initCreditNotifications,   60000);
-        PollingManager.register('debtors-card',           initDebtorsCard,          300000);
-        PollingManager.register('low-stock-notifications',initLowStockNotifications, 120000);
-        PollingManager.register('profitability-card',     initProfitabilityCard,    600000);
-        PollingManager.register('facturas-abiertas-badge', actualizarBadgeFacturasAbiertas, 30000);
-        PollingManager.register('ordenes-activas-badge',   actualizarBadgeOrdenesActivas,   30000);
-        PollingManager.register('proveedores-vencimiento', initProveedoresNotifications, 120000);
+            PollingManager.register('recovery-notifications', initRecoveryNotifications, 15000);
+            PollingManager.register('workshop-alerts',        initWorkshopAlerts,        30000);
+            PollingManager.register('pedidos-alerts',         initPedidosAlerts,         30000);
+            PollingManager.register('credit-notifications',   initCreditNotifications,   30000);
+            PollingManager.register('debtors-card',           initDebtorsCard,          180000);
+            PollingManager.register('low-stock-notifications',initLowStockNotifications, 60000);
+            PollingManager.register('profitability-card',     initProfitabilityCard,    300000);
+            PollingManager.register('facturas-abiertas-badge', actualizarBadgeFacturasAbiertas, 15000);
+            PollingManager.register('ordenes-activas-badge',   actualizarBadgeOrdenesActivas,   15000);
+            PollingManager.register('proveedores-vencimiento', initProveedoresNotifications, 60000);
     } else if (isMecanico) {
-        PollingManager.register('workshop-alerts', initWorkshopAlerts, 60000);
-        PollingManager.register('pedidos-alerts',  initPedidosAlerts,  60000);
-        PollingManager.register('facturas-abiertas-badge', actualizarBadgeFacturasAbiertas, 30000);
-        PollingManager.register('ordenes-activas-badge',   actualizarBadgeOrdenesActivas,   30000);
+            PollingManager.register('workshop-alerts', initWorkshopAlerts, 30000);
+            PollingManager.register('pedidos-alerts',  initPedidosAlerts,  30000);
+            PollingManager.register('facturas-abiertas-badge', actualizarBadgeFacturasAbiertas, 15000);
+            PollingManager.register('ordenes-activas-badge',   actualizarBadgeOrdenesActivas,   15000);
     }
 
+            console.log('[app.js] PollingManager tasks registered:', PollingManager.tasks.map(t => t.name));
     PollingManager.start();
+                console.log('[app.js] PollingManager started, running:', PollingManager.running);
+
+                // Ejecutar notificaciones críticas inmediatamente para carga instantánea
+                initRecoveryNotifications();
+                initWorkshopAlerts();
+                initPedidosAlerts();
+                initCreditNotifications();
+                actualizarBadgeFacturasAbiertas();
+                actualizarBadgeOrdenesActivas();
+                initProveedoresNotifications();
 
     renderTopBarUserInfo();
     window.initGlobalTooltips();
@@ -311,7 +322,9 @@ async function initRecoveryNotifications() {
             bellContainer.innerHTML = "";
             bellContainer.classList.add('hidden');
         }
-    } catch (error) {}
+    } catch (error) {
+        console.error('[initRecoveryNotifications] Error:', error);
+    }
 }
 
 async function initCreditNotifications() {
@@ -389,7 +402,9 @@ async function initCreditNotifications() {
             const dashContainer = document.getElementById("dashboard-overdue-alert");
             if (dashContainer) dashContainer.innerHTML = "";
         }
-    } catch (error) {}
+            } catch (error) {
+                console.error('[initCreditNotifications] Error:', error);
+            }
 }
 
 async function initLowStockNotifications() {
@@ -442,7 +457,9 @@ async function initLowStockNotifications() {
             } else dashContainer.innerHTML = "";
         }
         window.lucide && lucide.createIcons();
-    } catch (e) {}
+            } catch (e) {
+                console.error('[initLowStockNotifications] Error:', e);
+            }
 }
 
 async function initDebtorsCard() {
@@ -639,7 +656,9 @@ async function initProfitabilityCard() {
                     </div>
                 </div>`;
         }
-    } catch (error) {}
+            } catch (error) {
+                console.error('[initProfitabilityCard] Error:', error);
+            }
 }
 
 window.iniciarDevolucion = async (ventaId, fecha) => {
@@ -984,7 +1003,9 @@ async function initPedidosAlerts() {
                         </a>`).join('');
             }
         }
-    } catch (e) {}
+            } catch (e) {
+                console.error('[initPedidosAlerts] Error:', e);
+            }
 }
 /**
  * FIX v3.23: Actualiza el badge del sidebar que muestra cuántas facturas
@@ -1019,7 +1040,7 @@ async function actualizarBadgeFacturasAbiertas() {
             badge.classList.add('hidden');
         }
     } catch (e) {
-        // Fallo silencioso: no queremos spam de errores en consola
+                console.error('[actualizarBadgeFacturasAbiertas] Error:', e);
     }
 }
 /**
@@ -1054,7 +1075,7 @@ async function actualizarBadgeOrdenesActivas() {
             badge.classList.add('hidden');
         }
     } catch (e) {
-        // Fallo silencioso
+                console.error('[actualizarBadgeOrdenesActivas] Error:', e);
     }
 }
 async function initWorkshopAlerts() {
@@ -1137,7 +1158,9 @@ async function initWorkshopAlerts() {
             }
         }
         if (window.lucide) lucide.createIcons();
-    } catch (e) {}
+            } catch (e) {
+                console.error('[initWorkshopAlerts] Error:', e);
+            }
 }
 /**
  * FIX v3.29: Notificación de facturas de proveedores próximas a vencer
@@ -1149,7 +1172,9 @@ async function initProveedoresNotifications() {
     if (!container) return;
 
     try {
+        console.log('[initProveedoresNotifications] Starting...');
         const baseUrl = (typeof URLROOT !== 'undefined' && URLROOT) ? URLROOT : '';
+        console.log('[initProveedoresNotifications] URLROOT:', baseUrl);
         const res = await fetch(`${baseUrl}/proveedores/alertasVencimiento?dias=7`);
 
         if (!res.ok) return;
@@ -1234,7 +1259,7 @@ async function initProveedoresNotifications() {
 
         if (window.lucide) lucide.createIcons();
     } catch (e) {
-        // Fallo silencioso
+                console.error('[initProveedoresNotifications] Error:', e);
     }
 }
 /**

@@ -29,6 +29,10 @@
         try {
             if (typeof URLROOT !== 'undefined' && URLROOT) return URLROOT;
         } catch (e) { /* silencioso */ }
+        // Debug: log if URLROOT is not found
+        if (typeof console !== 'undefined' && console.warn) {
+            console.warn('[PollingManager] URLROOT no está definido. Verifica header.php');
+        }
         return '';
     }
 
