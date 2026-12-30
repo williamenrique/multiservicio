@@ -19,10 +19,10 @@ class ModelCliente {
 
     /**
      * Constructor del modelo
-     * @param \App\Core\Database|null $db Instancia de base de datos compartida
+     * @param Database|null $db Instancia de base de datos compartida
      */
     public function __construct(Database $db = null) {
-        $this->db = $db ?: \App\Core\Database::getInstance();
+        $this->db = $db ?: Database::getInstance();
     }
 
     /**

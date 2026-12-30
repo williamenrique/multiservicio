@@ -7,7 +7,7 @@ class ModelHistorialVehiculos {
     private $db;
 
     public function __construct(Database $db = null) {
-        $this->db = $db ?: \App\Core\Database::getInstance();
+        $this->db = $db ?: Database::getInstance();
     }
 
     private function buildFilterClauses($search = null, $tipoFiltro = null) {
@@ -274,11 +274,18 @@ class ModelHistorialVehiculos {
         $historial = [
             'vehiculo'         => $vehiculo,
             'resumen_financiero' => [
-                'total_invertido'  => 0,
-                'total_pagado'     => 0,
-                'saldo_pendiente'  => 0,
-                'ultimo_km'        => null,
-                'ultima_visita'    => null
+                'total_invertido'              => 0,
+                'total_pagado'                 => 0,
+                'saldo_pendiente'              => 0,
+                'ultimo_km'                    => null,
+                'ultimo_km_fecha'              => null,
+                'ultimo_cambio_aceite_km'      => null,
+                'ultimo_cambio_aceite_fecha'   => null,
+                'ultimo_cambio_aceite_detalle' => null,
+                'proximo_cambio_aceite_km'     => null,
+                'km_restantes_aceite'          => null,
+                'intervalo_aceite_km'          => 5000,
+                'ultima_visita'                => null
             ],
             'ordenes_servicio' => [],
             'facturas'         => [],
@@ -367,6 +374,15 @@ class ModelHistorialVehiculos {
             $this->db->bind(':orden_id', $os->id);
             $os->servicios = $this->db->resultSet() ?: [];
 
+            $this->db->query("
+                SELECT id, descripcion, cantidad, precio_unitario, tipo_item, condicion_item
+                FROM table_orden_repuestos
+                WHERE orden_id = :orden_id
+                ORDER BY orden_visual ASC, id ASC
+            ");
+            $this->db->bind(':orden_id', $os->id);
+            $os->repuestos = $this->db->resultSet() ?: [];
+
             $facVinculada = $facturasPorOrden[(int)$os->id] ?? null;
             $os->factura_asociada = $facVinculada;
             $os->factura_asociada_id = $facVinculada ? $facVinculada->id : null;
@@ -374,8 +390,52 @@ class ModelHistorialVehiculos {
             $os->factura_asociada_total = $facVinculada ? (float)$facVinculada->total : null;
             $os->factura_asociada_status = $facVinculada ? $facVinculada->status : null;
 
-            if (!$historial['resumen_financiero']['ultimo_km'] && !empty($os->kilometraje)) {
+            $kmDigits = preg_replace('/[^0-9]/', '', (string)($os->kilometraje ?? ''));
+            $kmNum = $kmDigits !== '' ? (int)$kmDigits : null;
+
+            if ($historial['resumen_financiero']['ultimo_km'] === null && $kmNum !== null) {
                 $historial['resumen_financiero']['ultimo_km'] = $os->kilometraje;
+                $historial['resumen_financiero']['ultimo_km_fecha'] = $os->fecha_ingreso;
+            }
+
+            // Detección de cambio de aceite (diagnóstico, observaciones, servicios, repuestos y factura)
+            if ($historial['resumen_financiero']['ultimo_cambio_aceite_km'] === null) {
+                $textoOs = strtoupper(
+                    ($os->diagnostico_entrada ?? '') . ' ' .
+                    ($os->diagnostico_salida ?? '') . ' ' .
+                    ($os->observaciones ?? '')
+                );
+                foreach ($os->servicios as $srv) {
+                    $textoOs .= ' ' . strtoupper($srv->descripcion ?? '');
+                }
+                foreach ($os->repuestos as $rep) {
+                    $textoOs .= ' ' . strtoupper($rep->descripcion ?? '');
+                }
+                if ($facVinculada && !empty($facVinculada->detalles)) {
+                    foreach ($facVinculada->detalles as $det) {
+                        $textoOs .= ' ' . strtoupper($det->descripcion ?? '');
+                    }
+                }
+                if ($kmNum !== null && (strpos($textoOs, 'ACEITE') !== false || strpos($textoOs, 'LUBRICANTE') !== false)) {
+                    $historial['resumen_financiero']['ultimo_cambio_aceite_km'] = $kmNum;
+                    $historial['resumen_financiero']['ultimo_cambio_aceite_fecha'] = $os->fecha_ingreso;
+                    $historial['resumen_financiero']['ultimo_cambio_aceite_detalle'] = 'Orden #' . $os->id;
+                }
+            }
+        }
+
+        // Calcular próximo cambio de aceite estimado (intervalo 5,000 km)
+        $ultimoKmNum = null;
+        if ($historial['resumen_financiero']['ultimo_km'] !== null) {
+            $uDigits = preg_replace('/[^0-9]/', '', (string)$historial['resumen_financiero']['ultimo_km']);
+            $ultimoKmNum = $uDigits !== '' ? (int)$uDigits : null;
+        }
+        $baseAceiteKm = $historial['resumen_financiero']['ultimo_cambio_aceite_km'] ?? $ultimoKmNum;
+        if ($baseAceiteKm !== null) {
+            $proximoKm = $baseAceiteKm + (int)$historial['resumen_financiero']['intervalo_aceite_km'];
+            $historial['resumen_financiero']['proximo_cambio_aceite_km'] = $proximoKm;
+            if ($ultimoKmNum !== null) {
+                $historial['resumen_financiero']['km_restantes_aceite'] = $proximoKm - $ultimoKmNum;
             }
         }
         $historial['ordenes_servicio'] = $ordenes;

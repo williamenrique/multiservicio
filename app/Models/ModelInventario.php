@@ -31,7 +31,7 @@ class ModelInventario {
     private $db;
 
     public function __construct(Database $db = null) {
-        $this->db = $db ?: \App\Core\Database::getInstance();
+        $this->db = $db ?: Database::getInstance();
     }
 
     /**

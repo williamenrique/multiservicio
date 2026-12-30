@@ -247,8 +247,12 @@ class ModelOrden {
     }
 
     public function obtenerUltimoKilometrajePorPlaca($placa) {
-        $this->db->query("SELECT kilometraje FROM table_ordenes_servicio WHERE placa = :placa ORDER BY fecha_ingreso DESC LIMIT 1");
-        $this->db->bind(':placa', mb_strtoupper($placa, 'UTF-8'));
+        $this->db->query("SELECT kilometraje, fecha_ingreso, id FROM table_ordenes_servicio 
+                          WHERE placa = :placa 
+                            AND kilometraje IS NOT NULL 
+                            AND TRIM(kilometraje) != ''
+                          ORDER BY fecha_ingreso DESC, id DESC LIMIT 1");
+        $this->db->bind(':placa', mb_strtoupper(trim($placa), 'UTF-8'));
         return $this->db->single();
     }
 
@@ -544,6 +548,64 @@ class ModelOrden {
         return true;
     }
 
+    /**
+     * Actualiza campos puntuales de una orden (ej. mecanico_id, fecha_entrega_estimada, observaciones, diagnostico_salida).
+     * Retorna el detalle actualizado de la orden.
+     */
+    public function actualizarOrden(int $ordenId, array $datos) {
+        if ($ordenId <= 0) {
+            throw new Exception('ID de orden inválido.');
+        }
+        $actual = $this->obtenerDetalleOrden($ordenId);
+        if (!$actual) {
+            throw new Exception("La orden #{$ordenId} no existe.");
+        }
+
+        $camposPermitidos = [
+            'mecanico_id',
+            'fecha_entrega_estimada',
+            'observaciones',
+            'diagnostico_salida',
+            'diagnostico_entrada',
+            'kilometraje',
+            'nivel_combustible',
+            'es_ajustable'
+        ];
+
+        $sets = [];
+        $binds = [':id' => $ordenId];
+        foreach ($camposPermitidos as $campo) {
+            if (!array_key_exists($campo, $datos)) continue;
+            $valor = $datos[$campo];
+            if ($campo === 'mecanico_id') {
+                $valor = (empty($valor) || $valor === '0') ? null : $valor;
+            } elseif (in_array($campo, ['observaciones', 'diagnostico_salida', 'diagnostico_entrada', 'nivel_combustible'], true) && $valor !== null) {
+                $valor = mb_strtoupper(trim((string)$valor), 'UTF-8');
+            } elseif ($campo === 'fecha_entrega_estimada') {
+                $valor = trim((string)$valor) === '' ? null : str_replace('T', ' ', trim((string)$valor));
+            } elseif ($campo === 'es_ajustable') {
+                $valor = (int)$valor ? 1 : 0;
+            }
+            $sets[] = "{$campo} = :{$campo}";
+            $binds[":{$campo}"] = $valor;
+        }
+
+        if (!empty($sets)) {
+            $this->db->query("UPDATE table_ordenes_servicio SET " . implode(', ', $sets) . " WHERE id = :id");
+            foreach ($binds as $k => $v) {
+                $this->db->bind($k, $v);
+            }
+            if (!$this->db->execute()) {
+                throw new Exception("No se pudo actualizar la orden #{$ordenId}.");
+            }
+            if (array_key_exists('mecanico_id', $datos) && function_exists('logAction')) {
+                logAction('TALLER', 'ASIGNAR_MECANICO', "O.S. #{$ordenId} → " . ($binds[':mecanico_id'] ?? 'SIN ASIGNAR'));
+            }
+        }
+
+        return $this->obtenerDetalleOrden($ordenId);
+    }
+
     public function obtenerRepuestos($ordenId) {
         $this->db->query("SELECT orep.*, i.nombre as producto_nombre, i.codigo as producto_codigo, 
                                  i.marca as producto_marca, p.nombre as proveedor_nombre
@@ -553,7 +615,16 @@ class ModelOrden {
                           WHERE orep.orden_id = :oid
                           ORDER BY orep.tipo_item DESC, orep.orden_visual ASC, orep.id ASC");
         $this->db->bind(':oid', $ordenId);
-        return $this->db->resultSet();
+        $rows = $this->db->resultSet() ?: [];
+        foreach ($rows as $row) {
+            if (strtoupper($row->tipo_item ?? '') === 'REPUESTO' && !empty($row->producto_id)) {
+                $info = $this->obtenerStockDisponibleProducto((int)$row->producto_id);
+                $row->stock_disponible = $info ? (int)$info['stock_disponible'] : 0;
+            } else {
+                $row->stock_disponible = 0;
+            }
+        }
+        return $rows;
     }
 
     public function actualizarRepuesto($itemId, $data) {

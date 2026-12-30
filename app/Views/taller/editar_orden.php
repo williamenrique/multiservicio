@@ -1,10 +1,27 @@
 <?php
 // Vista: taller/editar_orden.php
-$ivaEmpresa = 19;
-if (isset($empresa) && isset($empresa->iva) && $empresa->iva !== null) {
+if (!class_exists('IvaHelper')) {
+    $__ivaHelper = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'Helpers' . DIRECTORY_SEPARATOR . 'IvaHelper.php';
+    if (is_file($__ivaHelper)) {
+        require_once $__ivaHelper;
+    }
+}
+$ivaEmpresa = class_exists('IvaHelper') ? IvaHelper::getRate() : 0.0;
+if ($ivaEmpresa <= 0 && isset($empresa) && isset($empresa->iva) && $empresa->iva !== null) {
     $ivaEmpresa = (float)str_replace(',', '.', $empresa->iva);
 }
 ?>
+<style>
+input.no-spinners::-webkit-outer-spin-button,
+input.no-spinners::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+input.no-spinners {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+</style>
 <script>
 // Definir URLROOT globalmente (fallback si la constante PHP no está disponible)
 window.URLROOT = '<?php echo defined('URLROOT') ? URLROOT : ''; ?>';
@@ -42,7 +59,8 @@ window.itemsOrden = [
         iva_monto: 0,
         subtotal: 0,
         total: 0,
-        notas: "<?php echo addslashes($rep->notas ?? ''); ?>"
+        notas: "<?php echo addslashes($rep->notas ?? ''); ?>",
+        stock_disponible: <?php echo (int)($rep->stock_disponible ?? 0); ?>
     },
 <?php endforeach; ?>
 ];
@@ -244,24 +262,44 @@ document.addEventListener('DOMContentLoaded', () => {
                                 <option value="SERVICIO">Servicio</option>
                             </select>
                         </div>
-                        <input type="text" id="item_descripcion" placeholder="Descripción *" class="w-full bg-white border rounded-lg px-3 py-2 text-sm uppercase">
-                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 items-center">
-                            <input type="number" id="item_cantidad" value="1" min="1" class="bg-white border rounded-lg px-3 py-2 text-sm text-center">
-                            <input type="number" id="item_precio" value="0" min="0" step="0.01" class="bg-white border rounded-lg px-3 py-2 text-sm text-right">
-                            <input type="number" id="item_costo" value="0" min="0" step="0.01" class="bg-white border rounded-lg px-3 py-2 text-sm text-right">
-                            <div id="form_item_iva_switch_mount"></div>
+                        <input type="text" id="item_descripcion" placeholder="Descripción *" class="w-full bg-white border rounded-lg px-3 py-2 text-sm uppercase" oninput="this.value = this.value.toUpperCase(); validarFormularioItemManualEditar();">
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 items-start">
+                            <div class="flex flex-col gap-1">
+                                <label for="item_cantidad" class="text-[10px] font-bold text-slate-500 uppercase">Cantidad <span id="manual_stock_info" class="text-[9px] text-emerald-600"></span></label>
+                                <input type="number" id="item_cantidad" value="1" min="1" step="1" class="bg-white border rounded-lg px-3 py-2 text-sm text-center font-bold" oninput="validarFormularioItemManualEditar()">
+                            </div>
+                            <div class="flex flex-col gap-1">
+                                <label for="item_precio" class="text-[10px] font-bold text-slate-500 uppercase">Precio Unit. <span id="manual_precio_origen" class="text-[9px] text-emerald-600">(Manual)</span></label>
+                                <input type="number" id="item_precio" value="0" min="0" step="0.01" class="no-spinners bg-white border rounded-lg px-3 py-2 text-sm text-right font-bold" oninput="validarFormularioItemManualEditar()">
+                            </div>
+                            <div class="flex flex-col gap-1">
+                                <label for="item_subtotal_preview" class="text-[10px] font-bold text-slate-500 uppercase">Subtotal Línea <span class="text-[9px] text-emerald-600">(Calc)</span></label>
+                                <input type="number" id="item_subtotal_preview" value="0.00" step="0.01" class="no-spinners bg-slate-100 border rounded-lg px-3 py-2 text-sm text-right font-bold" readonly>
+                            </div>
+                            <div class="flex flex-col gap-1 items-start">
+                                <label class="text-[10px] font-bold text-slate-500 uppercase">IVA <span class="text-[9px] text-emerald-600">(BD: <?php echo rtrim(rtrim(number_format((float)$ivaEmpresa, 2, '.', ''), '0'), '.'); ?>%)</span></label>
+                                <div id="form_item_iva_switch_mount" class="pt-1"></div>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap justify-between items-center gap-2 text-[11px] bg-white border border-purple-200 rounded-lg px-3 py-2 text-slate-600">
+                            <span>Subtotal: <strong id="manual_prev_subtotal">$0.00</strong></span>
+                            <span>IVA (<span id="manual_prev_iva_pct"><?php echo rtrim(rtrim(number_format((float)$ivaEmpresa, 2, '.', ''), '0'), '.'); ?></span>%): <strong id="manual_prev_iva">$0.00</strong></span>
+                            <span class="text-navy-blue">Total Línea: <strong id="manual_prev_total">$0.00</strong></span>
                         </div>
                         <input type="text" id="item_notas" placeholder="Notas..." class="w-full bg-white border rounded-lg px-3 py-2 text-sm uppercase">
-                        <button type="button" onclick="agregarItemManual()" class="w-full bg-purple-600 text-white py-2 rounded-lg font-bold uppercase">Agregar a la Orden</button>
+                        <button type="button" id="btnAgregarItemManualEditar" onclick="agregarItemManual()" class="w-full bg-purple-600 text-white py-2 rounded-lg font-bold uppercase opacity-50 cursor-not-allowed" disabled>Agregar a la Orden</button>
+                        <p id="stockWarningManualEditar" class="text-[11px] text-rose-600 font-bold hidden"></p>
                     </div>
 
                     <div id="items-container" class="space-y-2"></div>
 
                     <div class="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-sm">
-                        <div class="flex justify-between"><span>Subtotal Repuestos:</span><span id="total-repuestos" class="font-bold">$0.00</span></div>
-                        <div class="flex justify-between"><span>Subtotal Mano de Obra:</span><span id="total-mano-obra" class="font-bold">$0.00</span></div>
-                        <div class="flex justify-between"><span>IVA Total:</span><span id="total-iva" class="font-bold">$0.00</span></div>
-                        <div class="flex justify-between text-lg border-t pt-2 font-black"><span>TOTAL GENERAL:</span><span id="total-general" class="text-neon-green">$0.00</span></div>
+                        <p id="resumen-preview-nota-editar" class="hidden text-[11px] font-bold text-purple-700 bg-purple-50 border border-purple-200 rounded-lg px-3 py-1.5">Vista previa en vivo: incluye el ítem actual pendiente de agregar a la orden.</p>
+                        <div class="flex justify-between"><span>Subtotal Repuestos <small class="text-slate-400">(sin IVA)</small>:</span><span id="total-repuestos" class="font-bold">$0.00</span></div>
+                        <div class="flex justify-between"><span>Subtotal Mano de Obra <small class="text-slate-400">(sin IVA)</small>:</span><span id="total-mano-obra" class="font-bold">$0.00</span></div>
+                        <div class="flex justify-between border-t border-slate-200 pt-2"><span>Subtotal Base:</span><span id="total-subtotal-base" class="font-bold">$0.00</span></div>
+                        <div class="flex justify-between"><span>IVA Total <small class="text-slate-400">(BD: <?php echo rtrim(rtrim(number_format((float)$ivaEmpresa, 2, '.', ''), '0'), '.'); ?>%)</small>:</span><span id="total-iva" class="font-bold text-emerald-700">$0.00</span></div>
+                        <div class="flex justify-between text-lg border-t-2 border-slate-300 pt-2 font-black text-navy-blue"><span>TOTAL GENERAL:</span><span id="total-general" class="text-emerald-600">$0.00</span></div>
                     </div>
                 </div>
             </div>
@@ -345,7 +383,8 @@ window.itemsOrden = [
         iva_monto: 0,
         subtotal: 0,
         total: 0,
-        notas: "<?php echo addslashes($rep->notas ?? ''); ?>"
+        notas: "<?php echo addslashes($rep->notas ?? ''); ?>",
+        stock_disponible: <?php echo (int)($rep->stock_disponible ?? 0); ?>
     },
 <?php endforeach; ?>
 ];
@@ -421,41 +460,90 @@ async function manejarGuardarOrden(event) {
     }
 }
 
+function round2Editar(value) {
+    return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+}
+
+function formatPctEditar(value) {
+    const num = Number(value || 0);
+    return Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/\.?0+$/, '');
+}
+
+function getStockUsadoEnOrdenEditar(productoId, excluirIndex = -1) {
+    if (!productoId) return 0;
+    return (window.itemsOrden || []).reduce((acc, it, idx) => {
+        if (idx === excluirIndex) return acc;
+        if (it.tipo_item === 'REPUESTO' && String(it.producto_id || '') === String(productoId)) {
+            return acc + (parseInt(it.cantidad, 10) || 0);
+        }
+        return acc;
+    }, 0);
+}
+
 function recalcularItemEditar(item) {
-    const qty = item.tipo_item === 'MANO_OBRA' ? 1 : (parseInt(item.cantidad, 10) || 1);
-    const price = parseFloat(item.precio_unitario) || 0;
+    const qtyRaw = parseInt(item.cantidad, 10);
+    const qty = item.tipo_item === 'MANO_OBRA' ? 1 : (Number.isFinite(qtyRaw) && qtyRaw >= 1 ? qtyRaw : 1);
+    const price = Math.max(0, Number(item.precio_unitario) || 0);
     const aplica = Number(item.aplica_iva) === 1 ? 1 : 0;
-    const pct = aplica === 1 ? (parseFloat(item.iva_porcentaje) || IVA_PCT_ORDEN) : 0;
-    const subtotal = qty * price;
-    const ivaMonto = subtotal * (pct / 100);
+    const pct = aplica === 1 ? IVA_PCT_ORDEN : 0;
+    const subtotal = round2Editar(qty * price);
+    const ivaMonto = aplica === 1 ? round2Editar(subtotal * (pct / 100)) : 0;
     item.cantidad = qty;
+    item.precio_unitario = price;
     item.aplica_iva = aplica;
     item.iva_porcentaje = pct;
     item.subtotal = subtotal;
     item.iva_monto = ivaMonto;
-    item.total = subtotal + ivaMonto;
+    item.total = round2Editar(subtotal + ivaMonto);
 }
 
 function renderSwitchEditar(index, aplicaIva) {
     const on = Number(aplicaIva) === 1;
+    const labelText = on ? `ON (${formatPctEditar(IVA_PCT_ORDEN)}%)` : 'OFF';
     return `
-        <div class="iva-toggle-group" role="group" aria-label="Aplicar IVA">
+        <div class="iva-toggle-group" role="group" aria-label="Aplicar IVA desde base de datos">
             <label class="iva-toggle-wrapper">
                 <input type="checkbox" role="switch" class="iva-toggle"
                        aria-checked="${on ? 'true' : 'false'}"
                        ${on ? 'checked' : ''}
                        onchange="toggleItemIVAEditar(this, ${index})">
-                <span class="iva-toggle-label">${on ? 'ON' : 'OFF'}</span>
+                <span class="iva-toggle-label">${labelText}</span>
             </label>
         </div>`;
 }
+
+window.montarSwitchIvaEditarManual = function(aplicaIva = 0) {
+    const mount = document.getElementById('form_item_iva_switch_mount');
+    if (!mount) return;
+    const on = Number(aplicaIva) === 1;
+    const labelText = on ? `ON (${formatPctEditar(IVA_PCT_ORDEN)}%)` : 'OFF';
+    mount.innerHTML = `
+        <div class="iva-toggle-group" role="group" aria-label="Aplicar IVA desde base de datos">
+            <label class="iva-toggle-wrapper">
+                <input type="checkbox" role="switch" class="iva-toggle"
+                       aria-checked="${on ? 'true' : 'false'}"
+                       ${on ? 'checked' : ''}>
+                <span class="iva-toggle-label">${labelText}</span>
+            </label>
+        </div>`;
+    const toggle = mount.querySelector('.iva-toggle');
+    if (toggle) {
+        toggle.addEventListener('change', function() {
+            const checked = Boolean(this.checked);
+            this.setAttribute('aria-checked', checked ? 'true' : 'false');
+            const lbl = this.nextElementSibling;
+            if (lbl) lbl.textContent = checked ? `ON (${formatPctEditar(IVA_PCT_ORDEN)}%)` : 'OFF';
+            validarFormularioItemManualEditar();
+        });
+    }
+};
 
 window.toggleItemIVAEditar = function(checkbox, index) {
     const item = window.itemsOrden[index];
     if (!item) return;
     const on = Boolean(checkbox.checked);
     item.aplica_iva = on ? 1 : 0;
-    item.iva_porcentaje = on ? (parseFloat(item.iva_porcentaje) > 0 ? parseFloat(item.iva_porcentaje) : IVA_PCT_ORDEN) : 0;
+    item.iva_porcentaje = on ? IVA_PCT_ORDEN : 0;
     recalcularItemEditar(item);
     renderItemsOrden();
     actualizarTotalesOrden();
@@ -472,37 +560,92 @@ function renderItemsOrden() {
         recalcularItemEditar(item);
         const ivaOn = Number(item.aplica_iva) === 1;
         const ivaPct = ivaOn ? Number(item.iva_porcentaje) : 0;
-        const subtotal = Number(item.precio_unitario) * Number(item.cantidad);
-        const ivaMonto = ivaOn ? Math.round(subtotal * (ivaPct / 100) * 100) / 100 : 0;
+        const esMO = item.tipo_item === 'MANO_OBRA';
+        const tieneStockLimit = !esMO && Boolean(item.producto_id);
+        const stockTotal = parseInt(item.stock_disponible ?? 0, 10) || 0;
+        const maxPermitido = tieneStockLimit ? Math.max(0, stockTotal - getStockUsadoEnOrdenEditar(item.producto_id, index)) : Infinity;
         return `
             <div class="item-orden-row flex flex-col gap-2 p-3 bg-white border border-slate-200 rounded-xl" data-index="${index}">
                 <div class="flex justify-between items-center gap-3 flex-wrap">
                     <div class="min-w-0 flex-1">
-                        <p class="text-sm font-bold text-navy-blue truncate">${item.tipo_item === 'REPUESTO' ? '🔧' : '👨‍🔧'} ${item.descripcion}</p>
-                        <p class="text-[10px] text-slate-500">Cant: ${item.cantidad} • P.Unit: $${Number(item.precio_unitario).toFixed(2)} • IVA: ${ivaOn ? ivaPct + '%' : 'OFF'} • IVA $: $${ivaMonto.toFixed(2)}</p>
+                        <p class="text-sm font-bold text-navy-blue truncate">${esMO ? '👨‍🔧' : '🔧'} ${item.descripcion}</p>
+                        <p class="text-[11px] text-slate-500">Cant: <strong>${item.cantidad}</strong> • P.Unit: $${Number(item.precio_unitario).toFixed(2)} • Subtotal: $${Number(item.subtotal).toFixed(2)} • IVA: ${ivaOn ? formatPctEditar(ivaPct) + '%' : 'OFF'}${tieneStockLimit ? ` • Stock máx.: ${maxPermitido}` : ''}</p>
                     </div>
-                    ${renderSwitchEditar(index, item.aplica_iva)}
-                    <span class="text-sm font-black text-emerald-700">IVA: $${ivaMonto.toFixed(2)}</span>
-                    <span class="text-sm font-black text-navy-blue">$${Number(item.total).toFixed(2)}</span>
-                    <button type="button" onclick="eliminarItemOrden(${index})" class="text-rose-500 hover:text-rose-700 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    <div class="flex items-center gap-2">
+                        ${!esMO ? `<button type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border rounded text-xs font-black" onclick="cambiarCantidadItemEditar(${index}, -1)" ${item.cantidad <= 1 ? 'disabled' : ''}>-</button>` : ''}
+                        ${!esMO ? `<button type="button" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border rounded text-xs font-black" onclick="cambiarCantidadItemEditar(${index}, 1)" ${(tieneStockLimit && item.cantidad >= maxPermitido) ? 'disabled' : ''}>+</button>` : ''}
+                        ${renderSwitchEditar(index, item.aplica_iva)}
+                        <span class="text-xs font-bold text-emerald-700">IVA: $${Number(item.iva_monto).toFixed(2)}</span>
+                        <span class="text-sm font-black text-navy-blue">$${Number(item.total).toFixed(2)}</span>
+                        <button type="button" onclick="eliminarItemOrden(${index})" class="text-rose-500 hover:text-rose-700 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
                 </div>
             </div>`;
     }).join('');
     if (window.lucide) lucide.createIcons();
 }
 
+window.cambiarCantidadItemEditar = function(index, delta) {
+    const item = window.itemsOrden[index];
+    if (!item || item.tipo_item === 'MANO_OBRA') return;
+    const tieneStockLimit = Boolean(item.producto_id);
+    const stockTotal = parseInt(item.stock_disponible ?? 0, 10) || 0;
+    const maxPermitido = tieneStockLimit ? Math.max(0, stockTotal - getStockUsadoEnOrdenEditar(item.producto_id, index)) : Infinity;
+    const nueva = (parseInt(item.cantidad, 10) || 1) + delta;
+    if (nueva < 1) return;
+    if (tieneStockLimit && nueva > maxPermitido) {
+        if (window.AppUtils) AppUtils.showToast(`No puedes superar el stock disponible (${maxPermitido})`, 'warning');
+        return;
+    }
+    item.cantidad = nueva;
+    recalcularItemEditar(item);
+    renderItemsOrden();
+    actualizarTotalesOrden();
+};
+
 function actualizarTotalesOrden() {
-    let rep = 0, mo = 0, iva = 0;
+    let repSub = 0, moSub = 0, iva = 0;
     window.itemsOrden.forEach(item => {
         recalcularItemEditar(item);
-        if (item.tipo_item === 'REPUESTO') rep += item.total;
-        else mo += item.total;
-        iva += item.iva_monto;
+        if (item.tipo_item === 'REPUESTO') repSub = round2Editar(repSub + item.subtotal);
+        else moSub = round2Editar(moSub + item.subtotal);
+        iva = round2Editar(iva + item.iva_monto);
     });
-    document.getElementById('total-repuestos').textContent = '$' + rep.toFixed(2);
-    document.getElementById('total-mano-obra').textContent = '$' + mo.toFixed(2);
-    document.getElementById('total-iva').textContent = '$' + iva.toFixed(2);
-    document.getElementById('total-general').textContent = '$' + (rep + mo).toFixed(2);
+
+    let incluyePreview = false;
+    const formManual = document.getElementById('form-item-manual');
+    if (formManual && !formManual.classList.contains('hidden')) {
+        const tipoPrev = document.getElementById('item_tipo')?.value || 'REPUESTO';
+        const precioPrev = parseFloat(document.getElementById('item_precio')?.value) || 0;
+        const cantRawPrev = String(document.getElementById('item_cantidad')?.value ?? '').trim();
+        const cantNumPrev = tipoPrev === 'MANO_OBRA' ? 1 : Number(cantRawPrev);
+        const cantValidaPrev = tipoPrev === 'MANO_OBRA' || (cantRawPrev !== '' && Number.isInteger(cantNumPrev) && cantNumPrev >= 1);
+        if (precioPrev > 0 && cantValidaPrev) {
+            const aplicaPrev = document.querySelector('#form_item_iva_switch_mount .iva-toggle')?.checked ? 1 : 0;
+            const subPrev = round2Editar(precioPrev * cantNumPrev);
+            const ivaPrev = aplicaPrev === 1 ? round2Editar(subPrev * (IVA_PCT_ORDEN / 100)) : 0;
+            if (tipoPrev === 'REPUESTO') repSub = round2Editar(repSub + subPrev);
+            else moSub = round2Editar(moSub + subPrev);
+            iva = round2Editar(iva + ivaPrev);
+            incluyePreview = true;
+        }
+    }
+
+    const previewNota = document.getElementById('resumen-preview-nota-editar');
+    if (previewNota) previewNota.classList.toggle('hidden', !incluyePreview);
+
+    const subtotalBase = round2Editar(repSub + moSub);
+    const totalGeneral = round2Editar(subtotalBase + iva);
+    const repEl = document.getElementById('total-repuestos');
+    const moEl = document.getElementById('total-mano-obra');
+    const baseEl = document.getElementById('total-subtotal-base');
+    const ivaEl = document.getElementById('total-iva');
+    const genEl = document.getElementById('total-general');
+    if (repEl) repEl.textContent = '$' + repSub.toFixed(2);
+    if (moEl) moEl.textContent = '$' + moSub.toFixed(2);
+    if (baseEl) baseEl.textContent = '$' + subtotalBase.toFixed(2);
+    if (ivaEl) ivaEl.textContent = '$' + iva.toFixed(2);
+    if (genEl) genEl.textContent = '$' + totalGeneral.toFixed(2);
 }
 
 window.eliminarItemOrden = function(index) {
@@ -515,55 +658,184 @@ window.eliminarItemOrden = function(index) {
 
 window.mostrarFormItemManual = function(tipo = 'REPUESTO') {
     const form = document.getElementById('form-item-manual');
+    const titleEl = document.getElementById('form-item-title');
+    const precioInput = document.getElementById('item_precio');
+    const cantInput = document.getElementById('item_cantidad');
+    const stockBadgeEl = document.getElementById('manual_stock_info');
     form.dataset.producto_id = '';
     form.dataset.proveedor_id = '';
+    form.dataset.stock_disponible = '';
+    form.dataset.costo_unitario = '0';
+    if (titleEl) titleEl.textContent = tipo === 'MANO_OBRA' ? 'Agregar Mano de Obra' : 'Agregar Repuesto Manual';
     document.getElementById('item_tipo').value = tipo;
     document.getElementById('item_condicion').value = tipo === 'MANO_OBRA' ? 'SERVICIO' : 'NUEVO';
     document.getElementById('item_descripcion').value = '';
-    document.getElementById('item_cantidad').value = 1;
-    document.getElementById('item_precio').value = 0;
-    document.getElementById('item_costo').value = 0;
+    if (cantInput) { cantInput.value = '1'; cantInput.removeAttribute('max'); }
+    if (precioInput) {
+        precioInput.value = '0';
+        precioInput.readOnly = false;
+        precioInput.classList.remove('bg-slate-100');
+        precioInput.classList.add('bg-white');
+    }
+    if (stockBadgeEl) stockBadgeEl.textContent = '';
+    const subPrev = document.getElementById('item_subtotal_preview');
+    if (subPrev) subPrev.value = '0.00';
     document.getElementById('item_notas').value = '';
-    document.getElementById('form_item_iva_switch_mount').innerHTML = renderSwitchEditar('new', 0).replace(/toggleItemIVAEditar\(this, \d+\)/, 'syncSwitchVisual(this)');
+    window.montarSwitchIvaEditarManual(0);
     toggleCamposTipoItem();
     form.classList.remove('hidden');
 };
 
 window.toggleCamposTipoItem = function() {
+    const form = document.getElementById('form-item-manual');
     const esMO = document.getElementById('item_tipo').value === 'MANO_OBRA';
-    document.getElementById('item_cantidad').disabled = esMO;
-    document.getElementById('item_costo').disabled = esMO;
-    if (esMO) { document.getElementById('item_cantidad').value = 1; document.getElementById('item_costo').value = 0; }
+    const cantInput = document.getElementById('item_cantidad');
+    const precioInput = document.getElementById('item_precio');
+    const precioOrigen = document.getElementById('manual_precio_origen');
+    const stockBadgeEl = document.getElementById('manual_stock_info');
+    if (esMO) {
+        form.dataset.producto_id = '';
+        form.dataset.proveedor_id = '';
+        form.dataset.stock_disponible = '';
+        form.dataset.costo_unitario = '0';
+        if (cantInput) { cantInput.disabled = true; cantInput.value = '1'; cantInput.removeAttribute('max'); }
+        document.getElementById('item_condicion').value = 'SERVICIO';
+        if (stockBadgeEl) stockBadgeEl.textContent = '';
+        if (precioInput) { precioInput.readOnly = false; precioInput.classList.remove('bg-slate-100'); precioInput.classList.add('bg-white'); }
+        if (precioOrigen) precioOrigen.textContent = '(Manual)';
+    } else {
+        const esProductoBD = Boolean(form.dataset.producto_id);
+        if (cantInput) cantInput.disabled = false;
+        if (precioInput) {
+            precioInput.readOnly = esProductoBD;
+            precioInput.classList.toggle('bg-slate-100', esProductoBD);
+            precioInput.classList.toggle('bg-white', !esProductoBD);
+        }
+        if (precioOrigen) precioOrigen.textContent = esProductoBD ? '(BD)' : '(Manual)';
+    }
+    validarFormularioItemManualEditar();
 };
 
-window.cerrarFormItemManual = function() { document.getElementById('form-item-manual')?.classList.add('hidden'); };
+window.validarFormularioItemManualEditar = function() {
+    const form = document.getElementById('form-item-manual');
+    const tipo = document.getElementById('item_tipo').value;
+    const descripcion = document.getElementById('item_descripcion').value.trim();
+    const precio = parseFloat(document.getElementById('item_precio').value) || 0;
+    const cantRaw = String(document.getElementById('item_cantidad').value ?? '').trim();
+    const cantNum = tipo === 'MANO_OBRA' ? 1 : Number(cantRaw);
+    const esEnteroValido = tipo === 'MANO_OBRA' || (cantRaw !== '' && Number.isInteger(cantNum) && cantNum >= 1);
+    const cantidadPrev = esEnteroValido ? cantNum : 0;
+
+    const esProductoBD = tipo === 'REPUESTO' && Boolean(form.dataset.producto_id);
+    const stockTotal = parseInt(form.dataset.stock_disponible || '0', 10) || 0;
+    const stockRestante = esProductoBD ? Math.max(0, stockTotal - getStockUsadoEnOrdenEditar(form.dataset.producto_id)) : Infinity;
+
+    const aplicaIva = document.querySelector('#form_item_iva_switch_mount .iva-toggle')?.checked ? 1 : 0;
+    const subPrev = round2Editar(precio * cantidadPrev);
+    const ivaPrev = aplicaIva === 1 ? round2Editar(subPrev * (IVA_PCT_ORDEN / 100)) : 0;
+    const totPrev = round2Editar(subPrev + ivaPrev);
+
+    const subInput = document.getElementById('item_subtotal_preview');
+    if (subInput) subInput.value = subPrev.toFixed(2);
+    const prevSub = document.getElementById('manual_prev_subtotal');
+    const prevIvaPct = document.getElementById('manual_prev_iva_pct');
+    const prevIva = document.getElementById('manual_prev_iva');
+    const prevTot = document.getElementById('manual_prev_total');
+    if (prevSub) prevSub.textContent = '$' + subPrev.toFixed(2);
+    if (prevIvaPct) prevIvaPct.textContent = aplicaIva === 1 ? formatPctEditar(IVA_PCT_ORDEN) : '0';
+    if (prevIva) prevIva.textContent = '$' + ivaPrev.toFixed(2);
+    if (prevTot) prevTot.textContent = '$' + totPrev.toFixed(2);
+
+    const btn = document.getElementById('btnAgregarItemManualEditar');
+    const warning = document.getElementById('stockWarningManualEditar');
+    let valido = Boolean(descripcion) && precio > 0 && esEnteroValido;
+    let msgWarning = '';
+    if (tipo === 'REPUESTO' && cantRaw !== '' && (!Number.isInteger(cantNum) || cantNum < 1)) {
+        valido = false;
+        msgWarning = 'La cantidad debe ser un número entero entre 1 y el stock disponible.';
+    } else if (esProductoBD) {
+        if (stockTotal <= 0) {
+            valido = false;
+            msgWarning = 'Este producto no tiene stock disponible (stock: 0).';
+        } else if (stockRestante <= 0) {
+            valido = false;
+            msgWarning = `Ya agregaste todo el stock disponible (${stockTotal}) de este producto en la orden.`;
+        } else if (esEnteroValido && cantNum > stockRestante) {
+            valido = false;
+            msgWarning = `Cantidad (${cantNum}) supera el stock disponible (${stockRestante}). Debe ser un número entre 1 y ${stockRestante}.`;
+        }
+    }
+    if (warning) {
+        warning.textContent = msgWarning;
+        warning.classList.toggle('hidden', !msgWarning);
+    }
+    if (btn) {
+        btn.disabled = !valido;
+        btn.classList.toggle('opacity-50', !valido);
+        btn.classList.toggle('cursor-not-allowed', !valido);
+    }
+    actualizarTotalesOrden();
+};
+
+window.cerrarFormItemManual = function() {
+    const form = document.getElementById('form-item-manual');
+    if (form) {
+        form.classList.add('hidden');
+        form.dataset.producto_id = '';
+        form.dataset.proveedor_id = '';
+        form.dataset.stock_disponible = '';
+        form.dataset.costo_unitario = '0';
+    }
+    const warning = document.getElementById('stockWarningManualEditar');
+    if (warning) { warning.textContent = ''; warning.classList.add('hidden'); }
+    actualizarTotalesOrden();
+};
 
 window.agregarItemManual = function() {
+    const form = document.getElementById('form-item-manual');
     const tipo = document.getElementById('item_tipo').value;
     const descripcion = document.getElementById('item_descripcion').value.trim().toUpperCase();
     const precio = parseFloat(document.getElementById('item_precio').value) || 0;
+    const productoId = form.dataset.producto_id || null;
+    const proveedorId = form.dataset.proveedor_id || null;
+    const stockDisponible = parseInt(form.dataset.stock_disponible || '0', 10) || 0;
+    const costoUnitarioBD = tipo === 'MANO_OBRA' ? 0 : (parseFloat(form.dataset.costo_unitario || '0') || 0);
     if (!descripcion || precio <= 0) return AppUtils.showToast('Complete descripción y monto válido', 'warning');
+
+    const cantRaw = String(document.getElementById('item_cantidad').value ?? '').trim();
+    const cantNum = tipo === 'MANO_OBRA' ? 1 : Number(cantRaw);
+    if (tipo === 'REPUESTO' && (!Number.isInteger(cantNum) || cantNum < 1)) {
+        return AppUtils.showToast('La cantidad debe ser un número entero mayor o igual a 1', 'error');
+    }
+    if (tipo === 'REPUESTO' && productoId) {
+        const restante = Math.max(0, stockDisponible - getStockUsadoEnOrdenEditar(productoId));
+        if (stockDisponible <= 0 || cantNum > restante) {
+            return AppUtils.showToast(`Cantidad debe estar entre 1 y ${restante} (stock disponible)`, 'error');
+        }
+    }
+
     const aplicaIva = document.querySelector('#form_item_iva_switch_mount .iva-toggle')?.checked ? 1 : 0;
     window.itemOrdenVisual++;
     const item = {
         orden_visual: window.itemOrdenVisual,
-        producto_id: document.getElementById('form-item-manual').dataset.producto_id || null,
-        proveedor_id: document.getElementById('form-item-manual').dataset.proveedor_id || null,
+        producto_id: productoId,
+        proveedor_id: proveedorId,
         descripcion,
-        cantidad: tipo === 'MANO_OBRA' ? 1 : (parseInt(document.getElementById('item_cantidad').value, 10) || 1),
+        cantidad: cantNum,
         precio_unitario: precio,
-        costo_unitario: tipo === 'MANO_OBRA' ? 0 : (parseFloat(document.getElementById('item_costo').value) || 0),
+        costo_unitario: costoUnitarioBD,
         condicion_item: tipo === 'MANO_OBRA' ? 'SERVICIO' : document.getElementById('item_condicion').value,
         tipo_item: tipo,
         aplica_iva: aplicaIva,
         iva_porcentaje: aplicaIva === 1 ? IVA_PCT_ORDEN : 0,
-        notas: document.getElementById('item_notas').value.trim().toUpperCase()
+        notas: document.getElementById('item_notas').value.trim().toUpperCase(),
+        stock_disponible: stockDisponible
     };
     recalcularItemEditar(item);
     window.itemsOrden.push(item);
+    cerrarFormItemManual();
     renderItemsOrden();
     actualizarTotalesOrden();
-    cerrarFormItemManual();
 };
 
 document.addEventListener('DOMContentLoaded', () => {

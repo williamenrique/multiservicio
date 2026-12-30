@@ -29,6 +29,141 @@
  */
 
 // ============================================================================
+// 0. AUTOCOMPLETADO DE PLACA + ÚLTIMO KILOMETRAJE DEL HISTORIAL
+// ============================================================================
+document.addEventListener('DOMContentLoaded', () => {
+    const inputPlaca = document.getElementById('inputPlaca');
+    const placaResults = document.getElementById('placa_results');
+    const inputKm = document.getElementById('inputKilometraje');
+    const ultimoKmInfo = document.getElementById('ultimo_km_info');
+    const kmWarning = document.getElementById('km_warning');
+    let searchTimerPlaca = null;
+
+    function actualizarInfoUltimoKm(kmRaw) {
+        const digits = String(kmRaw ?? '').replace(/[^0-9]/g, '');
+        const kmNum = digits !== '' ? parseInt(digits, 10) : null;
+        window.ultimoKmVehiculo = kmNum;
+        if (ultimoKmInfo) {
+            if (kmNum !== null) {
+                ultimoKmInfo.textContent = `Último registrado: ${kmNum.toLocaleString('es-CO')} km`;
+                ultimoKmInfo.classList.remove('hidden');
+            } else {
+                ultimoKmInfo.textContent = '';
+                ultimoKmInfo.classList.add('hidden');
+            }
+        }
+        validarKmContraHistorial();
+    }
+
+    function validarKmContraHistorial() {
+        if (!inputKm || !kmWarning) return;
+        const val = String(inputKm.value ?? '').trim();
+        if (val === '' || window.ultimoKmVehiculo === null || window.ultimoKmVehiculo === undefined) {
+            kmWarning.textContent = '';
+            kmWarning.classList.add('hidden');
+            return;
+        }
+        const actual = parseInt(val, 10);
+        if (Number.isFinite(actual) && actual < window.ultimoKmVehiculo) {
+            kmWarning.textContent = `Atención: menor al último km registrado (${window.ultimoKmVehiculo.toLocaleString('es-CO')} km). Verifique antes de guardar.`;
+            kmWarning.classList.remove('hidden');
+        } else {
+            kmWarning.textContent = '';
+            kmWarning.classList.add('hidden');
+        }
+    }
+
+    if (inputKm) {
+        inputKm.addEventListener('input', validarKmContraHistorial);
+        validarKmContraHistorial();
+    }
+
+    if (inputPlaca) {
+        inputPlaca.addEventListener('input', function() {
+            this.value = this.value.toUpperCase();
+            const term = this.value.trim();
+            clearTimeout(searchTimerPlaca);
+            if (term.length < 2) {
+                placaResults?.classList.add('hidden');
+                return;
+            }
+            searchTimerPlaca = setTimeout(async () => {
+                try {
+                    const res = await fetch(`${URLROOT}/taller/buscar?q=${encodeURIComponent(term)}`);
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    const vehicles = (data.results || []).filter(r => r.tipo === 'placa');
+                    if (vehicles.length > 0 && placaResults) {
+                        placaResults.innerHTML = vehicles.map(v => {
+                            const safePlaca = String(v.id || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                            return `
+                                <div class="p-3 hover:bg-slate-50 cursor-pointer border-b border-slate-100 last:border-0 flex items-center gap-3"
+                                     onclick="window.seleccionarPlacaNuevaOrden('${safePlaca}')">
+                                    <i data-lucide="truck" class="w-4 h-4 text-navy-blue"></i>
+                                    <div>
+                                        <p class="text-xs font-black text-navy-blue uppercase">${v.title}</p>
+                                        <p class="text-[10px] text-slate-400 font-bold uppercase">${v.subtitle}</p>
+                                    </div>
+                                </div>`;
+                        }).join('');
+                        placaResults.classList.remove('hidden');
+                        if (window.lucide) lucide.createIcons();
+                    } else {
+                        placaResults?.classList.add('hidden');
+                    }
+                } catch (e) {
+                    console.error('Error buscando placas:', e);
+                }
+            }, 300);
+        });
+
+        inputPlaca.addEventListener('blur', async function() {
+            const placa = this.value.trim().toUpperCase();
+            setTimeout(() => placaResults?.classList.add('hidden'), 200);
+            if (placa.length < 3) {
+                actualizarInfoUltimoKm(null);
+                return;
+            }
+            try {
+                const res = await fetch(`${URLROOT}/taller/obtenerVehiculoPorPlaca/${encodeURIComponent(placa)}`);
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data.success && data.data) {
+                    const v = data.data;
+                    const m = document.querySelector('[name="marca"]');
+                    const mo = document.querySelector('[name="modelo"]');
+                    const a = document.querySelector('[name="anio"]');
+                    const c = document.querySelector('[name="color"]');
+                    const cid = document.getElementById('cliente_id');
+                    const cnom = document.getElementById('cliente_nombre');
+                    if (m && v.marca) m.value = v.marca;
+                    if (mo && v.modelo) mo.value = v.modelo;
+                    if (a && v.anio) a.value = v.anio;
+                    if (c && v.color) c.value = v.color;
+                    if (cid && v.cliente_id) cid.value = v.cliente_id;
+                    if (cnom && v.cliente_nombre) {
+                        cnom.value = v.cliente_nombre;
+                        cnom.classList.remove('bg-slate-100');
+                        cnom.classList.add('bg-green-50');
+                    }
+                    actualizarInfoUltimoKm(data.ultimo_kilometraje);
+                } else {
+                    actualizarInfoUltimoKm(null);
+                }
+            } catch (e) {
+                console.error('Error cargando vehículo por placa:', e);
+            }
+        });
+
+        window.seleccionarPlacaNuevaOrden = (placa) => {
+            inputPlaca.value = placa;
+            placaResults?.classList.add('hidden');
+            inputPlaca.dispatchEvent(new Event('blur'));
+        };
+    }
+});
+
+// ============================================================================
 // 1. BÚSQUEDA Y REGISTRO RÁPIDO DE CLIENTES + CARGA DE VEHÍCULOS
 // ============================================================================
 document.addEventListener('DOMContentLoaded', () => {

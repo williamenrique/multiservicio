@@ -109,6 +109,9 @@ class ControllerConsultas extends Controller {
             foreach ($os->servicios_data ?? [] as $srv) {
                 $textoOs .= ' ' . strtoupper($srv->descripcion ?? '');
             }
+            foreach ($os->repuestos_data ?? [] as $rep) {
+                $textoOs .= ' ' . strtoupper($rep->descripcion ?? '');
+            }
 
             if ($ultimoCambioAceiteKm === null && (strpos($textoOs, 'ACEITE') !== false || strpos($textoOs, 'LUBRICANTE') !== false)) {
                 if ($kmNum !== null) {
@@ -198,6 +201,7 @@ class ControllerConsultas extends Controller {
         foreach ($historial as &$itemH) {
             $itemH->checklist_data = $this->ordenModel->obtenerChecklist($itemH->id);
             $itemH->servicios_data = $this->ordenModel->obtenerServicios($itemH->id);
+            $itemH->repuestos_data = $this->ordenModel->obtenerRepuestos($itemH->id);
             $facturaVinculada = $facturasPorOrden[(int)$itemH->id] ?? null;
             $itemH->factura_vinculada = $facturaVinculada;
 

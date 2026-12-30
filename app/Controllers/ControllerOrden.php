@@ -177,12 +177,21 @@ class ControllerOrden extends Controller {
             return $this->jsonResponse(['success' => false, 'mensaje' => 'Datos inválidos'], 400);
         }
 
-        $required = ['placa', 'cliente_id', 'marca', 'modelo', 'kilometraje', 'nivel_combustible'];
+        $required = ['placa', 'cliente_id', 'marca', 'modelo', 'nivel_combustible'];
         foreach ($required as $field) {
             if (empty($input[$field])) {
                 return $this->jsonResponse(['success' => false, 'mensaje' => "Campo requerido: $field"], 400);
             }
         }
+
+        if (!isset($input['kilometraje']) || trim((string)$input['kilometraje']) === '') {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'Campo requerido: kilometraje'], 400);
+        }
+        $kmLimpio = preg_replace('/[^0-9]/', '', (string)$input['kilometraje']);
+        if ($kmLimpio === '' || (float)$input['kilometraje'] < 0) {
+            return $this->jsonResponse(['success' => false, 'mensaje' => 'El kilometraje debe ser un número entero mayor o igual a 0'], 400);
+        }
+        $input['kilometraje'] = $kmLimpio;
 
         $this->verificarOCrearVehiculo($input);
 

@@ -92,7 +92,14 @@ input.no-spinners {
                             <input type="text" name="color" placeholder="Color" class="w-1/2 bg-slate-50 border rounded-lg px-3 py-2" oninput="this.value = this.value.toUpperCase()">
                         </div>
                     </div>
-                    <div><label class="block text-xs font-bold text-gray-500 uppercase mb-1">Kilometraje *</label><input type="number" name="kilometraje" required class="w-full bg-slate-50 border rounded-lg px-4 py-2"></div>
+                    <div>
+                        <label for="inputKilometraje" class="block text-xs font-bold text-gray-500 uppercase mb-1">Kilometraje *</label>
+                        <input type="number" name="kilometraje" id="inputKilometraje" min="0" step="1" required class="no-spinners w-full bg-slate-50 border rounded-lg px-4 py-2 font-bold text-navy-blue" placeholder="Ej: 125000">
+                        <p id="ultimo_km_info" class="text-[10px] font-bold text-indigo-600 mt-1 <?php echo !empty($data['ultimo_kilometraje']) ? '' : 'hidden'; ?>">
+                            <?php echo !empty($data['ultimo_kilometraje']) ? 'Último registrado: ' . number_format((int)preg_replace('/[^0-9]/', '', (string)$data['ultimo_kilometraje'])) . ' km' : ''; ?>
+                        </p>
+                        <p id="km_warning" class="text-[10px] font-bold text-amber-600 mt-0.5 hidden"></p>
+                    </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Combustible</label>
                         <select name="nivel_combustible" class="w-full bg-slate-50 border rounded-lg px-4 py-2">
@@ -208,6 +215,7 @@ input.no-spinners {
 <script src="<?php echo URL_JS; ?>iva-item.js"></script>
 <script src="<?php echo URL_JS; ?>taller_nueva_orden.js"></script>
 <script>
+window.ultimoKmVehiculo = <?php echo !empty($data['ultimo_kilometraje']) ? (int)preg_replace('/[^0-9]/', '', (string)$data['ultimo_kilometraje']) : 'null'; ?>;
 window.CSRF_TOKEN = (function() {
     let t = <?php echo json_encode(csrf_token(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     return String(t ?? '').trim().replace(/^["']+|["']+$/g, '');
@@ -910,6 +918,13 @@ document.getElementById('formNuevaOrden').addEventListener('submit', async funct
         }
     }
 
+    const kmRaw = String(formData.get('kilometraje') ?? '').trim();
+    if (kmRaw === '' || Number(kmRaw) < 0 || !Number.isInteger(Number(kmRaw))) {
+        AppUtils.showToast('Ingrese un kilometraje válido (número entero mayor o igual a 0).', 'error');
+        document.getElementById('inputKilometraje')?.focus();
+        return;
+    }
+
     const tieneIva = window.itemsOrden.some(it => Number(it.aplica_iva) === 1);
 
     const payload = {
@@ -944,6 +959,9 @@ document.getElementById('formNuevaOrden').addEventListener('submit', async funct
             AppUtils.showToast(res.mensaje || 'Orden creada correctamente', 'success');
             window.itemsOrden = [];
             window.itemOrdenVisual = 0;
+            window.ultimoKmVehiculo = null;
+            document.getElementById('ultimo_km_info')?.classList.add('hidden');
+            document.getElementById('km_warning')?.classList.add('hidden');
             cerrarFormItemManual();
             renderItemsOrden();
             actualizarTotalesOrden();

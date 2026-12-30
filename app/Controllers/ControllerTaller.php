@@ -26,7 +26,8 @@ class ControllerTaller extends Controller {
             'titulo' => 'Nueva Orden de Servicio',
             'staff' => $reportModel->obtenerStaffSimple(),
             'vehiculo' => null,
-            'cliente' => null
+            'cliente' => null,
+            'ultimo_kilometraje' => null
         ];
 
         $placa = isset($_GET['placa']) ? strtoupper(trim($_GET['placa'])) : '';
@@ -34,6 +35,8 @@ class ControllerTaller extends Controller {
             $vehiculo = $this->vehiculoModel->buscarPorPlaca($placa);
             if ($vehiculo) {
                 $data['vehiculo'] = $vehiculo;
+                $resKm = $this->ordenModel->obtenerUltimoKilometrajePorPlaca($placa);
+                $data['ultimo_kilometraje'] = $resKm ? $resKm->kilometraje : null;
                 $clienteModel = $this->model('Cliente');
                 if ($vehiculo->cliente_id) {
                     $data['cliente'] = $clienteModel->obtenerPorId($vehiculo->cliente_id);
