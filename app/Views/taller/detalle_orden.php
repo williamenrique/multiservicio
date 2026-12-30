@@ -219,14 +219,20 @@ if (typeof URLROOT === 'undefined') {
                                 <th class="p-3 text-left font-bold text-slate-600 uppercase text-xs">Descripción</th>
                                 <th class="p-3 text-center font-bold text-slate-600 uppercase text-xs">Cant</th>
                                 <th class="p-3 text-right font-bold text-slate-600 uppercase text-xs">Precio</th>
-                                <th class="p-3 text-center font-bold text-slate-600 uppercase text-xs">IVA</th>
+                                <th class="p-3 text-center font-bold text-slate-600 uppercase text-xs">IVA %</th>
+                                <th class="p-3 text-right font-bold text-slate-600 uppercase text-xs">IVA $</th>
                                 <th class="p-3 text-right font-bold text-slate-600 uppercase text-xs">Total</th>
                                 <th class="p-3 text-center font-bold text-slate-600 uppercase text-xs">Acciones</th>
                             </tr>
                         </thead>
                         <tbody id="listaItems" class="divide-y divide-slate-100">
                             <?php foreach ($orden->repuestos as $index => $rep): ?>
-                            <?php $ivaOn = ((int)($rep->aplica_iva ?? 0) === 1) || ((float)($rep->iva_porcentaje ?? 0) > 0 && (int)($rep->aplica_iva ?? 0) === 1); ?>
+                            <?php 
+                                $ivaOn = (int)($rep->aplica_iva ?? 0) === 1;
+                                $ivaPct = $ivaOn ? (float)($rep->iva_porcentaje ?? 0) : 0;
+                                $subtotal = (float)$rep->precio_unitario * (int)$rep->cantidad;
+                                $ivaMonto = $ivaOn ? round($subtotal * ($ivaPct / 100), 2) : 0;
+                            ?>
                             <tr class="hover:bg-slate-50" data-id="<?php echo $rep->id; ?>">
                                 <td class="p-3 text-slate-600"><?php echo $index + 1; ?></td>
                                 <td class="p-3">
@@ -247,6 +253,7 @@ if (typeof URLROOT === 'undefined') {
                                         <?php echo $ivaOn ? 'ON ' . (float)$rep->iva_porcentaje . '%' : 'OFF'; ?>
                                     </span>
                                 </td>
+                                <td class="p-3 text-right font-mono text-emerald-700">$<?php echo number_format($ivaMonto, 2); ?></td>
                                 <td class="p-3 text-right font-bold text-navy-blue">$<?php echo number_format($rep->total, 2); ?></td>
                                 <td class="p-3 text-center">
                                     <?php if ($orden->estado !== 'ENTREGADO' && $orden->estado !== 'CANCELADO'): ?>
@@ -260,17 +267,17 @@ if (typeof URLROOT === 'undefined') {
                         </tbody>
                         <tfoot class="bg-slate-50">
                             <tr class="font-bold">
-                                <td colspan="6" class="p-3 text-right text-slate-600">Total Repuestos:</td>
+                                <td colspan="7" class="p-3 text-right text-slate-600">Total Repuestos:</td>
                                 <td id="tablaTotalRepuestos" class="p-3 text-right text-navy-blue">$<?php echo number_format($orden->total_repuestos ?? 0, 2); ?></td>
                                 <td></td>
                             </tr>
                             <tr class="font-bold">
-                                <td colspan="6" class="p-3 text-right text-slate-600">Total Mano de Obra:</td>
+                                <td colspan="7" class="p-3 text-right text-slate-600">Total Mano de Obra:</td>
                                 <td id="tablaTotalManoObra" class="p-3 text-right text-navy-blue">$<?php echo number_format($orden->total_mano_obra ?? 0, 2); ?></td>
                                 <td></td>
                             </tr>
                             <tr class="font-black text-lg bg-neon-green/10">
-                                <td colspan="6" class="p-3 text-right text-neon-green">TOTAL GENERAL:</td>
+                                <td colspan="7" class="p-3 text-right text-neon-green">TOTAL GENERAL:</td>
                                 <td id="tablaTotalGeneral" class="p-3 text-right text-neon-green font-black">$<?php echo number_format($orden->total_general ?? 0, 2); ?></td>
                                 <td></td>
                             </tr>
@@ -801,6 +808,10 @@ function agregarItemCotizacion(item = null) {
     const ivaActivo = item?.iva_activo === true;
     const ivaPorcentaje = ivaActivo ? (item?.iva_porcentaje ?? window.tasaIvaEmpresa ?? 0) : 0;
 
+    const subtotal = precio * cant;
+    const ivaMonto = ivaActivo ? Math.round(subtotal * (ivaPorcentaje / 100) * 100) / 100 : 0;
+    const total = subtotal + ivaMonto;
+
     div.innerHTML = `
         <div class="flex justify-between items-center">
             <div class="flex items-center gap-2">
@@ -829,6 +840,11 @@ function agregarItemCotizacion(item = null) {
                     <option value="SERVICIO" ${cond === 'SERVICIO' ? 'selected' : ''}>Servicio</option>
                 </select>
             </div>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-mono text-emerald-700 ca-iva-display">
+            <span>IVA: $${ivaMonto.toFixed(2)}</span>
+            <span class="text-slate-500">|</span>
+            <span class="font-black">Total: $${total.toFixed(2)}</span>
         </div>
         <input type="text" class="ca-notas w-full p-2 border border-orange-300 rounded text-xs uppercase" placeholder="Notas" value="${notas}" oninput="actualizarItemCotizacion(this)">
         <input type="hidden" class="ca-producto-id" value="${prodId}">
@@ -865,7 +881,14 @@ function actualizarItemCotizacion(input) {
     const ivaActivo = !!row.querySelector('.iva-toggle')?.checked;
     const iva = ivaActivo ? (parseFloat(row.querySelector('.ca-iva').value) || 0) : 0;
     const subtotal = precio * cantidad;
-    const ivaMonto = subtotal * (iva / 100);
+    const ivaMonto = ivaActivo ? Math.round(subtotal * (iva / 100) * 100) / 100 : 0;
+    const total = subtotal + ivaMonto;
+
+    // Actualizar display de IVA $ y Total en la fila
+    const ivaDisplay = row.querySelector('.ca-iva-display');
+    if (ivaDisplay) {
+        ivaDisplay.textContent = `IVA: $${ivaMonto.toFixed(2)} | Total: $${total.toFixed(2)}`;
+    }
 
     window.caItems[index] = {
         orden_visual: index + 1,

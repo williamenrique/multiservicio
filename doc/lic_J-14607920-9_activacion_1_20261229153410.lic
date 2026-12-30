@@ -1,0 +1,17 @@
+{
+    "payload": {
+        "install_id": "A66D458F-1881-4489-93E0-97B7BF223A70",
+        "rif": "J-14607920-9",
+        "razon_social": "TALLER CHISPA",
+        "tipo": "ACTIVACION",
+        "plan": "MENSUAL",
+        "monto_requerido": 15,
+        "descuento_aplicado": 0,
+        "renewal_counter": 1,
+        "fecha_inicio": "2026-12-29",
+        "fecha_vencimiento": "2027-01-28",
+        "emitida_en": "2026-12-29T15:34:10-04:00"
+    },
+    "signature": "Bja24R/eFIcPP2m1maKSIm33fFMy9KTRHbaybgVo8E9kflZ4fvL9Wx4jZ5lfEUg31+k+BlioYexUnwL/ZG7Hj2TofIB5kWbezmJqS2izU4CYMXwUgD3JyOsLViq3IQnxe57fthK6nDfMyti5vw5XbLhbuIqlLYRJEk1gfW8FWTmnMD0W90yE4odyjpo9AkYFc/RR8j3Cp1fkkWApYSUIPruey+HpOqZAmqXIckHe3q91gGSH77km3FRYQhWwm2uJt2BzGMBcsBVf9y19iaOJ07oQm3x5Qv2Kd1YWNfAkC3zsiF55k0tWJayXBqYNwA4jhzdmZUoPDMrt3sJUFDmt1g==",
+    "alg": "ECDSA-SHA256"
+}

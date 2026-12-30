@@ -1704,6 +1704,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         ? IVA_UI.renderRadio(item)
                         : '';
 
+                    const ivaOn = Number(item.aplica_iva) === 1;
+                    const ivaPct = ivaOn ? Number(item.iva_porcentaje) : 0;
+                    const subtotal = Number(item.precio) * Number(item.cantidad);
+                    const ivaMonto = ivaOn ? Math.round(subtotal * (ivaPct / 100) * 100) / 100 : 0;
+
                     return `
                     <tr class="group hover:bg-slate-50 transition-colors">
                         <td class="py-3 pr-4">
@@ -1722,6 +1727,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="text-sm font-black text-navy-blue">${AppUtils.formatCurrency(item.precio * item.cantidad)}</span>
                         </td>
                         <td class="px-4 py-1 iva-cell" style="width: 140px; white-space: nowrap;">${ivaRadioHtml}</td>
+                        <td class="px-4 py-3 text-right font-mono text-emerald-700">${AppUtils.formatCurrency(ivaMonto)}</td>
                         <td class="px-4 py-3 text-center">
                             <button onclick="removeItem(${i})" class="text-slate-300 hover:text-red-500 transition-colors">
                                 <i data-lucide="x-circle" class="w-5 h-5"></i>

@@ -209,9 +209,12 @@ class ControllerOrden extends Controller {
 
         if (!empty($input['items']) && is_array($input['items'])) {
             $totales = $this->calcularTotalesItems($input['items']);
+            $ordenData['subtotal_base'] = $totales['subtotal_base'];
+            $ordenData['iva_monto'] = $totales['total_iva'];
             $ordenData['total_repuestos'] = $totales['total_repuestos'];
             $ordenData['total_mano_obra'] = $totales['total_mano_obra'];
             $ordenData['total_general'] = $totales['total_general'];
+            $ordenData['iva_activo'] = $totales['total_iva'] > 0 ? 1 : 0;
             if ($totales['total_repuestos'] > 0 || $totales['total_mano_obra'] > 0) {
                 $ordenData['estado_aprobacion'] = 'PENDIENTE';
             }
@@ -255,9 +258,13 @@ class ControllerOrden extends Controller {
         ]);
 
         } catch (Exception $e) {
-            $this->db->rollBack();
+            if ($this->db->getConnection()->inTransaction()) {
+                $this->db->rollBack();
+            }
             error_log("Error guardarOrden: " . $e->getMessage());
-            return $this->jsonResponse(['success' => false, 'mensaje' => $e->getMessage()], 500);
+            $msg = $e->getMessage();
+            $esValidacion = (stripos($msg, 'stock') !== false || stripos($msg, 'cantidad') !== false);
+            return $this->jsonResponse(['success' => false, 'mensaje' => $msg, 'error' => $msg], $esValidacion ? 400 : 500);
         }
     }
 
@@ -1416,25 +1423,34 @@ class ControllerOrden extends Controller {
     }
 
     private function calcularTotalesItems($items) {
-        // El IvaHelper ya se cargó al inicio del archivo con dirname(__DIR__).
-        // No usar require_once APP_ROOT aquí (APP_ROOT no existe en config.php).
+        // La tasa de IVA siempre viene de la base de datos (table_company_settings.iva)
         $tasaNegocio = IvaHelper::getRate();
+        $subtotalBase = 0.0;
         $totalRepuestos = 0.0;
         $totalManoObra = 0.0;
         $ivaGeneral = 0.0;
         foreach ($items as $item) {
-            $cantidad = max(1, (int)($item['cantidad'] ?? 1));
-            $precio = (float)($item['precio_unitario'] ?? 0);
             $tipo = strtoupper($item['tipo_item'] ?? 'REPUESTO');
-            $aplicarIva = array_key_exists('aplicar_iva', $item)
-                ? (bool)$item['aplicar_iva']
-                : (array_key_exists('iva_activo', $item)
-                    ? (bool)$item['iva_activo']
-                    : (isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0));
-            $tasaItem = (isset($item['iva_porcentaje']) && $item['iva_porcentaje'] !== null && $item['iva_porcentaje'] !== '')
-                ? (float)$item['iva_porcentaje']
-                : $tasaNegocio;
-            $calc = IvaHelper::calcItem($precio, $cantidad, $tipo, $aplicarIva, $tasaItem);
+            $rawCantidad = $item['cantidad'] ?? 1;
+            $cantidad = ($tipo === 'MANO_OBRA') ? 1 : (is_numeric($rawCantidad) ? (int)$rawCantidad : 0);
+            if ($cantidad < 1 || ($tipo !== 'MANO_OBRA' && (float)$rawCantidad != $cantidad)) {
+                throw new Exception("La cantidad de los ítems debe ser un número entero mayor o igual a 1.");
+            }
+            $precio = (float)($item['precio_unitario'] ?? 0);
+
+            // Estándar unificado: aplica_iva (0/1). Compatibilidad legacy solo si no existe aplica_iva.
+            if (array_key_exists('aplica_iva', $item)) {
+                $aplicarIva = ($item['aplica_iva'] === true || $item['aplica_iva'] === 1 || $item['aplica_iva'] === '1');
+            } elseif (array_key_exists('aplicar_iva', $item)) {
+                $aplicarIva = (bool)$item['aplicar_iva'];
+            } elseif (array_key_exists('iva_activo', $item)) {
+                $aplicarIva = (bool)$item['iva_activo'];
+            } else {
+                $aplicarIva = isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0;
+            }
+
+            $calc = IvaHelper::calcItem($precio, $cantidad, $tipo, $aplicarIva, $tasaNegocio);
+            $subtotalBase += $calc['subtotal'];
             $ivaGeneral += $calc['iva_monto'];
             if ($tipo === 'REPUESTO') {
                 $totalRepuestos += $calc['total'];
@@ -1443,9 +1459,10 @@ class ControllerOrden extends Controller {
             }
         }
         return [
+            'subtotal_base'   => round($subtotalBase, 2),
             'total_repuestos' => round($totalRepuestos, 2),
             'total_mano_obra' => round($totalManoObra, 2),
-            'total_general'   => round($totalRepuestos + $totalManoObra, 2),
+            'total_general'   => round($subtotalBase + $ivaGeneral, 2),
             'total_iva'       => round($ivaGeneral, 2),
         ];
     }

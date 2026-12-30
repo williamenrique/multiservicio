@@ -146,17 +146,17 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Marca *</label>
-                        <input type="text" name="marca" required class="w-full bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" value="<?php echo htmlspecialchars($orden->marca); ?>">
+                        <input type="text" name="marca" required class="w-full bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" value="<?php echo htmlspecialchars($orden->marca); ?>" oninput="this.value = this.value.toUpperCase()">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Modelo *</label>
-                        <input type="text" name="modelo" required class="w-full bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" value="<?php echo htmlspecialchars($orden->modelo); ?>">
+                        <input type="text" name="modelo" required class="w-full bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" value="<?php echo htmlspecialchars($orden->modelo); ?>" oninput="this.value = this.value.toUpperCase()">
                     </div>
                     <div>
                         <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Año / Color</label>
                         <div class="flex gap-2">
                             <input type="number" name="anio" class="w-1/2 bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" value="<?php echo htmlspecialchars($orden->anio ?? ''); ?>">
-                            <input type="text" name="color" class="w-1/2 bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" value="<?php echo htmlspecialchars($orden->color ?? ''); ?>">
+                            <input type="text" name="color" class="w-1/2 bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" value="<?php echo htmlspecialchars($orden->color ?? ''); ?>" oninput="this.value = this.value.toUpperCase()">
                         </div>
                     </div>
                     <div>
@@ -187,9 +187,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
 
                 <div class="mt-4 grid grid-cols-1 gap-4">
-                    <textarea name="observaciones_entrada" rows="3" class="w-full bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" placeholder="Motivo de ingreso"><?php echo htmlspecialchars($orden->diagnostico_entrada ?? ''); ?></textarea>
-                    <textarea name="observaciones" rows="2" class="w-full bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" placeholder="Observaciones"><?php echo htmlspecialchars($orden->observaciones ?? ''); ?></textarea>
-                    <textarea name="diagnostico_salida" rows="2" class="w-full bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" placeholder="Diagnóstico salida"><?php echo htmlspecialchars($orden->diagnostico_salida ?? ''); ?></textarea>
+                    <textarea name="observaciones_entrada" rows="3" class="w-full bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" placeholder="Motivo de ingreso" oninput="this.value = this.value.toUpperCase()"><?php echo htmlspecialchars($orden->diagnostico_entrada ?? ''); ?></textarea>
+                    <textarea name="observaciones" rows="2" class="w-full bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" placeholder="Observaciones" oninput="this.value = this.value.toUpperCase()"><?php echo htmlspecialchars($orden->observaciones ?? ''); ?></textarea>
+                    <textarea name="diagnostico_salida" rows="2" class="w-full bg-slate-50 border border-gray-200 rounded-lg px-4 py-2" placeholder="Diagnóstico salida" oninput="this.value = this.value.toUpperCase()"><?php echo htmlspecialchars($orden->diagnostico_salida ?? ''); ?></textarea>
                 </div>
 
                 <!-- Servicios -->
@@ -202,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <?php foreach ($orden->servicios as $index => $serv): ?>
                         <div class="servicio-row flex items-center gap-2 p-3 bg-blue-50 rounded-xl border border-blue-100">
                             <span class="text-xs font-black text-blue-700 bg-blue-100 px-2 py-0.5 rounded" data-orden="<?php echo $index + 1; ?>"><?php echo $index + 1; ?></span>
-                            <textarea class="text-xs font-medium text-navy-blue bg-transparent outline-none flex-1 resize-none servicio-descripcion" rows="1"><?php echo htmlspecialchars($serv->descripcion); ?></textarea>
+                            <textarea class="text-xs font-medium text-navy-blue bg-transparent outline-none flex-1 resize-none servicio-descripcion" rows="1" oninput="this.value = this.value.toUpperCase()"><?php echo htmlspecialchars($serv->descripcion); ?></textarea>
                             <button type="button" onclick="eliminarFilaServicio(this)" class="text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                         </div>
                         <?php endforeach; ?>
@@ -224,7 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
 
                     <div class="mb-4 relative">
-                        <input type="text" id="buscarRepuestoOS" placeholder="Buscar repuesto..." class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm">
+                        <input type="text" id="buscarRepuestoOS" placeholder="Buscar repuesto..." class="w-full px-4 py-2 bg-white border border-slate-200 rounded-lg text-sm" oninput="this.value = this.value.toUpperCase()">
                         <div id="repuesto-os-results" class="absolute w-full mt-1 max-h-72 overflow-y-auto hidden border rounded-xl shadow-xl bg-white z-50"></div>
                     </div>
 
@@ -277,10 +277,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     <?php foreach ($orden->checklist as $item): ?>
                     <div class="flex flex-col gap-1 p-3 bg-slate-50 rounded-xl border">
                         <div class="flex justify-between items-center">
-                            <input type="text" class="text-xs font-black text-navy-blue bg-transparent outline-none flex-1 checklist-item-name" value="<?php echo htmlspecialchars($item->item); ?>">
+                            <input type="text" class="text-xs font-black text-navy-blue bg-transparent outline-none flex-1 checklist-item-name" value="<?php echo htmlspecialchars($item->item); ?>" oninput="this.value = this.value.toUpperCase()">
                             <button type="button" onclick="this.parentElement.parentElement.remove()" class="text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                         </div>
-                        <input type="text" class="text-[10px] w-full bg-transparent outline-none checklist-item-note" value="<?php echo htmlspecialchars($item->observacion ?? ''); ?>">
+                        <input type="text" class="text-[10px] w-full bg-transparent outline-none checklist-item-note" value="<?php echo htmlspecialchars($item->observacion ?? ''); ?>" oninput="this.value = this.value.toUpperCase()">
                     </div>
                     <?php endforeach; ?>
                 </div>
@@ -470,14 +470,19 @@ function renderItemsOrden() {
     }
     container.innerHTML = window.itemsOrden.map((item, index) => {
         recalcularItemEditar(item);
+        const ivaOn = Number(item.aplica_iva) === 1;
+        const ivaPct = ivaOn ? Number(item.iva_porcentaje) : 0;
+        const subtotal = Number(item.precio_unitario) * Number(item.cantidad);
+        const ivaMonto = ivaOn ? Math.round(subtotal * (ivaPct / 100) * 100) / 100 : 0;
         return `
             <div class="item-orden-row flex flex-col gap-2 p-3 bg-white border border-slate-200 rounded-xl" data-index="${index}">
                 <div class="flex justify-between items-center gap-3 flex-wrap">
                     <div class="min-w-0 flex-1">
                         <p class="text-sm font-bold text-navy-blue truncate">${item.tipo_item === 'REPUESTO' ? '🔧' : '👨‍🔧'} ${item.descripcion}</p>
-                        <p class="text-[10px] text-slate-500">Cant: ${item.cantidad} • P.Unit: $${Number(item.precio_unitario).toFixed(2)} • IVA: ${item.aplica_iva === 1 ? item.iva_porcentaje + '%' : 'OFF'}</p>
+                        <p class="text-[10px] text-slate-500">Cant: ${item.cantidad} • P.Unit: $${Number(item.precio_unitario).toFixed(2)} • IVA: ${ivaOn ? ivaPct + '%' : 'OFF'} • IVA $: $${ivaMonto.toFixed(2)}</p>
                     </div>
                     ${renderSwitchEditar(index, item.aplica_iva)}
+                    <span class="text-sm font-black text-emerald-700">IVA: $${ivaMonto.toFixed(2)}</span>
                     <span class="text-sm font-black text-navy-blue">$${Number(item.total).toFixed(2)}</span>
                     <button type="button" onclick="eliminarItemOrden(${index})" class="text-rose-500 hover:text-rose-700 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                 </div>
@@ -619,7 +624,7 @@ function agregarFilaChecklist() {
     const c = document.getElementById('checklist-container');
     const div = document.createElement('div');
     div.className = 'flex flex-col gap-1 p-3 bg-slate-50 rounded-xl border';
-    div.innerHTML = `<div class="flex justify-between"><input type="text" class="text-xs font-black bg-transparent outline-none flex-1 checklist-item-name" placeholder="Item"><button type="button" onclick="this.parentElement.parentElement.remove()" class="text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div><input type="text" class="text-[10px] bg-transparent outline-none checklist-item-note" placeholder="Nota">`;
+    div.innerHTML = `<div class="flex justify-between"><input type="text" class="text-xs font-black bg-transparent outline-none flex-1 checklist-item-name" placeholder="Item" oninput="this.value = this.value.toUpperCase()"><button type="button" onclick="this.parentElement.parentElement.remove()" class="text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button></div><input type="text" class="text-[10px] bg-transparent outline-none checklist-item-note" placeholder="Nota" oninput="this.value = this.value.toUpperCase()">`;
     c.appendChild(div);
 }
 function agregarFilaServicio() {
@@ -627,7 +632,7 @@ function agregarFilaServicio() {
     const n = c.querySelectorAll('.servicio-row').length + 1;
     const div = document.createElement('div');
     div.className = 'servicio-row flex items-center gap-2 p-3 bg-blue-50 rounded-xl border border-blue-100';
-    div.innerHTML = `<span class="text-xs font-black text-blue-700 bg-blue-100 px-2 py-0.5 rounded" data-orden="${n}">${n}</span><textarea class="text-xs font-medium bg-transparent outline-none flex-1 resize-none servicio-descripcion" rows="1"></textarea><button type="button" onclick="eliminarFilaServicio(this)" class="text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>`;
+    div.innerHTML = `<span class="text-xs font-black text-blue-700 bg-blue-100 px-2 py-0.5 rounded" data-orden="${n}">${n}</span><textarea class="text-xs font-medium bg-transparent outline-none flex-1 resize-none servicio-descripcion" rows="1" oninput="this.value = this.value.toUpperCase()"></textarea><button type="button" onclick="eliminarFilaServicio(this)" class="text-rose-500"><i data-lucide="trash-2" class="w-4 h-4"></i></button>`;
     c.appendChild(div);
 }
 function eliminarFilaServicio(btn) { btn.closest('.servicio-row').remove(); }

@@ -2,8 +2,8 @@
 class ModelGasto {
     private $db;
 
-    public function __construct($db = null) {
-        $this->db = $db ?: new Database();
+    public function __construct(Database $db = null) {
+        $this->db = $db ?: \App\Core\Database::getInstance();
     }
 
     public function listar($limit = null, $offset = null, $search = null, $desde = null, $hasta = null) {

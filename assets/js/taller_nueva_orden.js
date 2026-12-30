@@ -570,3 +570,212 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 });
+
+        // ============================================================================
+        // BÚSQUEDA DE REPUESTOS PARA ORDEN DE SERVICIO
+        // ============================================================================
+        document.addEventListener('DOMContentLoaded', () => {
+            const inputRepuesto = document.getElementById('buscarRepuestoOS');
+            const resultsContainer = document.getElementById('repuesto-os-results');
+
+            let searchTimeoutRepuesto = null;
+
+            if (inputRepuesto && resultsContainer) {
+                            // Mostrar todos los productos al hacer focus (sin término de búsqueda)
+                            inputRepuesto.addEventListener('focus', async () => {
+                                if (!inputRepuesto.value.trim()) {
+                                    try {
+                                        const res = await fetch(`${URLROOT}/orden/buscarRepuestos?term=`);
+                                        const result = await res.json();
+                                        if (result.success && result.data) {
+                                            renderRepuestoResults(result.data, '');
+                                        }
+                                    } catch (e) {
+                                        console.error("Error cargando repuestos:", e);
+                                    }
+                                }
+                            });
+
+                inputRepuesto.addEventListener('input', () => {
+                    clearTimeout(searchTimeoutRepuesto);
+                    const term = inputRepuesto.value.trim().toLowerCase();
+
+                    if (term.length < 2) {
+                        if (resultsContainer) resultsContainer.classList.add('hidden');
+                        return;
+                    }
+
+                    searchTimeoutRepuesto = setTimeout(async () => {
+                        try {
+                            const res = await fetch(`${URLROOT}/orden/buscarRepuestos?term=${encodeURIComponent(term)}`);
+                            const result = await res.json();
+
+                            if (result.success && result.data) {
+                                renderRepuestoResults(result.data, term);
+                            } else {
+                                resultsContainer.innerHTML = '<div class="p-4 text-center text-slate-400 text-xs italic">No se encontraron repuestos</div>';
+                                resultsContainer.classList.remove('hidden');
+                            }
+                        } catch (e) {
+                            console.error("Error buscando repuestos:", e);
+                            resultsContainer.innerHTML = '<div class="p-4 text-center text-red-400 text-xs italic">Error al buscar</div>';
+                            resultsContainer.classList.remove('hidden');
+                        }
+                    }, 300);
+                });
+
+                document.addEventListener('click', (e) => {
+                    if (resultsContainer && !resultsContainer.contains(e.target) && e.target !== inputRepuesto) {
+                        resultsContainer.classList.add('hidden');
+                    }
+                });
+            }
+
+            function renderRepuestoResults(repuestos, term) {
+                if (!resultsContainer) return;
+
+                window.lastRepuestoResults = Array.isArray(repuestos) ? repuestos : [];
+
+                let html = '';
+                if (window.lastRepuestoResults.length > 0) {
+                    html = window.lastRepuestoResults.map((r, idx) => {
+                        const precio = Number(r.precio_final || r.precio || 0);
+                        const stockDisp = parseInt(r.stock_disponible ?? 0, 10) || 0;
+                        const sinStock = stockDisp <= 0;
+                        const enOferta = r.en_oferta_vigente ? `<span class="text-[8px] bg-emerald-100 text-emerald-700 px-1 rounded font-black">OFERTA</span>` : '';
+                        const stockBadge = sinStock
+                            ? `<span class="text-[8px] bg-rose-100 text-rose-700 px-1 rounded font-black ml-1">SIN STOCK</span>`
+                            : '';
+                        const condicion = (r.condicion_item || r.condicion || 'NUEVO').toUpperCase();
+                        const condClass = condicion === 'SERVICIO'
+                            ? 'bg-blue-100 text-blue-700'
+                            : (condicion === 'USADO' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700');
+                        const condBadge = `<span class="text-[8px] ${condClass} px-1 rounded font-black ml-1">${condicion}</span>`;
+                        const proveedor = r.proveedor_nombre ? `<p class="text-[9px] text-indigo-600 font-bold uppercase truncate">Prov: ${r.proveedor_nombre}</p>` : '';
+                        const stockClass = sinStock ? 'text-rose-500 font-bold' : 'text-slate-400';
+
+                        return `
+                            <div class="p-3 ${sinStock ? 'bg-slate-50 opacity-70 cursor-not-allowed' : 'hover:bg-slate-50 cursor-pointer'} border-b border-slate-100 last:border-0 transition-colors"
+                                 onclick="window.seleccionarRepuestoPorIndice(${idx})">
+                                <div class="flex justify-between items-start">
+                                    <div class="min-w-0 flex-1">
+                                        <p class="font-bold text-xs uppercase text-navy-blue truncate">${r.nombre} ${enOferta}${condBadge}${stockBadge}</p>
+                                        ${proveedor}
+                                        <p class="text-[10px] ${stockClass} font-mono truncate">Stock: ${stockDisp} · $${precio.toLocaleString('es-CO', { minimumFractionDigits: 2 })}</p>
+                                    </div>
+                                    <i data-lucide="${sinStock ? 'ban' : 'plus'}" class="w-4 h-4 ${sinStock ? 'text-rose-400' : 'text-slate-300'}"></i>
+                                </div>
+                            </div>`;
+                    }).join('');
+                } else {
+                    html = '<div class="p-4 text-center text-slate-400 text-xs italic">No se encontraron repuestos</div>';
+                }
+
+                resultsContainer.innerHTML = html;
+                resultsContainer.classList.remove('hidden');
+                if (window.lucide) lucide.createIcons();
+            }
+
+            window.seleccionarRepuestoPorIndice = function(index) {
+                const repuesto = (window.lastRepuestoResults || [])[index];
+                if (!repuesto) return;
+                window.seleccionarRepuestoOS(repuesto);
+            };
+
+            window.seleccionarRepuestoOS = function(repuesto) {
+                const stockDisponible = parseInt(repuesto.stock_disponible ?? 0, 10) || 0;
+                if (stockDisponible <= 0) {
+                    if (window.AppUtils) {
+                        AppUtils.showToast(`"${repuesto.nombre}" no tiene stock disponible`, 'error');
+                    }
+                    return;
+                }
+
+                const form = document.getElementById('form-item-manual');
+                if (!form) return;
+
+                // Abrir el formulario manual para que el usuario confirme cantidad e IVA
+                form.classList.remove('hidden');
+
+                const tipoSelect = document.getElementById('item_tipo');
+                const descInput = document.getElementById('item_descripcion');
+                const cantInput = document.getElementById('item_cantidad');
+                const precioInput = document.getElementById('item_precio');
+                const condSelect = document.getElementById('item_condicion');
+                const titleEl = document.getElementById('form-item-title');
+                const stockBadgeEl = document.getElementById('manual_stock_info');
+
+                if (titleEl) titleEl.textContent = 'Agregar Repuesto de Inventario';
+                if (tipoSelect) tipoSelect.value = 'REPUESTO';
+                if (descInput) {
+                    descInput.value = (repuesto.nombre || '').toUpperCase();
+                    descInput.readOnly = false;
+                }
+                if (precioInput) {
+                    precioInput.value = Number(repuesto.precio_final || repuesto.precio || 0).toFixed(2);
+                    precioInput.readOnly = true;
+                    precioInput.classList.add('bg-slate-100');
+                    precioInput.classList.remove('bg-white');
+                }
+                if (condSelect) {
+                    condSelect.value = (repuesto.condicion_item || repuesto.condicion || 'NUEVO').toUpperCase();
+                }
+
+                form.dataset.producto_id = repuesto.id || '';
+                form.dataset.proveedor_id = repuesto.proveedor_id || '';
+                form.dataset.stock_disponible = String(stockDisponible);
+                form.dataset.costo_unitario = String(Number(repuesto.costo_promedio || 0));
+
+                // Calcular cuánto queda disponible descontando lo ya agregado en esta misma orden
+                const yaAgregado = (window.itemsOrden || []).reduce((acc, it) => {
+                    if (it.tipo_item === 'REPUESTO' && String(it.producto_id || '') === String(repuesto.id || '')) {
+                        return acc + (parseInt(it.cantidad, 10) || 0);
+                    }
+                    return acc;
+                }, 0);
+                const restante = Math.max(0, stockDisponible - yaAgregado);
+
+                if (cantInput) {
+                    cantInput.disabled = false;
+                    cantInput.min = '1';
+                    cantInput.step = '1';
+                    cantInput.max = String(stockDisponible);
+                    cantInput.value = restante > 0 ? '1' : '0';
+                }
+                if (stockBadgeEl) {
+                    stockBadgeEl.textContent = yaAgregado > 0
+                        ? `(Disp: ${restante} de ${stockDisponible})`
+                        : `(Stock: ${stockDisponible})`;
+                }
+
+                // Montar switch de IVA con la tasa de BD (sin permitir editar el porcentaje)
+                if (typeof window.montarSwitchIvaManual === 'function') {
+                    window.montarSwitchIvaManual(0);
+                } else {
+                    const ivaSwitchMount = document.getElementById('nueva_item_iva_switch_mount');
+                    if (ivaSwitchMount && typeof renderSwitchNueva === 'function') {
+                        ivaSwitchMount.innerHTML = renderSwitchNueva('new', 0);
+                    }
+                }
+
+                if (typeof toggleCamposTipoItem === 'function') {
+                    toggleCamposTipoItem();
+                }
+
+                document.getElementById('repuesto-os-results')?.classList.add('hidden');
+                const inputRepuesto = document.getElementById('buscarRepuestoOS');
+                if (inputRepuesto) inputRepuesto.value = '';
+                if (cantInput) {
+                    cantInput.focus();
+                    cantInput.select();
+                }
+
+                if (window.AppUtils) {
+                    if (restante <= 0) {
+                        AppUtils.showToast(`Ya agregaste todo el stock disponible (${stockDisponible}) de este producto`, 'warning');
+                    } else {
+                        AppUtils.showToast(`Repuesto cargado (Stock disponible: ${restante})`, 'success');
+                    }
+                }
+            };
+        });

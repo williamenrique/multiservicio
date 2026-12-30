@@ -7,11 +7,12 @@ if (!class_exists('IvaHelper')) {
         require_once $__ivaHelper;
     }
 }
+
 class ModelOrden {
     private $db;
 
-    public function __construct($db = null) {
-        $this->db = $db ?: new Database();
+    public function __construct(Database $db = null) {
+        $this->db = $db ?: Database::getInstance();
     }
 
     public function crear($data) {
@@ -20,11 +21,11 @@ class ModelOrden {
                           (cliente_id, placa, mecanico_id, kilometraje, nivel_combustible, 
                            diagnostico_entrada, diagnostico_salida, observaciones, estado, 
                            fecha_entrega_estimada, es_ajustable, estado_aprobacion,
-                           total_repuestos, total_mano_obra, total_general, iva_activo, tasa_iva)
+                           subtotal_base, iva_monto, total_repuestos, total_mano_obra, total_general, iva_activo, tasa_iva)
                           VALUES 
                           (:cid, :placa, :mid, :km, :comb, :diag, :diag_salida, :obs, 'RECIBIDO', 
                            :f_entrega, :es_ajustable, :estado_aprobacion,
-                           :total_repuestos, :total_mano_obra, :total_general, :iva_activo, :tasa_iva)");
+                           :subtotal_base, :iva_monto, :total_repuestos, :total_mano_obra, :total_general, :iva_activo, :tasa_iva)");
         $this->db->bind(':cid', $data['cliente_id']);
         $this->db->bind(':placa', mb_strtoupper($data['placa'], 'UTF-8'));
         $this->db->bind(':mid', !empty($data['mecanico_id']) ? $data['mecanico_id'] : null);
@@ -36,6 +37,8 @@ class ModelOrden {
         $this->db->bind(':f_entrega', !empty($data['fecha_entrega']) ? $data['fecha_entrega'] : null);
         $this->db->bind(':es_ajustable', isset($data['es_ajustable']) ? (int)$data['es_ajustable'] : 1);
         $this->db->bind(':estado_aprobacion', $data['estado_aprobacion'] ?? 'PENDIENTE');
+        $this->db->bind(':subtotal_base', $data['subtotal_base'] ?? 0.00);
+        $this->db->bind(':iva_monto', $data['iva_monto'] ?? 0.00);
         $this->db->bind(':total_repuestos', $data['total_repuestos'] ?? 0.00);
         $this->db->bind(':total_mano_obra', $data['total_mano_obra'] ?? 0.00);
         $this->db->bind(':total_general', $data['total_general'] ?? 0.00);
@@ -45,7 +48,7 @@ class ModelOrden {
         return false;
     }
 
-    public function guardarChecklist($ordenId, $items) { /* ... mismo que ya tenías ... */ 
+    public function guardarChecklist($ordenId, $items) {
         foreach ($items as $item) {
             $this->db->query("INSERT INTO table_orden_checklist (orden_id, item, estado, observacion) VALUES (:oid, :item, :estado, :obs)");
             $this->db->bind(':oid', $ordenId);
@@ -348,16 +351,24 @@ class ModelOrden {
                     $this->db->execute();
                 } catch (Throwable $e) { error_log("eliminarOrdenCompleta: " . $e->getMessage()); }
             }
-            if ($borrador) {
-                $this->db->query("DELETE FROM table_facturas WHERE id = :fid");
-                $this->db->bind(':fid', (int)$borrador->id);
+            $tablas = [
+                'table_orden_repuestos', 'table_orden_servicios', 'table_orden_checklist',
+                'table_orden_adjuntos', 'table_orden_cotizaciones_adicionales_detalle',
+                'table_orden_cotizaciones_adjuntos', 'table_orden_cotizaciones_adicionales',
+                'table_orden_estados_log', 'table_orden_aprobaciones_log'
+            ];
+            foreach ($tablas as $t) {
+                $this->db->query("DELETE FROM {$t} WHERE orden_id = :oid");
+                $this->db->bind(':oid', $ordenId);
                 $this->db->execute();
             }
-            $this->db->query("DELETE FROM table_ordenes_servicio WHERE id = :id");
-            $this->db->bind(':id', $ordenId);
+            $this->db->query("DELETE FROM table_facturas WHERE orden_id = :oid AND status = 'PENDIENTE'");
+            $this->db->bind(':oid', $ordenId);
+            $this->db->execute();
+            $this->db->query("DELETE FROM table_ordenes_servicio WHERE id = :oid");
+            $this->db->bind(':oid', $ordenId);
             $this->db->execute();
             $this->db->commit();
-            logAction('TALLER', 'DELETE_OS', "Orden #{$ordenId} eliminada. Motivo: " . ($motivo ?: 'NO ESPECIFICADO'));
             return true;
         } catch (Exception $e) {
             $this->db->rollBack();
@@ -365,45 +376,59 @@ class ModelOrden {
         }
     }
 
-    public function actualizarOrden($ordenId, $datos) {
-        $ordenId = (int)$ordenId;
-        $this->db->query("SELECT id, estado, fecha_ingreso, fecha_entrega_estimada FROM table_ordenes_servicio WHERE id = :id");
-        $this->db->bind(':id', $ordenId);
-        $orden = $this->db->single();
-        if (!$orden) throw new Exception("La orden #{$ordenId} no existe.");
-        if (in_array($orden->estado, ['ENTREGADO', 'CANCELADO'], true)) throw new Exception("No se puede editar una orden en estado {$orden->estado}.");
-        $sets = [];
-        $binds = [':id' => $ordenId];
-        $resultado = ['mecanico_id' => $orden->mecanico_id ?? null, 'fecha_entrega_estimada' => $orden->fecha_entrega_estimada];
-        if (array_key_exists('mecanico_id', $datos)) {
-            $mid = !empty($datos['mecanico_id']) ? $datos['mecanico_id'] : null;
-            $sets[] = "mecanico_id = :mid"; $binds[':mid'] = $mid; $resultado['mecanico_id'] = $mid;
+    /**
+     * Calcula el stock disponible real de un producto (misma lógica que ModelFacturacion::buscarItems).
+     * Retorna array con datos del producto y stock_disponible, o null si no existe.
+     */
+    public function obtenerStockDisponibleProducto(int $productoId, ?int $excluirFacturaId = null): ?array {
+        $this->db->query("SELECT id, nombre, stock, precio, costo_promedio, condicion FROM table_inventario WHERE id = :pid LIMIT 1");
+        $this->db->bind(':pid', $productoId);
+        $producto = $this->db->single();
+        if (!$producto) {
+            return null;
         }
-        if (array_key_exists('fecha_entrega_estimada', $datos)) {
-            $fecha = trim((string)$datos['fecha_entrega_estimada']);
-            if ($fecha === '') { $binds[':fed'] = null; $sets[] = "fecha_entrega_estimada = :fed"; $resultado['fecha_entrega_estimada'] = null; }
-            else {
-                $fecha = str_replace('T', ' ', $fecha);
-                if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $fecha)) $fecha .= ':00';
-                $dt = \DateTime::createFromFormat('Y-m-d H:i:s', $fecha);
-                if (!$dt) throw new Exception("Formato de fecha inválido.");
-                $fn = $dt->format('Y-m-d H:i:s');
-                $binds[':fed'] = $fn; $sets[] = "fecha_entrega_estimada = :fed"; $resultado['fecha_entrega_estimada'] = $fn;
+
+        $sqlStock = "SELECT sp.proveedor_id, sp.cantidad,
+                            COALESCE(SUM(CASE
+                                WHEN v.id IS NOT NULL AND vd.factura_id != :factura_actual
+                                THEN vd.cantidad ELSE 0 END), 0) as reservado
+                     FROM table_stock_proveedor sp
+                     INNER JOIN table_proveedores p ON p.id = sp.proveedor_id
+                     LEFT JOIN table_facturas_detalle vd
+                         ON vd.producto_id = sp.producto_id
+                         AND vd.proveedor_id = sp.proveedor_id
+                     LEFT JOIN table_facturas v
+                         ON v.id = vd.factura_id
+                         AND v.status = 'PENDIENTE'
+                     WHERE sp.producto_id = :pid
+                       AND sp.cantidad > 0
+                     GROUP BY sp.proveedor_id, sp.cantidad";
+        $this->db->query($sqlStock);
+        $this->db->bind(':pid', $productoId);
+        $this->db->bind(':factura_actual', (int)($excluirFacturaId ?? 0));
+        $rows = $this->db->resultSet() ?: [];
+
+        $disponibleTotal = 0;
+        if (!empty($rows)) {
+            foreach ($rows as $row) {
+                $disponibleTotal += max(0, (int)$row->cantidad - (int)$row->reservado);
             }
         }
-        if (array_key_exists('observaciones', $datos)) { $sets[] = "observaciones = :obs"; $binds[':obs'] = mb_strtoupper(trim((string)$datos['observaciones']), 'UTF-8'); }
-        if (array_key_exists('diagnostico_salida', $datos)) { $sets[] = "diagnostico_salida = :ds"; $binds[':ds'] = mb_strtoupper(trim((string)$datos['diagnostico_salida']), 'UTF-8'); }
-        if (empty($sets)) return $resultado;
-        $this->db->query("UPDATE table_ordenes_servicio SET " . implode(', ', $sets) . " WHERE id = :id");
-        foreach ($binds as $k => $v) $this->db->bind($k, $v);
-        $this->db->execute();
-        return $resultado;
+
+        return [
+            'id' => (int)$producto->id,
+            'nombre' => (string)$producto->nombre,
+            'stock' => (int)($producto->stock ?? 0),
+            'stock_disponible' => $disponibleTotal,
+            'precio' => (float)($producto->precio ?? 0),
+            'costo_promedio' => (float)($producto->costo_promedio ?? 0),
+            'condicion' => (string)($producto->condicion ?? 'NUEVO'),
+        ];
     }
 
     /**
-     * Guarda ítems de la orden con IVA calculado por IvaHelper.
-     * El IVA está desactivado por defecto y solo se aplica cuando el ítem lo indica explícitamente.
-         * Usa la nueva columna 'aplica_iva' (estándar unificado) y mantiene 'aplicar_iva' para compatibilidad.
+     * Guarda repuestos/servicios de la orden.
+     * Usa la nueva columna 'aplica_iva' (estándar unificado).
      */
     public function guardarRepuestos($ordenId, $items, $reemplazar = true, $ivaActivoOrden = null) {
         if ($reemplazar) {
@@ -417,15 +442,33 @@ class ModelOrden {
             $this->db->query("SELECT iva_activo FROM table_ordenes_servicio WHERE id = :oid");
             $this->db->bind(':oid', $ordenId);
             $row = $this->db->single();
-            $ivaActivoOrden = (int)($row->iva_activo ?? 0);
+            $ivaActivoOrden = $row ? (int)$row->iva_activo : 0;
         }
 
         $tasaNegocio = IvaHelper::getRate();
+        $cantidadPorProducto = [];
+
+        // Si no reemplazamos, considerar cantidades ya guardadas en la orden para validar acumulado
+        if (!$reemplazar) {
+            $this->db->query("SELECT producto_id, SUM(cantidad) as total_cant
+                              FROM table_orden_repuestos
+                              WHERE orden_id = :oid AND tipo_item = 'REPUESTO' AND producto_id IS NOT NULL
+                              GROUP BY producto_id");
+            $this->db->bind(':oid', $ordenId);
+            foreach ($this->db->resultSet() ?: [] as $prev) {
+                $cantidadPorProducto[(int)$prev->producto_id] = (int)$prev->total_cant;
+            }
+        }
 
         foreach ($items as $index => $item) {
             $descripcion = trim($item['descripcion'] ?? '');
             if (empty($descripcion)) continue;
-            $cantidad = max(1, (int)($item['cantidad'] ?? 1));
+
+            $rawCantidad = $item['cantidad'] ?? null;
+            if (!is_numeric($rawCantidad) || (int)$rawCantidad < 1 || (float)$rawCantidad != (int)$rawCantidad) {
+                throw new Exception("La cantidad para '{$descripcion}' debe ser un número entero mayor o igual a 1.");
+            }
+            $cantidad = (int)$rawCantidad;
             $precioUnitario = (float)($item['precio_unitario'] ?? 0);
             $costoUnitario = (float)($item['costo_unitario'] ?? 0);
             $condicionItem = $item['condicion_item'] ?? 'NUEVO';
@@ -435,34 +478,50 @@ class ModelOrden {
             $notas = $item['notas'] ?? null;
             $ordenVisual = $item['orden_visual'] ?? ($index + 1);
 
-            // IVA desactivado por defecto. Solo se aplica si el ítem lo indica explícitamente.
-                // Soporta tanto 'aplica_iva' (nuevo estándar) como 'aplicar_iva' (legacy) y 'iva_activo'
-                                        // IMPORTANTE: Si la orden tiene iva_activo=0, SOLO FORZAR IVA a 0 en items
-                                        // que NO indiquen explícitamente aplica_iva=1 (compatibilidad hacia atrás)
-                                        $aplicaIvaExplicito = array_key_exists('aplica_iva', $item) && (bool)$item['aplica_iva'];
-                                        if ($ivaActivoOrden === 0 && !$aplicaIvaExplicito) {
-                                $aplicarIva = false;
-                            } elseif (array_key_exists('aplica_iva', $item)) {
-                                            $aplicarIva = (bool)$item['aplica_iva'];
-                                        } elseif (array_key_exists('aplicar_iva', $item)) {
-                                $aplicarIva = (bool)$item['aplicar_iva'];
-                            } elseif (array_key_exists('iva_activo', $item)) {
-                                $aplicarIva = (bool)$item['iva_activo'];
-                            } else {
-                                $aplicarIva = isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0;
-                            }
+            if ($tipoItem === 'MANO_OBRA') {
+                $cantidad = 1;
+            }
 
-            $tasaItem = (isset($item['iva_porcentaje']) && $item['iva_porcentaje'] !== null && $item['iva_porcentaje'] !== '')
-                ? (float)$item['iva_porcentaje']
-                : $tasaNegocio;
+            // Validar stock real para repuestos (no mano de obra) que tengan producto_id
+            if ($tipoItem === 'REPUESTO' && $productoId) {
+                $infoStock = $this->obtenerStockDisponibleProducto($productoId);
+                if (!$infoStock) {
+                    throw new Exception("El producto ID {$productoId} no existe en inventario.");
+                }
+                $stockDisponible = $infoStock['stock_disponible'];
+                if ($stockDisponible <= 0) {
+                    throw new Exception("El producto '{$infoStock['nombre']}' no tiene stock disponible.");
+                }
+                $acumulado = ($cantidadPorProducto[$productoId] ?? 0) + $cantidad;
+                if ($acumulado > $stockDisponible) {
+                    throw new Exception("Cantidad solicitada ({$acumulado}) supera el stock disponible ({$stockDisponible}) para '{$infoStock['nombre']}'.");
+                }
+                $cantidadPorProducto[$productoId] = $acumulado;
+                if ($costoUnitario <= 0 && $infoStock['costo_promedio'] > 0) {
+                    $costoUnitario = $infoStock['costo_promedio'];
+                }
+            }
 
-            $calc = IvaHelper::calcItem($precioUnitario, $cantidad, $tipoItem, $aplicarIva, $tasaItem);
+            // Estándar unificado: aplica_iva (0/1). Compatibilidad legacy con aplicar_iva / iva_activo.
+            if (array_key_exists('aplica_iva', $item)) {
+                $aplicarIva = ($item['aplica_iva'] === true || $item['aplica_iva'] === 1 || $item['aplica_iva'] === '1');
+            } elseif ($ivaActivoOrden === 0) {
+                $aplicarIva = false;
+            } elseif (array_key_exists('aplicar_iva', $item)) {
+                $aplicarIva = (bool)$item['aplicar_iva'];
+            } elseif (array_key_exists('iva_activo', $item)) {
+                $aplicarIva = (bool)$item['iva_activo'];
+            } else {
+                $aplicarIva = isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0;
+            }
+
+            // La tasa de IVA siempre viene de la base de datos (table_company_settings.iva)
+            $calc = IvaHelper::calcItem($precioUnitario, $cantidad, $tipoItem, $aplicarIva, $tasaNegocio);
 
             $this->db->query("INSERT INTO table_orden_repuestos 
-                              (orden_id, producto_id, proveedor_id, descripcion, cantidad, precio_unitario, costo_unitario,
-                                   condicion_item, tipo_item, subtotal, iva_porcentaje, iva_monto, total, orden_visual, notas, aplicar_iva, aplica_iva)
+                              (orden_id, producto_id, proveedor_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item, tipo_item, subtotal, aplica_iva, iva_porcentaje, iva_monto, total, orden_visual, notas)
                               VALUES (:oid, :pid, :prov, :desc, :cant, :precio, :costo, :cond, :tipo,
-                                   :subtotal, :iva_pct, :iva_monto, :total, :orden, :notas, :aplicar_iva, :aplica_iva)");
+                                      :subtotal, :aplica_iva, :iva_pct, :iva_monto, :total, :orden, :notas)");
             $this->db->bind(':oid', $ordenId);
             $this->db->bind(':pid', $productoId);
             $this->db->bind(':prov', $proveedorId);
@@ -473,13 +532,12 @@ class ModelOrden {
             $this->db->bind(':cond', mb_strtoupper($condicionItem, 'UTF-8'));
             $this->db->bind(':tipo', $tipoItem);
             $this->db->bind(':subtotal', $calc['subtotal']);
+            $this->db->bind(':aplica_iva', $calc['aplicar_iva']); // Solo columna estándar
             $this->db->bind(':iva_pct', $calc['iva_porcentaje']);
             $this->db->bind(':iva_monto', $calc['iva_monto']);
             $this->db->bind(':total', $calc['total']);
             $this->db->bind(':orden', $ordenVisual);
             $this->db->bind(':notas', $notas ? mb_strtoupper($notas, 'UTF-8') : null);
-            $this->db->bind(':aplicar_iva', $calc['aplicar_iva']);
-                $this->db->bind(':aplica_iva', $calc['aplicar_iva']); // Nueva columna estándar
             $this->db->execute();
         }
         $this->recalcularTotalesOrden($ordenId);
@@ -498,23 +556,62 @@ class ModelOrden {
         return $this->db->resultSet();
     }
 
-    public function obtenerTotales($ordenId) {
-        $this->db->query("SELECT 
-                            COALESCE(SUM(CASE WHEN tipo_item = 'REPUESTO' THEN total ELSE 0 END), 0) as total_repuestos,
-                            COALESCE(SUM(CASE WHEN tipo_item = 'MANO_OBRA' THEN total ELSE 0 END), 0) as total_mano_obra,
-                            COALESCE(SUM(total), 0) as total_general,
-                            COALESCE(SUM(iva_monto), 0) as total_iva
-                          FROM table_orden_repuestos WHERE orden_id = :oid");
-        $this->db->bind(':oid', $ordenId);
-        return $this->db->single();
-    }
-
-    public function eliminarRepuesto($itemId) {
-        $this->db->query("SELECT orden_id FROM table_orden_repuestos WHERE id = :id");
+    public function actualizarRepuesto($itemId, $data) {
+        $this->db->query("SELECT orden_id, cantidad, precio_unitario, tipo_item, producto_id FROM table_orden_repuestos WHERE id = :id");
         $this->db->bind(':id', $itemId);
         $item = $this->db->single();
         if (!$item) return false;
-        $this->db->query("DELETE FROM table_orden_repuestos WHERE id = :id");
+
+        $cantidad = max(1, (int)($data['cantidad'] ?? $item->cantidad));
+        $precioUnitario = (float)($data['precio_unitario'] ?? $item->precio_unitario);
+        $tipoItem = strtoupper($data['tipo_item'] ?? $item->tipo_item);
+        $productoId = $item->producto_id ?? null;
+
+        // Validar stock real para repuestos que tengan producto_id
+        if ($tipoItem === 'REPUESTO' && $productoId) {
+            $infoStock = $this->obtenerStockDisponibleProducto((int)$productoId);
+            if ($infoStock) {
+                $stockDisponible = $infoStock['stock_disponible'];
+                if ($stockDisponible <= 0) {
+                    throw new Exception("El producto '{$infoStock['nombre']}' no tiene stock disponible.");
+                }
+                if ($cantidad > $stockDisponible) {
+                    throw new Exception("Cantidad solicitada ({$cantidad}) supera el stock disponible ({$stockDisponible}) para '{$infoStock['nombre']}'.");
+                }
+            }
+        }
+
+        $aplicarIva = array_key_exists('aplica_iva', $data)
+            ? (bool)$data['aplica_iva']
+            : (array_key_exists('aplicar_iva', $data)
+                ? (bool)$data['aplicar_iva']
+                : (array_key_exists('iva_activo', $data)
+                    ? (bool)$data['iva_activo']
+                    : (isset($data['iva_porcentaje']) && (float)$data['iva_porcentaje'] > 0)));
+
+        $tasaItem = (isset($data['iva_porcentaje']) && $data['iva_porcentaje'] !== null && $data['iva_porcentaje'] !== '')
+            ? (float)$data['iva_porcentaje']
+            : IvaHelper::getRate();
+
+        $calc = IvaHelper::calcItem($precioUnitario, $cantidad, $tipoItem, $aplicarIva, $tasaItem);
+
+        $this->db->query("UPDATE table_orden_repuestos 
+                          SET cantidad = :cant, precio_unitario = :precio, costo_unitario = :costo,
+                              condicion_item = :cond, tipo_item = :tipo, subtotal = :subtotal,
+                              aplica_iva = :aplica_iva, iva_porcentaje = :iva_pct, iva_monto = :iva_monto, total = :total,
+                              notas = :notas
+                          WHERE id = :id");
+        $this->db->bind(':cant', $cantidad);
+        $this->db->bind(':precio', $precioUnitario);
+        $this->db->bind(':costo', (float)($data['costo_unitario'] ?? 0));
+        $this->db->bind(':cond', mb_strtoupper($data['condicion_item'] ?? 'NUEVO', 'UTF-8'));
+        $this->db->bind(':tipo', $tipoItem);
+        $this->db->bind(':subtotal', $calc['subtotal']);
+        $this->db->bind(':aplica_iva', $calc['aplicar_iva']);
+        $this->db->bind(':iva_pct', $calc['iva_porcentaje']);
+        $this->db->bind(':iva_monto', $calc['iva_monto']);
+        $this->db->bind(':total', $calc['total']);
+        $this->db->bind(':notas', $data['notas'] ? mb_strtoupper($data['notas'], 'UTF-8') : null);
         $this->db->bind(':id', $itemId);
         $result = $this->db->execute();
         if ($result) $this->recalcularTotalesOrden($item->orden_id);
@@ -536,12 +633,12 @@ class ModelOrden {
         $calc = IvaHelper::calcItem($precioUnitario, $cantidad, $tipoItem, $aplicarIva, (float)$ivaPorcentaje);
 
         $this->db->query("UPDATE table_orden_repuestos 
-                          SET iva_porcentaje = :iva_pct, iva_monto = :iva_monto, total = :total, aplicar_iva = :aplicar
+                          SET iva_porcentaje = :iva_pct, iva_monto = :iva_monto, total = :total, aplica_iva = :aplica_iva
                           WHERE id = :id");
         $this->db->bind(':iva_pct', $calc['iva_porcentaje']);
         $this->db->bind(':iva_monto', $calc['iva_monto']);
         $this->db->bind(':total', $calc['total']);
-        $this->db->bind(':aplicar', $calc['aplicar_iva']);
+        $this->db->bind(':aplica_iva', $calc['aplicar_iva']);
         $this->db->bind(':id', $itemId);
         $result = $this->db->execute();
         if ($result) {
@@ -557,12 +654,23 @@ class ModelOrden {
         return $this->db->single();
     }
 
+    /**
+     * Recalcula totales de la cabecera de la orden incluyendo subtotal_base, iva_monto e iva_activo.
+     */
     private function recalcularTotalesOrden($ordenId) {
         $totales = $this->obtenerTotales($ordenId);
-        $this->db->query("UPDATE table_ordenes_servicio SET total_repuestos = :tr, total_mano_obra = :tmo, total_general = :tg WHERE id = :oid");
+        $ivaMonto = (float)($totales->iva_monto ?? 0);
+        $this->db->query("UPDATE table_ordenes_servicio 
+                          SET subtotal_base = :sb, iva_monto = :im, 
+                              total_repuestos = :tr, total_mano_obra = :tmo, total_general = :tg,
+                              iva_activo = :iva_act
+                          WHERE id = :oid");
+        $this->db->bind(':sb', (float)($totales->subtotal_base ?? 0));
+        $this->db->bind(':im', $ivaMonto);
         $this->db->bind(':tr', (float)($totales->total_repuestos ?? 0));
         $this->db->bind(':tmo', (float)($totales->total_mano_obra ?? 0));
         $this->db->bind(':tg', (float)($totales->total_general ?? 0));
+        $this->db->bind(':iva_act', $ivaMonto > 0 ? 1 : 0);
         $this->db->bind(':oid', $ordenId);
         $this->db->execute();
     }
@@ -657,12 +765,14 @@ class ModelOrden {
         $aprobadas = $this->db->single();
         $totalAcumulado = $totalOrden + ($aprobadas->suma ?? 0) + ($data['total_adicional'] ?? 0);
         $this->db->query("INSERT INTO table_orden_cotizaciones_adicionales 
-                          (orden_id, numero_cotizacion, motivo, descripcion_trabajos_nuevos, total_repuestos_nuevos, total_mano_obra_nueva, total_adicional, total_acumulado, estado, usuario_creador_id)
-                          VALUES (:oid, :num, :motivo, :desc, :trn, :tmo, :ta, :tac, :estado, :uid)");
+                          (orden_id, numero_cotizacion, motivo, descripcion_trabajos_nuevos, iva_activo, tasa_iva, total_repuestos_nuevos, total_mano_obra_nueva, total_adicional, total_acumulado, estado, usuario_creador_id)
+                          VALUES (:oid, :num, :motivo, :desc, :iva_act, :tasa_iva, :trn, :tmo, :ta, :tac, :estado, :uid)");
         $this->db->bind(':oid', $data['orden_id']);
         $this->db->bind(':num', $numeroCotizacion);
         $this->db->bind(':motivo', mb_strtoupper($data['motivo'], 'UTF-8'));
         $this->db->bind(':desc', mb_strtoupper($data['descripcion_trabajos_nuevos'], 'UTF-8'));
+        $this->db->bind(':iva_act', isset($data['iva_activo']) ? (int)$data['iva_activo'] : 0);
+        $this->db->bind(':tasa_iva', $data['tasa_iva'] ?? IvaHelper::getRate());
         $this->db->bind(':trn', $data['total_repuestos_nuevos'] ?? 0);
         $this->db->bind(':tmo', $data['total_mano_obra_nueva'] ?? 0);
         $this->db->bind(':ta', $data['total_adicional'] ?? 0);
@@ -696,11 +806,13 @@ class ModelOrden {
             $ordenVisual = $item['orden_visual'] ?? ($index + 1);
             $esNuevoHallazgo = isset($item['es_nuevo_hallazgo']) ? (int)$item['es_nuevo_hallazgo'] : 1;
 
-            $aplicarIva = array_key_exists('aplicar_iva', $item)
-                ? (bool)$item['aplicar_iva']
-                : (array_key_exists('iva_activo', $item)
-                    ? (bool)$item['iva_activo']
-                    : (isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0));
+            $aplicarIva = array_key_exists('aplica_iva', $item)
+                ? (bool)$item['aplica_iva']
+                : (array_key_exists('aplicar_iva', $item)
+                    ? (bool)$item['aplicar_iva']
+                    : (array_key_exists('iva_activo', $item)
+                        ? (bool)$item['iva_activo']
+                        : (isset($item['iva_porcentaje']) && (float)$item['iva_porcentaje'] > 0)));
             $tasaItem = (isset($item['iva_porcentaje']) && $item['iva_porcentaje'] !== null && $item['iva_porcentaje'] !== '')
                 ? (float)$item['iva_porcentaje']
                 : $tasaNegocio;
@@ -708,8 +820,8 @@ class ModelOrden {
             $calc = IvaHelper::calcItem($precioUnitario, $cantidad, $tipoItem, $aplicarIva, $tasaItem);
 
             $this->db->query("INSERT INTO table_orden_cotizaciones_adicionales_detalle 
-                              (cotizacion_adicional_id, producto_id, proveedor_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item, tipo_item, subtotal, iva_porcentaje, iva_monto, total, orden_visual, notas, es_nuevo_hallazgo)
-                              VALUES (:caid, :pid, :prov, :desc, :cant, :precio, :costo, :cond, :tipo, :subtotal, :iva_pct, :iva_monto, :total, :orden, :notas, :es_nuevo)");
+                              (cotizacion_adicional_id, producto_id, proveedor_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item, tipo_item, subtotal, aplica_iva, iva_porcentaje, iva_monto, total, orden_visual, notas, es_nuevo_hallazgo)
+                              VALUES (:caid, :pid, :prov, :desc, :cant, :precio, :costo, :cond, :tipo, :subtotal, :aplica_iva, :iva_pct, :iva_monto, :total, :orden, :notas, :es_nuevo)");
             $this->db->bind(':caid', $cotizacionId);
             $this->db->bind(':pid', $productoId);
             $this->db->bind(':prov', $proveedorId);
@@ -720,6 +832,7 @@ class ModelOrden {
             $this->db->bind(':cond', mb_strtoupper($condicionItem, 'UTF-8'));
             $this->db->bind(':tipo', $tipoItem);
             $this->db->bind(':subtotal', $calc['subtotal']);
+            $this->db->bind(':aplica_iva', $calc['aplicar_iva']);
             $this->db->bind(':iva_pct', $calc['iva_porcentaje']);
             $this->db->bind(':iva_monto', $calc['iva_monto']);
             $this->db->bind(':total', $calc['total']);
@@ -836,10 +949,38 @@ class ModelOrden {
     }
 
     /**
+     * Obtiene totales de la orden incluyendo subtotal_base e iva_monto.
+     */
+    public function obtenerTotales($ordenId) {
+        $this->db->query("SELECT 
+                            COALESCE(SUM(subtotal), 0) as subtotal_base,
+                            COALESCE(SUM(CASE WHEN aplica_iva = 1 THEN iva_monto ELSE 0 END), 0) as iva_monto,
+                            COALESCE(SUM(CASE WHEN tipo_item = 'REPUESTO' THEN total ELSE 0 END), 0) as total_repuestos,
+                            COALESCE(SUM(CASE WHEN tipo_item = 'MANO_OBRA' THEN total ELSE 0 END), 0) as total_mano_obra,
+                            COALESCE(SUM(total), 0) as total_general,
+                            COALESCE(SUM(iva_monto), 0) as total_iva
+                          FROM table_orden_repuestos WHERE orden_id = :oid");
+        $this->db->bind(':oid', $ordenId);
+        return $this->db->single();
+    }
+
+    public function eliminarRepuesto($itemId) {
+        $this->db->query("SELECT orden_id FROM table_orden_repuestos WHERE id = :id");
+        $this->db->bind(':id', $itemId);
+        $item = $this->db->single();
+        if (!$item) return false;
+        $this->db->query("DELETE FROM table_orden_repuestos WHERE id = :id");
+        $this->db->bind(':id', $itemId);
+        $result = $this->db->execute();
+        if ($result) $this->recalcularTotalesOrden($item->orden_id);
+        return $result;
+    }
+
+    /**
      * Sincroniza borrador de factura desde la orden.
      * Convención:
      *   factura.subtotal  = Σ subtotal (sin IVA)
-     *   factura.iva_monto = Σ iva_monto
+     *   factura.iva_monto = Σ iva_monto de items con aplica_iva = 1
      *   factura.total     = subtotal + iva_monto
      */
     public function sincronizarBorradorFacturaDesdeOrden($ordenId, $usuarioId = null) {
@@ -863,22 +1004,17 @@ class ModelOrden {
         $sumIva = 0.0;
         foreach ($repuestos as $rep) {
             $sumSubtotal += (float)($rep->subtotal ?? 0);
-            $sumIva += (float)($rep->iva_monto ?? 0);
+            // Solo sumar IVA de items que tienen aplica_iva = 1
+            $aplicaIvaItem = (int)($rep->aplica_iva ?? 0);
+            $sumIva += $aplicaIvaItem > 0 ? ((float)$rep->iva_monto ?? 0) : 0;
         }
         $sumSubtotal = round($sumSubtotal, 2);
-        
-                // Calcular IVA solo desde items que tienen aplica_iva = 1 (por ítem, no global)
-                // Esto respeta el toggle individual de cada producto/servicio
-                $sumIva = 0.0;
-                foreach ($repuestos as $rep) {
-                    // Si el ítem tiene aplica_iva = 1, incluir su IVA; si es 0, ignorarlo
-                    $aplicaIvaItem = (int)($rep->aplica_iva ?? 0);
-                    $sumIva += $aplicaIvaItem > 0 ? ((float)$rep->iva_monto ?? 0) : 0;
-                }
-                $sumIva = round($sumIva, 2);
-        
-                // El total es subtotal + IVA de los items que lo tienen activado
-                $totalFactura = round($sumSubtotal + $sumIva, 2);
+        $sumIva = round($sumIva, 2);
+        $totalFactura = round($sumSubtotal + $sumIva, 2);
+
+        // Leer iva_activo y tasa_iva de la orden
+        $ivaActivoOrden = (int)($orden->iva_activo ?? 0);
+        $tasaIvaOrden = (float)($orden->tasa_iva ?? 0);
 
         $this->db->query("SELECT id FROM table_facturas WHERE orden_id = :oid AND status = 'PENDIENTE' ORDER BY id DESC LIMIT 1");
         $this->db->bind(':oid', $ordenId);
@@ -937,6 +1073,7 @@ class ModelOrden {
             $precioUnitario = (float)$rep->precio_unitario;
             $ivaPorcentaje = (float)($rep->iva_porcentaje ?? 0);
             $ivaMonto = (float)($rep->iva_monto ?? 0);
+            $aplicaIva = (int)($rep->aplica_iva ?? 0);
             $productoId = !empty($rep->producto_id) ? (int)$rep->producto_id : null;
             $proveedorId = !empty($rep->proveedor_id) ? $rep->proveedor_id : null;
             $condicion = ($rep->tipo_item === 'MANO_OBRA') ? 'SERVICIO' : ($rep->condicion_item ?: 'NUEVO');
@@ -946,9 +1083,12 @@ class ModelOrden {
                 ? round($precioUnitario / (1 - $ofertaPorcentaje / 100), 2)
                 : $precioUnitario;
 
+            $subtotalLinea = round($precioUnitario * $cantidad, 2);
+            $totalLinea = $subtotalLinea + ($aplicaIva ? $ivaMonto : 0);
+
             $this->db->query("INSERT INTO table_facturas_detalle 
-                              (factura_id, producto_id, proveedor_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item, iva_porcentaje, iva_monto, en_oferta, oferta_porcentaje, precio_original)
-                              VALUES (:fid, :pid, :prov, :mid, :desc, :cant, :pre, :costo, :cond, :iva_pct, :iva_monto, :en_oferta, :oferta_pct, :precio_orig)");
+                              (factura_id, producto_id, proveedor_id, mecanico_id, descripcion, cantidad, precio_unitario, costo_unitario, condicion_item, aplica_iva, iva_porcentaje, iva_monto, subtotal_linea, total_linea, en_oferta, oferta_porcentaje, precio_original)
+                              VALUES (:fid, :pid, :prov, :mid, :desc, :cant, :pre, :costo, :cond, :aplica_iva, :iva_pct, :iva_monto, :subtotal_linea, :total_linea, :en_oferta, :oferta_pct, :precio_orig)");
             $this->db->bind(':fid', $facturaId);
             $this->db->bind(':pid', $productoId);
             $this->db->bind(':prov', $proveedorId);
@@ -958,8 +1098,11 @@ class ModelOrden {
             $this->db->bind(':pre', $precioUnitario);
             $this->db->bind(':costo', (float)($rep->costo_unitario ?? 0));
             $this->db->bind(':cond', $condicion);
+            $this->db->bind(':aplica_iva', $aplicaIva);
             $this->db->bind(':iva_pct', $ivaPorcentaje);
             $this->db->bind(':iva_monto', $ivaMonto);
+            $this->db->bind(':subtotal_linea', $subtotalLinea);
+            $this->db->bind(':total_linea', $totalLinea);
             $this->db->bind(':en_oferta', $esOferta);
             $this->db->bind(':oferta_pct', $ofertaPorcentaje);
             $this->db->bind(':precio_orig', $precioOriginal);

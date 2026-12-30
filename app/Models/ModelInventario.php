@@ -30,8 +30,8 @@
 class ModelInventario {
     private $db;
 
-    public function __construct($db = null) {
-        $this->db = $db ?: new Database();
+    public function __construct(Database $db = null) {
+        $this->db = $db ?: \App\Core\Database::getInstance();
     }
 
     /**

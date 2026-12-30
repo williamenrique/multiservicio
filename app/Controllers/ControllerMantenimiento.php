@@ -2928,7 +2928,7 @@ class ControllerMantenimiento extends Controller {
             $db = $this->pdo();
             
             // 1. Validar Install ID (para renovaciones)
-            if ($payload['type'] === 'RENOVACION') {
+            if ($payload['tipo'] === 'RENOVACION') {
                 $actual = $db->query("SELECT install_id FROM table_licencias WHERE tipo != 'TRIAL' ORDER BY id ASC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
                 if ($actual && $actual['install_id'] !== $payload['install_id']) {
                     throw new \RuntimeException("El archivo de licencia no pertenece a esta instalación.");
@@ -2958,7 +2958,7 @@ class ControllerMantenimiento extends Controller {
             
             $stmt->execute([
                 $payload['install_id'],
-                $payload['type'],
+                            $payload['tipo'],
                 $payload['renewal_counter'],
                 json_encode($payload, JSON_UNESCAPED_UNICODE),
                 $signature,
@@ -2969,7 +2969,7 @@ class ControllerMantenimiento extends Controller {
             
             $db->commit();
             
-            logAction('MANTENIMIENTO', 'LICENCIA_SUBIDA', 'Se ha instalado una nueva licencia: ' . $payload['type']);
+            logAction('MANTENIMIENTO', 'LICENCIA_SUBIDA', 'Se ha instalado una nueva licencia: ' . $payload['tipo']);
 
             return $this->jsonResponse([
                 'success' => true, 
